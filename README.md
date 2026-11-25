@@ -3,7 +3,7 @@
 Application de bureau légère (macOS, Windows, Linux) pour convertir des polices :
 TTF, OTF, WOFF, WOFF2 et EOT, polices variables comprises, avec import depuis Google Fonts
 et génération du CSS `@font-face`. Identité visuelle : logo n° 05 « Futuriste & Fluide » (monogramme F
-or et encre, logotype Instrument Sans, interface et titres en Inter). Anciennement « Fontaine » (renommée en 1.5.0). 6 thèmes en aplats (Lemon par défaut, puis Champagne & Encre, Navy, Burgundy, Raspberry & Rose et Plum) en clair et en sombre,
+Lemon et Carbon ou Ice White, logotype Instrument Sans, interface et titres en Inter). Anciennement « Fontaine » (renommée en 1.5.0). 6 thèmes en aplats (Lemon par défaut, puis Champagne & Encre, Navy, Burgundy, Raspberry & Rose et Plum) en clair et en sombre,
 en français, anglais et espagnol.
 
 ## Ce que fait l'application
@@ -91,10 +91,11 @@ Modifier les couleurs : `src/lib/theme/palette.js`, puis `npm run prepare:assets
 la planche des thèmes (`design/brand/preview/fontshift-themes.png`) est faite de captures réelles :
 `python3 e2e/themes_board.py` après une compilation (mêmes prérequis que le test de bout en bout).
 
-Régénérer la marque (Python 3, fontTools, uharfbuzz, shapely, numpy, rsvg-convert) :
-`python3 design/brand/source/gen_wordmark.py && python3 design/brand/source/separate.py && python3 design/brand/source/build_brand.py`,
-puis `npx tauri icon design/brand/desktop/fontshift-desktop-icon-1024.png -o src-tauri/icons` (supprimer
-ensuite `android/` et `ios/`) et `icon.icns` depuis `design/brand/macos/Fontshift.icns` (l'icône macOS garde la marge du gabarit Apple). Ajouter une chaîne : la même clé dans les trois fichiers de `locales/`.
+Régénérer la marque (Python 3, numpy, Pillow, rsvg-convert) : `python3 design/brand/source/build_brand.py`.
+Il refait tous les assets de `design/brand/` et les icônes de `src-tauri/icons/` (icône Windows et Linux par la CLI Tauri
+du projet, `icon.icns` repris du gabarit Apple), avec les couleurs de `design/brand/source/brand-colors.json`, seule source
+des couleurs de marque, aussi lue par `palette.js`. Redessiner les tracés (rare) demande en plus fontTools, uharfbuzz et
+shapely : `gen_wordmark.py` puis `separate.py` avant `build_brand.py`. Ajouter une chaîne : la même clé dans les trois fichiers de `locales/`.
 
 ## Tester
 

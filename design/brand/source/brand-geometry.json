@@ -18,11 +18,16 @@
   "w": 330.36109332937184,
   "h": 100.0
  },
+ "edge": 2.5,
  "colors": {
-  "gold": "#DDB66E",
-  "goldDeep": "#B8893A",
-  "ivory": "#FCF8EF",
-  "ink": "#16140F",
+  "lemon": "#D5F855",
+  "olive": "#526718",
+  "carbon": "#0C0F14",
+  "iceWhite": "#F4F6FB",
+  "graphite": "#151A22",
+  "structure": "#292F39",
+  "titanium": "#98A2B3",
+  "porcelain": "#F5F6F2",
   "black": "#000000",
   "white": "#FFFFFF"
  }

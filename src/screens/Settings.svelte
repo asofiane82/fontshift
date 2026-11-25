@@ -94,7 +94,7 @@
               >
                 <span aria-hidden="true" class="flex h-28 overflow-hidden rounded-lg border" style:background={th.c.backgroundFill} style:border-color={th.c.border}>
                   <span class="flex w-[30%] shrink-0 flex-col gap-[7px] border-r px-[9px] py-2.5" style:background={th.c.sidebar} style:border-color={th.c.border}>
-                    <span class="mb-[3px] flex" style:color={th.c.textPrimary} style:--ftn-brand-mark={th.c.brandMark}><BrandLogo variant="monogram" height={17} /></span>
+                    <span class="mb-[3px] flex"><BrandLogo variant="monogram" height={17} /></span>
                     <span class="block h-1.5 w-[90%] rounded-[3px]" style:background={th.c.accentText}></span>
                     <span class="block h-1.5 w-[70%] rounded-[3px]" style:background={th.c.border}></span>
                     <span class="block h-1.5 w-[70%] rounded-[3px]" style:background={th.c.border}></span>

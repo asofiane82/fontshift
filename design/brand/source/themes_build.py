@@ -10,6 +10,7 @@ Les clés de sortie sont celles de src/lib/theme/palette.js (BASE / METAL) pour 
 import json, math
 import os
 HERE = os.path.dirname(os.path.abspath(__file__))   # design/brand/source
+BRAND = json.load(open(HERE + '/brand-colors.json'))   # couleurs officielles de la marque (source unique)
 
 # ------------------------------------------------------------------ OKLab / OKLCH
 def _lin(c): return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
@@ -70,7 +71,7 @@ def readable(color, against, target, direction):
 # ------------------------------------------------------------------ trios
 TRIOS = [
     # clé, nom, profonde, accent, neutre
-    ('lemon', 'Lemon', '#0C0F14', '#D5F855', '#F4F6FB'),
+    ('lemon', 'Lemon', BRAND['carbon'], BRAND['lemon'], BRAND['iceWhite']),
     ('champagne', 'Champagne & Encre', '#16140F', '#DDB66E', '#FCF8EF'),
     ('navy', 'Navy & Electric Blue', '#0F172A', '#3B82F6', '#FFFFFF'),
     ('burgundy', 'Burgundy & Blush', '#7F1D1D', '#F3D5D8', '#FFFDF7'),
@@ -96,18 +97,18 @@ SEM = {'light': {'success': '#05704E', 'warning': '#965200', 'error': '#B42318'}
 # (#2C3528) est un peu plus sombre que celle du site (#343E2A) : le texte secondaire Titanium y garde 4,9:1.
 AJUSTEMENTS = {
     'lemon': {
-        'light': {'sidebar': '#EBEDE6', 'background': '#F5F6F2', 'backgroundEnd': '#F5F6F2', 'surface': '#FFFFFF', 'surfaceSunken': '#EEF0EA',
+        'light': {'sidebar': '#EBEDE6', 'background': BRAND['porcelain'], 'backgroundEnd': BRAND['porcelain'], 'surface': '#FFFFFF', 'surfaceSunken': '#EEF0EA',
                   'surfaceElevated': '#FFFFFF', 'border': '#DDE2D9', 'borderStrong': '#778176', 'textPrimary': '#14181E',
-                  'textSecondary': '#505B59', 'textTertiary': '#505B59', 'ornament': '#526718', 'specimen': '#14181E', 'badge': '#F2FDCC',
+                  'textSecondary': '#505B59', 'textTertiary': '#505B59', 'ornament': BRAND['olive'], 'specimen': '#14181E', 'badge': '#F2FDCC',
                   'disabled': '#A0A69D', 'success': '#27683C', 'warning': '#965200', 'error': '#A52736', 'tabbar': '#EBEDE6', 'tabActive': '#FFFFFF',
-                  'accent': '#526718', 'accentFill': '#D5F855', 'accentEdge': '#526718', 'accentHover': '#C9EF3B', 'accentOn': '#14181E',
-                  'highlight': '#D5F855', 'tint': '#F2FDCC', 'tintStrong': '#E6F8A8', 'tintSoft': '#FAFEEA', 'focus': '#526718', 'knob': '#14181E'},
-        'dark': {'sidebar': '#080A0D', 'background': '#0C0F14', 'backgroundEnd': '#0C0F14', 'surface': '#151A22', 'surfaceSunken': '#0A0D11',
-                 'surfaceElevated': '#1C222C', 'border': '#292F39', 'borderStrong': '#647181', 'textPrimary': '#F4F6FB',
-                 'textSecondary': '#98A2B3', 'textTertiary': '#98A2B3', 'ornament': '#D5F855', 'specimen': '#F4F6FB', 'badge': '#2C3528',
+                  'accent': BRAND['olive'], 'accentFill': BRAND['lemon'], 'accentEdge': BRAND['olive'], 'accentHover': '#C9EF3B', 'accentOn': '#14181E',
+                  'highlight': BRAND['lemon'], 'tint': '#F2FDCC', 'tintStrong': '#E6F8A8', 'tintSoft': '#FAFEEA', 'focus': BRAND['olive'], 'knob': '#14181E'},
+        'dark': {'sidebar': '#080A0D', 'background': BRAND['carbon'], 'backgroundEnd': BRAND['carbon'], 'surface': BRAND['graphite'], 'surfaceSunken': '#0A0D11',
+                 'surfaceElevated': '#1C222C', 'border': BRAND['structure'], 'borderStrong': '#647181', 'textPrimary': BRAND['iceWhite'],
+                 'textSecondary': BRAND['titanium'], 'textTertiary': BRAND['titanium'], 'ornament': BRAND['lemon'], 'specimen': BRAND['iceWhite'], 'badge': '#2C3528',
                  'disabled': '#5D6573', 'success': '#A8E08B', 'warning': '#F7C27A', 'error': '#FF9B9B', 'tabbar': '#080A0D', 'tabActive': '#1C222C',
-                 'accent': '#D5F855', 'accentHover': '#E2FB86', 'accentOn': '#0C0F14', 'highlight': '#D5F855', 'tint': '#2C3528',
-                 'tintStrong': '#46552F', 'tintSoft': '#1D2420', 'focus': '#D5F855', 'knob': '#0C0F14'},
+                 'accent': BRAND['lemon'], 'accentHover': '#E2FB86', 'accentOn': BRAND['carbon'], 'highlight': BRAND['lemon'], 'tint': '#2C3528',
+                 'tintStrong': '#46552F', 'tintSoft': '#1D2420', 'focus': BRAND['lemon'], 'knob': BRAND['carbon']},
     },
     'rose': {
         'light': {'background': '#FCF8F9', 'sidebar': '#F5EBEE', 'tabbar': '#F5EBEE', 'surfaceSunken': '#F6F1F2', 'surface': '#FEFDFD', 'tabActive': '#FEFDFD', 'border': '#DED1D6', 'borderStrong': '#9E8890'},

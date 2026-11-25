@@ -1,8 +1,8 @@
 {
   "name": "Fontshift",
   "short_name": "Fontshift",
-  "theme_color": "#16140F",
-  "background_color": "#16140F",
+  "theme_color": "#0C0F14",
+  "background_color": "#0C0F14",
   "display": "standalone",
   "icons": [
     {

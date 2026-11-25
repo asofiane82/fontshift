@@ -16,6 +16,8 @@
   --color-accent: var(--ftn-accent);
   --color-accent-hover: var(--ftn-accent-hover);
   --color-brand-mark: var(--ftn-brand-mark);
+  --color-brand-ink: var(--ftn-brand-ink);
+  --color-brand-edge: var(--ftn-brand-edge);
   --color-on-accent: var(--ftn-accent-foreground);
   --color-accent-text: var(--ftn-accent-text);
   --color-accent-line: var(--ftn-accent-line);

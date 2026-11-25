@@ -1,7 +1,8 @@
 <script lang="ts">
-  // Logo Fontshift vectoriel. La forme haute prend la couleur de marque (--ftn-brand-mark) ; la forme basse et le
-  // logotype prennent la couleur du texte courant, ce qui garde le logo lisible dans tous les thèmes.
-  import { MONOGRAM, WORDMARK, LOGO } from '../lib/brand';
+  // Logo Fontshift vectoriel, identique dans tous les thèmes : forme haute Lemon (--ftn-brand-mark), forme basse et
+  // logotype en Carbon sur fond clair et en Ice White sur fond sombre (--ftn-brand-ink). Sur fond clair, un filet
+  // intérieur olive (--ftn-brand-edge) détache la forme Lemon du fond ; il est transparent en sombre.
+  import { MONOGRAM, WORDMARK, LOGO, EDGE } from '../lib/brand';
 
   let {
     variant = 'lockup',
@@ -9,6 +10,9 @@
     label,
     class: klass = '',
   }: { variant?: 'lockup' | 'monogram' | 'wordmark'; height?: number; label?: string; class?: string } = $props();
+
+  const uid = $props.id();
+  const clip = `fs-logo-edge-${uid}`;
 
   // Cadrage de chaque variante dans le repère du logo (hauteur du monogramme = 100).
   const view = $derived(
@@ -19,6 +23,9 @@
         : { x: 0, y: 0, w: LOGO.w, h: LOGO.h },
   );
   const width = $derived((height * view.w) / view.h);
+  // Le trait est centré sur le contour et limité à l'intérieur de la forme : seule sa moitié se voit. Filet visible
+  // d'au moins 1 px à l'écran, et de la même proportion que les fichiers de marque au-delà (EDGE, design/brand).
+  const stroke = $derived(2 * Math.max(EDGE, view.h / height));
 </script>
 
 <svg
@@ -31,10 +38,12 @@
   class="shrink-0 {klass}"
 >
   {#if variant !== 'wordmark'}
-    <path fill="currentColor" d={MONOGRAM.lower} />
+    <defs><clipPath id={clip}><path d={MONOGRAM.upper} /></clipPath></defs>
+    <path fill="var(--ftn-brand-ink)" d={MONOGRAM.lower} />
     <path fill="var(--ftn-brand-mark)" d={MONOGRAM.upper} />
+    <path fill="none" stroke="var(--ftn-brand-edge)" stroke-width={stroke} clip-path="url(#{clip})" d={MONOGRAM.upper} />
   {/if}
   {#if variant !== 'monogram'}
-    <path fill="currentColor" d={WORDMARK.d} />
+    <path fill="var(--ftn-brand-ink)" d={WORDMARK.d} />
   {/if}
 </svg>

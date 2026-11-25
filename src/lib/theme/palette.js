@@ -13,24 +13,28 @@
  * Nuances dérivées et contrastes (WCAG) calculés par design/brand/source/themes_build.py (ajustements validés compris) :
  * textes ≥ 4,5:1, contours des éléments cliquables (borderStrong) ≥ 3:1.
  * scripts/build-tokens.mjs en dérive src/styles/tokens.css (propriétés --ftn-*).
+ * Couleurs officielles de la marque (Lemon, olive, Carbon, Ice White…) : design/brand/source/brand-colors.json,
+ * seule source partagée avec les scripts de marque. Le logo est en Lemon dans tous les thèmes.
  */
+import BRAND from '../../../design/brand/source/brand-colors.json' with { type: 'json' };
+
 var BASE = {
   lemon: {
     name: 'Lemon',
-    trio: { deep: '#0C0F14', accent: '#D5F855', neutral: '#F4F6FB' },
+    trio: { deep: BRAND.carbon, accent: BRAND.lemon, neutral: BRAND.iceWhite },
     light: {
-      sidebar: '#EBEDE6', background: '#F5F6F2', surface: '#FFFFFF', surfaceSunken: '#EEF0EA', surfaceElevated: '#FFFFFF', border: '#DDE2D9',
-      borderStrong: '#778176', textPrimary: '#14181E', textSecondary: '#505B59', textTertiary: '#505B59', ornament: '#526718',
+      sidebar: '#EBEDE6', background: BRAND.porcelain, surface: '#FFFFFF', surfaceSunken: '#EEF0EA', surfaceElevated: '#FFFFFF', border: '#DDE2D9',
+      borderStrong: '#778176', textPrimary: '#14181E', textSecondary: '#505B59', textTertiary: '#505B59', ornament: BRAND.olive,
       specimen: '#14181E', badge: '#F2FDCC', disabled: '#A0A69D', success: '#27683C', warning: '#965200', error: '#A52736', tabbar: '#EBEDE6',
-      tabActive: '#FFFFFF', accent: '#526718', accentFill: '#D5F855', accentEdge: '#526718', accentHover: '#C9EF3B', accentOn: '#14181E',
-      tint: '#F2FDCC', tintStrong: '#E6F8A8', tintSoft: '#FAFEEA', focus: '#526718', knob: '#14181E'
+      tabActive: '#FFFFFF', accent: BRAND.olive, accentFill: BRAND.lemon, accentEdge: BRAND.olive, accentHover: '#C9EF3B', accentOn: '#14181E',
+      tint: '#F2FDCC', tintStrong: '#E6F8A8', tintSoft: '#FAFEEA', focus: BRAND.olive, knob: '#14181E'
     },
     dark: {
-      sidebar: '#080A0D', background: '#0C0F14', surface: '#151A22', surfaceSunken: '#0A0D11', surfaceElevated: '#1C222C', border: '#292F39',
-      borderStrong: '#647181', textPrimary: '#F4F6FB', textSecondary: '#98A2B3', textTertiary: '#98A2B3', ornament: '#D5F855',
-      specimen: '#F4F6FB', badge: '#2C3528', disabled: '#5D6573', success: '#A8E08B', warning: '#F7C27A', error: '#FF9B9B', tabbar: '#080A0D',
-      tabActive: '#1C222C', accent: '#D5F855', accentHover: '#E2FB86', accentOn: '#0C0F14', tint: '#2C3528', tintStrong: '#46552F',
-      tintSoft: '#1D2420', focus: '#D5F855', knob: '#0C0F14'
+      sidebar: '#080A0D', background: BRAND.carbon, surface: BRAND.graphite, surfaceSunken: '#0A0D11', surfaceElevated: '#1C222C', border: BRAND.structure,
+      borderStrong: '#647181', textPrimary: BRAND.iceWhite, textSecondary: BRAND.titanium, textTertiary: BRAND.titanium, ornament: BRAND.lemon,
+      specimen: BRAND.iceWhite, badge: '#2C3528', disabled: '#5D6573', success: '#A8E08B', warning: '#F7C27A', error: '#FF9B9B', tabbar: '#080A0D',
+      tabActive: '#1C222C', accent: BRAND.lemon, accentHover: '#E2FB86', accentOn: BRAND.carbon, tint: '#2C3528', tintStrong: '#46552F',
+      tintSoft: '#1D2420', focus: BRAND.lemon, knob: BRAND.carbon
     }
   },
   champagne: {
@@ -173,7 +177,9 @@ function tokens(theme, dark) {
     badge: b.badge,
     tabbar: b.tabbar,
     tabActive: b.tabActive,
-    brandMark: dark ? '#DDB66E' : '#B8893A', // forme haute du logo, identique dans tous les thèmes
+    brandMark: BRAND.lemon, // logo : forme haute Lemon dans tous les thèmes
+    brandInk: dark ? BRAND.iceWhite : BRAND.carbon, // logo : forme basse et logotype
+    brandEdge: dark ? 'transparent' : BRAND.olive, // logo : filet intérieur de la forme Lemon sur fond clair
     shadow: dark ? '0 18px 40px rgba(0, 0, 0, 0.35)' : '0 16px 36px ' + rgba(b.textPrimary, 0.1),
     shadowSoft: dark ? 'none' : '0 1px 2px ' + rgba(b.textPrimary, 0.05),
     buttonShadow: 'none',

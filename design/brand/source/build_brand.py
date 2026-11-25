@@ -1,9 +1,11 @@
 """Construit les assets de marque Fontshift (logo n° 05, aplats) à partir des tracés vectorisés.
 
-Entrées : work/monogram.json (monogramme séparé, work/separate.py), work/wordmark.json (logotype Instrument Sans 600, gen_wordmark.py).
-Sortie : out/fontshift-brand/ (SVG, PNG, icônes macOS, favicons).
+Entrées : monogram.json (monogramme séparé, separate.py), wordmark.json (logotype Instrument Sans 600, gen_wordmark.py)
+et brand-colors.json (couleurs officielles, seule source des couleurs de marque).
+Sorties : design/brand/ (SVG, PNG, icônes macOS, Windows et Linux, favicons), src-tauri/icons/ et brand-geometry.json.
+Les tracés ne sont jamais modifiés ici ; deux exécutions successives produisent les mêmes fichiers.
 """
-import json, os, re, subprocess, sys, shutil
+import json, os, re, struct, subprocess, sys, shutil
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -13,14 +15,11 @@ ROOT = os.path.dirname(os.path.abspath(__file__))        # design/brand/source
 OUT = os.path.dirname(ROOT)                             # design/brand
 
 # ---------------------------------------------------------------- couleurs
-BRAND = {
-    'gold': '#DDB66E',         # Or Fontshift (fonds sombres)
-    'goldDeep': '#B8893A',     # Or profond (fonds clairs)
-    'ivory': '#FCF8EF',        # Ivoire : forme basse et logotype sur fond sombre
-    'ink': '#16140F',          # Encre : forme basse et logotype sur fond clair, fond de l'icône
-    'black': '#000000',
-    'white': '#FFFFFF',
-}
+# Identité Lemon : forme haute Lemon partout ; forme basse et logotype en Carbon sur fond clair, en Ice White sur
+# fond sombre ; sur fond clair, la forme Lemon est cernée d'un filet intérieur olive (le Lemon seul y donne 1,1:1).
+# Fond des icônes : Carbon.
+BRAND = json.load(open(f'{ROOT}/brand-colors.json'))
+EDGE = 2.5    # filet intérieur visible, en unités du monogramme (hauteur 100) : 1 px pour un logo de 40 px de haut
 
 # ---------------------------------------------------------------- monogramme (normalisé, hauteur 100)
 # work/separate.py : forme haute inchangée, forme basse détourée avec un écart constant
@@ -67,19 +66,27 @@ def svg(view_w, view_h, body, title):
             f'  <title>{title}</title>\n{body}</svg>\n')
 
 
-def mono_body(upper, lower, indent='  ', transform=None):
+def edge_body(edge, clip, indent='  '):
+    """Filet intérieur de la forme haute : trait de 2 × EDGE centré sur le contour, limité à l'intérieur de la forme."""
+    if not edge:
+        return ''
+    return (f'{indent}<clipPath id="{clip}"><path d="{UPPER}"/></clipPath>\n'
+            f'{indent}<path fill="none" stroke="{edge}" stroke-width="{fmt(2 * EDGE)}" clip-path="url(#{clip})" d="{UPPER}"/>\n')
+
+
+def mono_body(upper, lower, indent='  ', transform=None, edge=None, clip='fontshift-edge'):
     g = f'{indent}<g transform="{transform}">\n' if transform else ''
     e = f'{indent}</g>\n' if transform else ''
     i2 = indent + ('  ' if transform else '')
-    return g + f'{i2}<path fill="{lower}" d="{LOWER}"/>\n{i2}<path fill="{upper}" d="{UPPER}"/>\n' + e
+    return g + f'{i2}<path fill="{lower}" d="{LOWER}"/>\n{i2}<path fill="{upper}" d="{UPPER}"/>\n' + edge_body(edge, clip, i2) + e
 
 
 VARIANTS = {
-    # nom : (forme haute, forme basse, logotype, titre)
-    'dark': (BRAND['gold'], BRAND['ivory'], BRAND['ivory'], 'Fontshift — pour fonds sombres'),
-    'light': (BRAND['goldDeep'], BRAND['ink'], BRAND['ink'], 'Fontshift — pour fonds clairs'),
-    'black': (BRAND['black'], BRAND['black'], BRAND['black'], 'Fontshift — monochrome noir'),
-    'white': (BRAND['white'], BRAND['white'], BRAND['white'], 'Fontshift — monochrome blanc'),
+    # nom : (forme haute, forme basse, logotype, filet de la forme haute, titre)
+    'dark': (BRAND['lemon'], BRAND['iceWhite'], BRAND['iceWhite'], None, 'Fontshift — pour fonds sombres'),
+    'light': (BRAND['lemon'], BRAND['carbon'], BRAND['carbon'], BRAND['olive'], 'Fontshift — pour fonds clairs'),
+    'black': (BRAND['black'], BRAND['black'], BRAND['black'], None, 'Fontshift — monochrome noir'),
+    'white': (BRAND['white'], BRAND['white'], BRAND['white'], None, 'Fontshift — monochrome blanc'),
 }
 
 
@@ -89,10 +96,10 @@ def write(path, text):
 
 
 def build_logos():
-    for name, (upper, lower, text, title) in VARIANTS.items():
-        body = mono_body(upper, lower) + f'  <path fill="{text}" d="{WORD}"/>\n'
+    for name, (upper, lower, text, edge, title) in VARIANTS.items():
+        body = mono_body(upper, lower, edge=edge) + f'  <path fill="{text}" d="{WORD}"/>\n'
         write(f'{OUT}/svg/fontshift-logo-{name}.svg', svg(LOGO_W, MH, body, title))
-        write(f'{OUT}/svg/fontshift-monogram-{name}.svg', svg(MW, MH, mono_body(upper, lower), title.replace('Fontshift', 'Monogramme Fontshift')))
+        write(f'{OUT}/svg/fontshift-monogram-{name}.svg', svg(MW, MH, mono_body(upper, lower, edge=edge), title.replace('Fontshift', 'Monogramme Fontshift')))
     # logotype seul (utile pour l'interface, couleur reprise du texte courant)
     ys = [p[1] for op, pts in W['cmds'] for p in pts]
     top, bottom = wy + min(ys) * k, wy + max(ys) * k          # point du i et dépassements inclus
@@ -123,7 +130,7 @@ def squircle_d(x0, y0, size, n=5.0):
 
 
 def icon_svg(size=1024, tile=824, mono_h=0.6, bg=None, full_bleed=False, radius=None):
-    bg = bg or BRAND['ink']
+    bg = bg or BRAND['carbon']
     if full_bleed:
         shape = f'  <rect width="{size}" height="{size}" fill="{bg}"/>\n' if radius is None else \
             f'  <rect width="{size}" height="{size}" rx="{fmt(radius)}" fill="{bg}"/>\n'
@@ -137,7 +144,7 @@ def icon_svg(size=1024, tile=824, mono_h=0.6, bg=None, full_bleed=False, radius=
     sc = h / MH
     tx = size / 2 - MW * sc / 2
     ty = size / 2 - MH * sc / 2
-    body = shape + mono_body(BRAND['gold'], BRAND['ivory'], transform=f'translate({fmt(tx)} {fmt(ty)}) scale({sc:.5f})')
+    body = shape + mono_body(BRAND['lemon'], BRAND['iceWhite'], transform=f'translate({fmt(tx)} {fmt(ty)}) scale({sc:.5f})')
     return svg(size, size, body, 'Icône de Fontshift').replace(f'width="{fmt(size * 4)}" height="{fmt(size * 4)}"', f'width="{size}" height="{size}"')
 
 
@@ -157,23 +164,60 @@ def build_icons():
             px = base * scale
             name = f'icon_{base}x{base}' + ('@2x' if scale == 2 else '') + '.png'
             raster(f'{OUT}/macos/fontshift-app-icon.svg', f'{iconset}/{name}', px, px)
-    # .icns (générateur Tauri, identique à iconutil)
-    tmp = '/tmp/fontshift-icns'
+    # .icns (générateur Tauri, identique à iconutil), blocs remis dans un ordre fixe
+    tmp = tauri_icon(f'{OUT}/macos/fontshift-app-icon-1024.png')
+    canonical_icns(f'{tmp}/icon.icns', f'{OUT}/macos/Fontshift.icns')
+
+
+REPO = os.path.abspath(os.path.join(ROOT, '..', '..', '..'))
+ICNS_ORDER = ['is32', 's8mk', 'il32', 'l8mk', 'ic07', 'ic08', 'ic09', 'ic10', 'ic11', 'ic12', 'ic13', 'ic14']
+
+
+def tauri_icon(png):
+    """Générateur d'icônes de la CLI Tauri du projet (devDependency, aucun téléchargement), dans un dossier temporaire."""
+    tmp = '/tmp/fontshift-tauri-icon'
     shutil.rmtree(tmp, ignore_errors=True)
-    subprocess.run(['npx', '--yes', '@tauri-apps/cli@2', 'icon', f'{OUT}/macos/fontshift-app-icon-1024.png', '-o', tmp],
-                   check=True, cwd=os.path.join(ROOT, '..', '..', '..'), capture_output=True)
-    shutil.copy(f'{tmp}/icon.icns', f'{OUT}/macos/Fontshift.icns')
+    subprocess.run(['npx', '--no-install', 'tauri', 'icon', png, '-o', tmp], check=True, cwd=REPO, capture_output=True)
+    return tmp
+
+
+def canonical_icns(src, dst):
+    """Réécrit un .icns avec ses blocs dans un ordre fixe : le générateur les range dans un ordre variable d'une
+    exécution à l'autre, sans changer leur contenu. Les images restent identiques octet pour octet."""
+    data = open(src, 'rb').read()
+    blocks, i = {}, 8
+    while i < len(data):
+        kind, size = data[i:i + 4].decode('latin1'), struct.unpack('>I', data[i + 4:i + 8])[0]
+        blocks[kind] = data[i:i + size]
+        i += size
+    order = [k for k in ICNS_ORDER if k in blocks] + sorted(k for k in blocks if k not in ICNS_ORDER)
+    body = b''.join(blocks[k] for k in order)
+    open(dst, 'wb').write(b'icns' + struct.pack('>I', 8 + len(body)) + body)
+
+
+def build_tauri_icons():
+    """Icônes de l'application dans src-tauri/icons : PNG et .ico depuis l'icône Windows et Linux, .icns du gabarit
+    macOS. Seuls les fichiers déjà présents sont remplacés (pas de dossiers android/ ni ios/)."""
+    dest = os.path.join(REPO, 'src-tauri', 'icons')
+    tmp = tauri_icon(f'{OUT}/desktop/fontshift-desktop-icon-1024.png')
+    for name in sorted(os.listdir(dest)):
+        if name == 'icon.icns':
+            shutil.copy(f'{OUT}/macos/Fontshift.icns', f'{dest}/icon.icns')
+        else:
+            shutil.copy(f'{tmp}/{name}', f'{dest}/{name}')
 
 
 def build_web():
     web = f'{OUT}/web'
-    # favicon vectoriel : monogramme seul, couleurs adaptées au thème du navigateur
-    body = ('  <style>.g{fill:%s}.e{fill:%s}@media (prefers-color-scheme: dark){.g{fill:%s}.e{fill:%s}}</style>\n'
-            % (BRAND['goldDeep'], BRAND['ink'], BRAND['gold'], BRAND['ivory']))
+    # favicon vectoriel : monogramme seul, couleurs adaptées au thème du navigateur (filet olive sur fond clair)
+    body = ('  <style>.g{fill:%s}.e{fill:%s}.k{stroke:%s}@media (prefers-color-scheme: dark){.e{fill:%s}.k{stroke:none}}</style>\n'
+            % (BRAND['lemon'], BRAND['carbon'], BRAND['olive'], BRAND['iceWhite']))
     pad = 6
     side = MH + 2 * pad
     body += (f'  <g transform="translate({fmt((side - MW) / 2)} {pad})">\n'
-             f'    <path class="e" d="{LOWER}"/>\n    <path class="g" d="{UPPER}"/>\n  </g>\n')
+             f'    <path class="e" d="{LOWER}"/>\n    <path class="g" d="{UPPER}"/>\n'
+             f'    <clipPath id="fontshift-edge"><path d="{UPPER}"/></clipPath>\n'
+             f'    <path class="k" fill="none" stroke-width="{fmt(2 * EDGE)}" clip-path="url(#fontshift-edge)" d="{UPPER}"/>\n  </g>\n')
     write(f'{web}/favicon.svg', svg(side, side, body, 'Fontshift').replace(f'width="{fmt(side * 4)}" height="{fmt(side * 4)}" ', ''))
     # pavé pour .ico, PNG et icônes d'application web
     write(f'{web}/favicon-tile.svg', icon_svg(64, full_bleed=True, radius=14, mono_h=0.64))
@@ -189,7 +233,7 @@ def build_web():
         raster(f'{web}/icon-maskable.svg', f'{web}/icon-{px}.png', px, px)
     os.remove(f'{web}/apple-touch-icon.svg')
     write(f'{web}/site.webmanifest', json.dumps({
-        'name': 'Fontshift', 'short_name': 'Fontshift', 'theme_color': BRAND['ink'], 'background_color': BRAND['ink'],
+        'name': 'Fontshift', 'short_name': 'Fontshift', 'theme_color': BRAND['carbon'], 'background_color': BRAND['carbon'],
         'display': 'standalone',
         'icons': [{'src': '/icon-192.png', 'sizes': '192x192', 'type': 'image/png', 'purpose': 'any maskable'},
                   {'src': '/icon-512.png', 'sizes': '512x512', 'type': 'image/png', 'purpose': 'any maskable'}]},
@@ -215,8 +259,8 @@ def build_png():
 if __name__ == '__main__':
     for d in ('svg', 'png', 'macos', 'web', 'desktop'):
         shutil.rmtree(f'{OUT}/{d}', ignore_errors=True)
-    build_logos(); build_png(); build_icons(); build_desktop(); build_web()
+    build_logos(); build_png(); build_icons(); build_desktop(); build_web(); build_tauri_icons()
     json.dump({'monogram': {'w': MW, 'h': MH, 'gap': MONO['gap'], 'upper': UPPER, 'lower': LOWER},
                'wordmark': {'font': W.get('font'), 'd': WORD, 'x': MW + GAP, 'capTop': wy - CAP, 'baseline': wy, 'w': LOGO_W - MW - GAP},
-               'logo': {'w': LOGO_W, 'h': MH}, 'colors': BRAND}, open(f'{ROOT}/brand-geometry.json', 'w'), indent=1)
+               'logo': {'w': LOGO_W, 'h': MH}, 'edge': EDGE, 'colors': BRAND}, open(f'{ROOT}/brand-geometry.json', 'w'), indent=1)
     print('logo', round(LOGO_W, 2), '×', MH, 'monogramme', round(MW, 2), '×', MH)
