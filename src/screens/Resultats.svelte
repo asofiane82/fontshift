@@ -47,7 +47,7 @@
 <div class="flex flex-col gap-5 px-[26px] pt-6 pb-[22px]">
   {#if !r}
     <div class="flex flex-col gap-2">
-      <h1 class="m-0 font-display text-[31px] leading-[1.15] font-semibold tracking-[-0.01em] text-fg">{t('res.title')}</h1>
+      <h1 class="m-0 font-display text-display font-semibold text-fg">{t('res.title')}</h1>
     </div>
     <div class="flex min-h-[360px] flex-col items-center justify-center gap-3 rounded-xl border-[1.5px] border-dashed border-accent-dash bg-sunken p-8 text-center">
       <Icon name="layers" size={40} stroke={1.2} class="text-accent-text" />
@@ -60,7 +60,7 @@
   {:else}
     <div class="flex flex-wrap items-end justify-between gap-3.5">
       <div class="flex min-w-0 flex-col gap-2">
-        <h1 class="m-0 font-display text-[31px] leading-[1.15] font-semibold tracking-[-0.01em] text-fg">{t('res.heading', { count: rows.length })}</h1>
+        <h1 class="m-0 font-display text-display font-semibold text-fg">{t('res.heading', { count: rows.length })}</h1>
         <p class="m-0 text-[14.5px] leading-normal text-fg-muted">{meta}</p>
       </div>
       <div class="flex flex-wrap gap-2.5">
@@ -99,7 +99,7 @@
               <span class="flex flex-wrap gap-1.5">
                 {#each s.outs as o (o.path)}
                   {@const whole = isComparable(o, s)}
-                  <button type="button" onclick={() => reveal(o.path)} title={o.name} class="inline-flex min-h-[30px] items-center gap-[7px] rounded-[7px] border border-line-strong bg-sunken px-2.5 text-[12.5px] whitespace-nowrap hover:border-fg-muted">
+                  <button type="button" onclick={() => reveal(o.path)} title={o.name} class="inline-flex min-h-[30px] items-center gap-[7px] rounded-[7px] border border-line-strong bg-sunken px-2.5 text-[12.5px] whitespace-nowrap tabular-nums hover:border-fg-muted">
                     <span class="font-semibold text-accent-text">{o.format.toUpperCase()}</span>
                     {#if !whole}<span class="text-fg">{o.styleName || t('conv.static')}</span>{/if}
                     <span class={whole ? 'text-fg' : 'text-fg-muted'}>{fmt.size(o.size)}</span>

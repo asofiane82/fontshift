@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './styles/fonts.css';
 @import './styles/tokens.css';
 
 /* Les composants n'utilisent que ces noms ; les valeurs viennent des tokens (--ftn-*) du thème actif. */
@@ -48,9 +49,35 @@
   --color-knob: var(--ftn-knob);
   --color-overlay: var(--ftn-overlay);
 
-  --font-sans: 'Inter Variable', -apple-system, 'Segoe UI', system-ui, sans-serif;
-  --font-display: 'Inter Variable', -apple-system, 'Segoe UI', system-ui, sans-serif; /* titres : Inter, comme le texte (tailles d'affichage via l'axe opsz) */
-  --font-mono: 'JetBrains Mono Variable', ui-monospace, Menlo, Consolas, monospace;
+  --font-sans: 'Inter Variable', -apple-system, 'Segoe UI', system-ui, sans-serif; /* interface et contrôles */
+  --font-display: 'Space Grotesk', 'Inter Variable', -apple-system, 'Segoe UI', system-ui, sans-serif; /* titres */
+  --font-mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace; /* code et données techniques */
+}
+
+/* Système de mise en page commun : échelle typographique, rayons, espacements, mouvement. */
+@theme {
+  --text-caption: 0.75rem; /* 12 px : mentions, aides */
+  --text-caption--line-height: 1.4;
+  --text-small: 0.8125rem; /* 13 px : métadonnées, descriptions */
+  --text-small--line-height: 1.45;
+  --text-body: 0.875rem; /* 14 px : texte et contrôles */
+  --text-body--line-height: 1.5;
+  --text-heading: 0.9375rem; /* 15 px : titres de section (Space Grotesk) */
+  --text-heading--line-height: 1.35;
+  --text-title: 1.25rem; /* 20 px */
+  --text-title--line-height: 1.25;
+  --text-display: 1.9375rem; /* 31 px : titre d'écran (Space Grotesk), commun à tous les écrans */
+  --text-display--line-height: 1.15;
+  --text-display--letter-spacing: -0.01em;
+
+  --radius-chip: 8px; /* choix compacts, éléments de liste */
+  --radius-control: 10px; /* boutons, champs, menus */
+  --radius-card: 14px; /* cartes et panneaux */
+
+  --spacing-page: 1.5rem; /* marges de l'écran */
+  --spacing-card: 1.25rem; /* marges intérieures des cartes */
+
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 }
 
 /* Surfaces et aplat d'action : portés par les tokens (aucun dégradé). Le filet (--ftn-accent-edge) cerne
@@ -94,8 +121,7 @@
     background: var(--ftn-background-fill);
     color: var(--ftn-text-primary);
     font-family: var(--font-sans);
-    font-size: 14px;
-    font-variant-numeric: tabular-nums;
+    font-size: 14px; /* chiffres proportionnels par défaut : tabular-nums sur les données chiffrées seulement */
     -webkit-font-smoothing: antialiased;
     overflow: hidden;
     user-select: none;
@@ -140,5 +166,124 @@
       transition: none !important;
       animation: none !important;
     }
+  }
+}
+
+/* Composants partagés : boutons (Button.svelte) et choix à bascule. États : survol, appui, focus (contour global),
+   désactivé, chargement. Transitions courtes, coupées par prefers-reduced-motion (règle de base). */
+@layer components {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: var(--radius-control);
+    font-weight: 500;
+    white-space: nowrap;
+    transition:
+      background-color 150ms var(--ease-standard),
+      color 150ms var(--ease-standard),
+      box-shadow 150ms var(--ease-standard),
+      opacity 150ms var(--ease-standard);
+  }
+  .btn-sm {
+    min-height: 2rem;
+    padding-inline: 0.625rem;
+    font-size: var(--text-small);
+  }
+  .btn-md {
+    min-height: 2.5rem;
+    padding-inline: 0.875rem;
+    font-size: var(--text-body);
+  }
+  .btn-lg {
+    min-height: 2.875rem;
+    padding-inline: 1.125rem;
+    font-size: var(--text-heading);
+    font-weight: 600;
+  }
+  .btn-primary {
+    background: var(--ftn-accent-fill);
+    color: var(--ftn-accent-foreground);
+    box-shadow: inset 0 0 0 1px var(--ftn-accent-edge);
+    font-weight: 600;
+  }
+  .btn-primary:where(:not(:disabled)):hover {
+    background: var(--ftn-accent-hover);
+  }
+  .btn-primary:where(:not(:disabled)):active {
+    box-shadow:
+      inset 0 0 0 1px var(--ftn-accent-edge),
+      inset 0 1px 3px rgb(0 0 0 / 0.2);
+  }
+  .btn-secondary {
+    background: transparent;
+    color: var(--ftn-text-primary);
+    box-shadow: inset 0 0 0 1px var(--ftn-border-strong);
+  }
+  .btn-ghost {
+    background: transparent;
+    color: var(--ftn-text-secondary);
+  }
+  .btn-secondary:where(:not(:disabled)):hover,
+  .btn-ghost:where(:not(:disabled)):hover {
+    background: var(--ftn-hover);
+    color: var(--ftn-text-primary);
+  }
+  .btn-secondary:where(:not(:disabled)):active,
+  .btn-ghost:where(:not(:disabled)):active {
+    background: var(--ftn-selected-soft);
+  }
+  .btn:disabled {
+    cursor: not-allowed;
+  }
+  .btn:disabled:not([aria-busy='true']) {
+    background: var(--ftn-surface-sunken);
+    color: var(--ftn-disabled);
+    box-shadow: inset 0 0 0 1px var(--ftn-border);
+  }
+  .btn-ghost:disabled:not([aria-busy='true']) {
+    background: transparent;
+    box-shadow: none;
+  }
+  .btn[aria-busy='true'] {
+    cursor: progress;
+  }
+  .btn-spinner {
+    width: 1em;
+    height: 1em;
+    flex: none;
+    border-radius: 9999px;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    animation: btn-spin 0.8s linear infinite;
+  }
+  @keyframes btn-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  /* Choix à bascule (formats, styles) : contour fort au repos, accent et sélection une fois choisi. */
+  .choice {
+    display: flex;
+    align-items: center;
+    border-radius: var(--radius-chip);
+    color: var(--ftn-text-secondary);
+    background: var(--ftn-surface-sunken);
+    box-shadow: inset 0 0 0 1px var(--ftn-border-strong);
+    transition:
+      background-color 150ms var(--ease-standard),
+      color 150ms var(--ease-standard),
+      box-shadow 150ms var(--ease-standard);
+  }
+  .choice:where(:not(:disabled)):hover {
+    color: var(--ftn-text-primary);
+    box-shadow: inset 0 0 0 1px var(--ftn-text-secondary);
+  }
+  .choice[aria-pressed='true'] {
+    color: var(--ftn-text-primary);
+    background: var(--ftn-selected);
+    box-shadow: inset 0 0 0 1.5px var(--ftn-accent);
   }
 }

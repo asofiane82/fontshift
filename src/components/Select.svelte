@@ -69,7 +69,7 @@
     aria-labelledby="{labelledby} val-{id}"
     onclick={() => (open ? close() : show())}
     onkeydown={(e) => (e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.preventDefault(), show())}
-    class="flex min-h-10 w-full items-center gap-2 rounded-lg border bg-elevated pr-2.5 pl-3 text-left text-[14px] text-fg {open ? 'border-focus ring-sel' : 'border-line-strong'} {triggerClass}"
+    class="flex min-h-10 w-full items-center gap-2 rounded-control border bg-elevated pr-2.5 pl-3 text-left text-body text-fg transition-[border-color,box-shadow] duration-150 ease-standard {open ? 'border-focus ring-sel' : 'border-line-strong hover:border-fg-muted'} {triggerClass}"
   >
     {@render lead?.()}
     <span id="val-{id}" class="min-w-0 flex-1 truncate">{current?.label}</span>
@@ -84,7 +84,7 @@
       aria-labelledby={labelledby}
       aria-activedescendant="opt-{id}-{active}"
       onkeydown={onKey}
-      class="absolute top-[calc(100%+6px)] z-40 flex max-w-[80vw] flex-col gap-0.5 rounded-[10px] border border-line-strong bg-elevated p-1.5 shadow-pop outline-none {menuWidth} {align === 'right' ? 'right-0' : 'left-0'}"
+      class="absolute top-[calc(100%+6px)] z-40 flex max-w-[80vw] flex-col gap-0.5 rounded-control border border-line-strong bg-elevated p-1.5 shadow-pop outline-none {menuWidth} {align === 'right' ? 'right-0' : 'left-0'}"
     >
       {#each options as o, i (o.id)}
         <div
@@ -95,12 +95,12 @@
           onclick={() => pick(o)}
           onkeydown={() => {}}
           onmouseenter={() => (active = i)}
-          class="flex items-center gap-3 rounded-[7px] px-2.5 py-[7px] {o.hint ? 'min-h-[52px]' : 'min-h-11'} {o.id === value ? 'bg-selected-soft' : i === active ? 'bg-hover' : ''}"
+          class="flex items-center gap-3 rounded-chip px-2.5 py-[7px] transition-colors duration-150 {o.hint ? 'min-h-[52px]' : 'min-h-11'} {o.id === value ? 'bg-selected-soft' : i === active ? 'bg-hover' : ''}"
         >
           {@render optionLead?.(o)}
           <span class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span class="text-[14px] font-medium text-fg">{o.label}</span>
-            {#if o.hint}<span class="text-[12.5px] text-fg-subtle">{o.hint}</span>{/if}
+            <span class="text-body font-medium text-fg">{o.label}</span>
+            {#if o.hint}<span class="text-caption text-fg-subtle">{o.hint}</span>{/if}
           </span>
           <span class="size-[18px] shrink-0 text-accent-text">
             {#if o.id === value}<Icon name="check" size={18} />{/if}

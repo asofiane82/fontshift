@@ -9,6 +9,18 @@
 
   const W = 500;
   const H = 260;
+  // Le dessin tient entre les repères (points à x = 140 et 360) avec une marge : les étiquettes et les points ne
+  // touchent jamais le glyphe, même pour une police très large (« Ag » mesuré dans la police elle-même).
+  const MAX_INK = 196;
+  let measure: CanvasRenderingContext2D | null = null;
+  function inkWidthEm(family: string) {
+    measure ??= document.createElement('canvas').getContext('2d');
+    if (!measure) return 0;
+    measure.font = `100px "${family}"`;
+    const m = measure.measureText('Ag');
+    const ink = (m.actualBoundingBoxLeft ?? 0) + (m.actualBoundingBoxRight ?? 0);
+    return (ink > 0 ? ink : m.width) / 100;
+  }
 
   type Guide = { key: string; y: number; side: 'left' | 'right' };
 
@@ -18,9 +30,11 @@
     const m = info.metrics;
     const top = Math.max(m.ascenderGlyph, m.capHeight, m.xHeight + 1);
     const bottom = Math.min(m.descenderGlyph, -1);
-    const fs = (m.unitsPerEm * 196) / (top - bottom);
+    const fsTall = (m.unitsPerEm * 196) / (top - bottom);
+    const wide = inkWidthEm(item.previewFamily);
+    const fs = wide > 0 ? Math.min(fsTall, MAX_INK / wide) : fsTall;
     const k = fs / m.unitsPerEm;
-    const baseline = 32 + top * k;
+    const baseline = 32 + (196 - (top - bottom) * k) / 2 + top * k; // centré verticalement s'il a fallu réduire
     const y = (v: number) => baseline - v * k;
     const guides: Guide[] = [];
     if (Math.abs(m.ascenderGlyph - m.capHeight) > m.unitsPerEm * 0.03) guides.push({ key: 'ascender', y: y(m.ascenderGlyph), side: 'right' });

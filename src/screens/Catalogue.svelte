@@ -54,7 +54,7 @@
 
 <div class="flex min-h-full flex-col gap-[18px] px-[26px] pt-6 pb-[22px]">
   <div class="flex flex-col gap-2">
-    <h1 class="m-0 font-display text-[31px] leading-[1.15] font-semibold tracking-[-0.01em] text-fg">{t('gf.title')}</h1>
+    <h1 class="m-0 font-display text-display font-semibold text-fg">{t('gf.title')}</h1>
     <p class="m-0 text-[14.5px] leading-normal text-fg-muted">{t('gf.subtitle')}</p>
   </div>
 
@@ -165,7 +165,7 @@
     <div class="flex min-w-0 items-center gap-3.5">
       <span aria-hidden="true" class="shrink-0 font-display text-[34px] leading-none font-semibold text-accent-text">{fmt.num(selNames.length)}</span>
       <div class="flex min-w-0 flex-col gap-[3px]">
-        <span class="text-[14.5px] font-semibold text-fg">
+        <span class="text-[14.5px] font-semibold text-fg tabular-nums">
           {#if catalog.download}
             {t('gf.downloading', { done: fmt.num(catalog.download.done), total: fmt.num(catalog.download.total) })}
           {:else}

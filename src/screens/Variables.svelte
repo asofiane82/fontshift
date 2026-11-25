@@ -107,7 +107,7 @@
 <div class="flex flex-col gap-[18px] px-[26px] pt-6 pb-[22px]">
   <div class="flex flex-wrap items-end justify-between gap-3.5">
     <div class="flex min-w-0 flex-col gap-2">
-      <h1 class="m-0 font-display text-[31px] leading-[1.15] font-semibold tracking-[-0.01em] text-fg">{t('vf.title')}</h1>
+      <h1 class="m-0 font-display text-display font-semibold text-fg">{t('vf.title')}</h1>
       <p class="m-0 text-[14.5px] leading-normal text-fg-muted">{t('vf.subtitle')}</p>
     </div>
     {#if font}
@@ -197,7 +197,7 @@
                 oninput={(e) => setAxis(a.tag, parseFloat((e.currentTarget as HTMLInputElement).value))}
                 class="h-11 min-w-0 flex-1 cursor-pointer accent-[var(--ftn-accent)]"
               />
-              <span class="min-w-14 shrink-0 text-right text-[15px] font-semibold whitespace-nowrap text-fg">{valueText(a, pos[a.tag])}</span>
+              <span class="min-w-14 shrink-0 text-right text-[15px] font-semibold whitespace-nowrap text-fg tabular-nums">{valueText(a, pos[a.tag])}</span>
             </div>
           {/each}
         </div>

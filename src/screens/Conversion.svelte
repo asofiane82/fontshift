@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
+  import Button from '../components/Button.svelte';
   import Select from '../components/Select.svelte';
   import Toggle from '../components/Toggle.svelte';
   import InfoTip from '../components/InfoTip.svelte';
@@ -115,13 +116,8 @@
   const toast = $derived.by(() => {
     const tt = session.toast;
     if (!tt) return null;
-    const r = session.results;
-    if (tt.kind === 'done' && r) {
-      const sum = resultSummary(r);
-      const total = t('res.total', { count: sum.files, size: fmt.size(sum.total) });
-      const body = sum.gain !== null ? t('toast.doneBody', { pct: fmt.pct(sum.gain), total }) : total;
-      return { title: t('toast.doneTitle', { count: tt.count }), body, tone: 'success' as const };
-    }
+    // Fin de conversion réussie : la barre d'action affiche déjà ce bilan, sans masquer les réglages.
+    if (tt.kind === 'done') return null;
     if (tt.kind === 'error') return { title: t('toast.errorTitle'), body: t('conv.failedCount', { count: tt.failed ?? 0 }), tone: 'warning' as const };
     if (tt.kind === 'added') return { title: t('toast.addedTitle', { count: tt.count }), body: t('toast.addedBody'), tone: 'success' as const };
     return { title: t('conv.cancelled'), body: '', tone: 'neutral' as const };
@@ -132,431 +128,468 @@
     ['details', t('conv.tabDetails')],
     ['glyphs', t('conv.tabGlyphs')],
   ] as const);
+
+  // Onglets de l'aperçu : flèches, Début et Fin (motif ARIA des onglets, activation immédiate).
+  function tabKeys(e: KeyboardEvent) {
+    const keys = tabs.map(([k]) => k);
+    const at = keys.indexOf(tab);
+    const next =
+      e.key === 'ArrowRight' ? (at + 1) % keys.length
+      : e.key === 'ArrowLeft' ? (at - 1 + keys.length) % keys.length
+      : e.key === 'Home' ? 0
+      : e.key === 'End' ? keys.length - 1
+      : -1;
+    if (next < 0) return;
+    e.preventDefault();
+    tab = keys[next];
+    document.getElementById(`tab-${id}-${keys[next]}`)?.focus();
+  }
+
+  // Barre d'action : résumé de ce qui sera produit, toujours visible sous la zone qui défile.
+  const chosenFormats = $derived(formats.filter((f) => session.formats[f.id]).map((f) => f.label));
+  const summaryMain = $derived(`${t('conv.barFonts', { count })} · ${fmt.list(chosenFormats)}`);
+  const summaryMore = $derived(
+    [
+      t('conv.subset.' + session.subset).replace(/…$/, ''),
+      session.css ? t('conv.barCss') : '',
+      session.nextFolder ? `${session.displayDest}/${session.nextFolder}` : session.displayDest,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  );
+  const done = $derived.by(() => {
+    if (!session.results) return null;
+    const sum = resultSummary(session.results);
+    const total = t('res.total', { count: sum.files, size: fmt.size(sum.total) });
+    return sum.gain !== null ? t('toast.doneBody', { pct: fmt.pct(sum.gain), total }) : total;
+  });
 </script>
 
-<div class="flex flex-wrap items-start gap-5 px-[26px] pt-6 pb-6">
-  <!-- Colonne gauche : dépôt et file -->
-  <section class="flex min-w-0 flex-[1_1_380px] flex-col gap-[18px]">
-    <div class="flex flex-col gap-2">
-      <h1 class="m-0 font-display text-[31px] leading-[1.15] font-semibold tracking-[-0.01em] text-fg">{t('conv.title')}</h1>
-      <p class="m-0 text-[14.5px] leading-normal text-fg-muted">{t('conv.subtitle')}</p>
-    </div>
+<!-- Écran Conversion : la zone de travail défile, la barre d'action reste ancrée en bas sans recouvrir le contenu. -->
+<div class="flex h-full min-h-0 flex-col">
+  <div class="min-h-0 flex-1 overflow-y-auto">
+    <div class="@container mx-auto w-full max-w-[1240px] px-page pt-6 pb-8">
+      <header class="flex flex-col gap-1.5">
+        <h1 class="m-0 font-display text-display font-semibold text-fg">{t('conv.title')}</h1>
+        <p class="m-0 text-body text-fg-muted">{t('conv.subtitle')}</p>
+      </header>
 
-    <section
-      aria-label={t('conv.dropAria')}
-      ondragover={(e) => {
-        e.preventDefault();
-        htmlDrag = true;
-      }}
-      ondragleave={() => (htmlDrag = false)}
-      ondrop={onHtmlDrop}
-      class="flex flex-col items-center justify-center gap-[9px] rounded-xl border-[1.5px] border-dashed px-5 pt-[26px] pb-6 transition-colors {dragging ? 'border-accent bg-selected-soft' : 'border-accent-dash bg-sunken'}"
-    >
-      <Icon name="cloudUp" size={46} stroke={1.2} class="text-accent-text" />
-      <span class="text-center text-[17px] font-semibold text-fg">{dragging ? t('conv.dropRelease', { count: ui.dragCount }) : t('conv.dropTitle')}</span>
-      <span class="text-center text-[13px] text-fg-muted">{t('conv.dropFormats')}</span>
-      <button type="button" onclick={browse} class="bg-action mt-1.5 inline-flex min-h-[42px] items-center gap-[9px] rounded-[9px] px-5 text-[14.5px] font-semibold">
-        <Icon name="folder" size={18} stroke={1.6} />
-        <span class="whitespace-nowrap">{t('conv.browse')}</span>
-      </button>
-      <input
-        bind:this={fileInput}
-        type="file"
-        multiple
-        accept={FONT_EXTENSIONS.map((e) => '.' + e).join(',')}
-        class="sr-only"
-        tabindex="-1"
-        aria-hidden="true"
-        onchange={async (e) => {
-          const input = e.currentTarget as HTMLInputElement;
-          if (input.files?.length) await session.addFiles(await filesFromBrowser(input.files));
-          input.value = '';
-        }}
-      />
-    </section>
+      <!-- Fenêtre large : sources et aperçu à gauche, réglages à droite (la place restante va sous l'aperçu).
+           Fenêtre étroite : une seule colonne, dans l'ordre d'usage et de lecture (sources, réglages, aperçu). -->
+      <div class="mt-5 grid grid-cols-1 items-start gap-4 @min-[860px]:grid-cols-[minmax(0,1fr)_minmax(320px,372px)] @min-[860px]:grid-rows-[auto_1fr] @min-[860px]:gap-5">
+        <!-- Sources : dépôt et liste -->
+        <section class="flex min-w-0 flex-col gap-3 @min-[860px]:col-start-1 @min-[860px]:row-start-1">
+          <section
+            aria-label={t('conv.dropAria')}
+            ondragover={(e) => {
+              e.preventDefault();
+              htmlDrag = true;
+            }}
+            ondragleave={() => (htmlDrag = false)}
+            ondrop={onHtmlDrop}
+            class="rounded-card border-[1.5px] border-dashed transition-colors duration-150 ease-standard {dragging ? 'border-accent bg-selected-soft' : 'border-accent-dash bg-sunken'} {session.items.length
+              ? 'flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 pr-2.5 pl-4'
+              : 'flex flex-col items-center justify-center gap-2 px-5 pt-7 pb-6'}"
+          >
+            {#if session.items.length}
+              <Icon name="cloudUp" size={22} stroke={1.4} class="text-accent-text" />
+              <span class="min-w-0 flex-1 text-body text-fg-muted">{dragging ? t('conv.dropRelease', { count: ui.dragCount }) : t('conv.dropMore')}</span>
+              <Button size="sm" icon="folder" onclick={browse}>{t('conv.browse')}</Button>
+            {:else}
+              <Icon name="cloudUp" size={44} stroke={1.2} class="text-accent-text" />
+              <span class="text-center font-display text-title font-semibold text-fg">{dragging ? t('conv.dropRelease', { count: ui.dragCount }) : t('conv.dropTitle')}</span>
+              <span class="text-center text-small text-fg-muted">{t('conv.dropFormats')}</span>
+              <Button variant="primary" icon="folder" class="mt-2" onclick={browse}>{t('conv.browse')}</Button>
+            {/if}
+            <input
+              bind:this={fileInput}
+              type="file"
+              multiple
+              accept={FONT_EXTENSIONS.map((e) => '.' + e).join(',')}
+              class="sr-only"
+              tabindex="-1"
+              aria-hidden="true"
+              onchange={async (e) => {
+                const input = e.currentTarget as HTMLInputElement;
+                if (input.files?.length) await session.addFiles(await filesFromBrowser(input.files));
+                input.value = '';
+              }}
+            />
+          </section>
 
-    {#if session.items.length}
-      <div class="bg-card shadow-card overflow-hidden rounded-xl border border-line">
-        <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-b border-line py-2 pr-2 pl-4">
-          <span class="text-[13.5px] text-fg-muted">{t('conv.listSummary', { count, size: fmt.size(session.totalSize) })}</span>
-          {#if session.phase !== 'done'}
-            <button type="button" onclick={() => session.clear()} class="inline-flex min-h-9 items-center gap-[7px] rounded-lg px-2.5 text-[13.5px] whitespace-nowrap text-fg-muted hover:bg-hover hover:text-fg">
-              <Icon name="trash" size={16} />
-              {t('conv.clearAll')}
-            </button>
+          {#if session.items.length}
+            <div class="bg-card shadow-card overflow-hidden rounded-card border border-line">
+              <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line py-1.5 pr-1.5 pl-4">
+                <span class="text-small text-fg-muted">{t('conv.listSummary', { count, size: fmt.size(session.totalSize) })}</span>
+                {#if session.phase !== 'done'}
+                  <Button variant="ghost" size="sm" icon="trash" onclick={() => session.clear()}>{t('conv.clearAll')}</Button>
+                {/if}
+              </div>
+              <ul class="m-0 list-none p-0">
+                {#each session.items as item (item.id)}
+                  {@const isSel = sel?.id === item.id}
+                  {@const run = item.run}
+                  <li class="relative flex items-center gap-2.5 border-t border-line py-2 pr-1.5 pl-4 transition-colors duration-150 ease-standard first:border-t-0 {isSel ? 'bg-selected-soft' : 'hover:bg-hover'}">
+                    {#if isSel}<span aria-hidden="true" class="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-accent"></span>{/if}
+                    <button type="button" aria-pressed={isSel} onclick={() => (session.selectedId = item.id)} class="flex min-w-0 flex-1 items-center gap-3 rounded-chip text-left">
+                      <span
+                        aria-hidden="true"
+                        class="flex size-10 shrink-0 items-center justify-center rounded-chip border bg-elevated text-[18px] text-fg {item.status === 'error' || run?.state === 'failed' ? 'border-error-line' : 'border-line'}"
+                        style:font-family={item.previewFamily ?? 'inherit'}>Aa</span
+                      >
+                      <span class="flex min-w-0 flex-col gap-0.5">
+                        <span class="text-body font-semibold [overflow-wrap:anywhere] text-fg">{item.fileName}</span>
+                        {#if item.status === 'analysing'}
+                          <span class="text-small text-fg-subtle">{t('conv.analysing')}</span>
+                        {:else if item.status === 'error' || run?.state === 'failed'}
+                          <span class="inline-flex items-center gap-1.5 text-small text-error">
+                            <Icon name="alert" size={15} stroke={1.6} />
+                            {t(item.error ?? run?.error ?? 'conv.errorConvert')}
+                          </span>
+                        {:else}
+                          <span class="text-small text-fg-muted">{meta(item)}</span>
+                        {/if}
+                      </span>
+                    </button>
+                    {#if run?.state === 'waiting'}
+                      <span class="shrink-0 text-small whitespace-nowrap text-fg-subtle">{t('conv.waiting')}</span>
+                    {:else if run?.state === 'running'}
+                      <span class="flex shrink-0 flex-col items-end gap-1.5">
+                        <span class="text-small whitespace-nowrap text-fg-muted tabular-nums">{t('conv.converting', { pct: fmt.pct(run.progress).replace('+', '') })}</span>
+                        <span class="h-[3px] w-24 overflow-hidden rounded-full bg-line"><span class="bg-action-flat block h-full transition-[width] duration-150" style:width="{run.progress * 100}%"></span></span>
+                      </span>
+                    {:else if run?.state === 'done'}
+                      <span title={t('conv.converted')} class="inline-flex shrink-0 items-center gap-[5px] rounded-md bg-success-soft px-2 py-[3px] text-small font-semibold whitespace-nowrap text-success tabular-nums">
+                        <Icon name="check" size={14} />
+                        {run.merged ? t('merge.badgeDone') : run.gain !== undefined ? fmt.pct(run.gain) : t('res.filesCount', { count: run.files ?? 0 })}
+                      </span>
+                    {/if}
+                    <button
+                      type="button"
+                      onclick={() => session.remove(item.id)}
+                      disabled={session.phase === 'running'}
+                      aria-label={t('conv.remove', { name: item.fileName })}
+                      title={t('conv.remove', { name: item.fileName })}
+                      class="flex size-8 shrink-0 items-center justify-center rounded-chip text-fg-muted transition-colors duration-150 hover:bg-hover hover:text-fg disabled:opacity-40"
+                    >
+                      <Icon name="close" size={16} stroke={1.6} />
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            </div>
           {/if}
-        </div>
-        <ul class="m-0 list-none p-0">
-          {#each session.items as item (item.id)}
-            {@const isSel = sel?.id === item.id}
-            {@const run = item.run}
-            <li class="flex items-center gap-2.5 border-t border-line py-2.5 pr-2 pl-4 first:border-t-0 {isSel ? 'bg-selected-soft' : ''}">
-              <button type="button" aria-pressed={isSel} onclick={() => (session.selectedId = item.id)} class="flex min-w-0 flex-1 items-center gap-3.5 text-left">
-                <span
-                  aria-hidden="true"
-                  class="flex size-[42px] shrink-0 items-center justify-center rounded-lg border bg-elevated text-[19px] text-fg {item.status === 'error' || run?.state === 'failed' ? 'border-error-line' : 'border-line'}"
-                  style:font-family={item.previewFamily ?? 'inherit'}>Aa</span
-                >
-                <span class="flex min-w-0 flex-col gap-[3px]">
-                  <span class="text-[14.5px] font-semibold [overflow-wrap:anywhere] text-fg">{item.fileName}</span>
-                  {#if item.status === 'analysing'}
-                    <span class="text-[12.5px] text-fg-subtle">{t('conv.analysing')}</span>
-                  {:else if item.status === 'error' || run?.state === 'failed'}
-                    <span class="inline-flex items-center gap-1.5 text-[12.5px] text-error">
-                      <Icon name="alert" size={15} stroke={1.6} />
-                      {t(item.error ?? run?.error ?? 'conv.errorConvert')}
-                    </span>
+          {#if engine.state === 'loading' && session.items.some((i) => i.status === 'analysing')}
+            <p class="m-0 flex items-center gap-2 text-small text-fg-muted" role="status">
+              <span class="size-3.5 animate-spin rounded-full border-2 border-line-strong border-t-accent" aria-hidden="true"></span>
+              {t('conv.engineLoading')}
+            </p>
+          {:else if engine.state === 'error'}
+            <p class="m-0 flex items-center gap-2 text-small text-error" role="alert" title={engine.detail}><Icon name="alert" size={16} />{t('conv.errorEngine')}</p>
+          {/if}
+        </section>
+
+        <!-- Réglages : fusion, styles, formats, options -->
+        <section class="@container/opts bg-card shadow-card flex min-w-0 flex-col gap-4 rounded-card border border-line p-card @min-[860px]:col-start-2 @min-[860px]:row-span-2 @min-[860px]:row-start-1">
+          {#if session.merges.length}
+            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <Icon name="merge" size={18} class="text-fg-muted" />
+              <h2 class="m-0 flex-1 font-display text-heading font-semibold text-fg">{t('merge.title')}</h2>
+              <button
+                type="button"
+                aria-expanded={mergeHelp}
+                aria-controls="mh-{id}"
+                onclick={() => (mergeHelp = !mergeHelp)}
+                class="inline-flex min-h-8 items-center gap-1.5 rounded-chip px-2 text-small font-medium whitespace-nowrap text-accent-text transition-colors duration-150 hover:bg-hover"
+              >
+                <Icon name="info" size={16} />
+                {t('merge.howTitle')}
+              </button>
+            </div>
+            <p class="m-0 -mt-2 text-small text-fg-muted">{t('merge.intro')}</p>
+            {#if mergeHelp}
+              <div id="mh-{id}" class="flex flex-col gap-2 rounded-control bg-sunken px-3.5 py-3 text-small text-fg-muted">
+                <p class="m-0">{t('merge.how1')}</p>
+                <p class="m-0">{t('merge.how2')}</p>
+                <p class="m-0 font-semibold text-fg">{t('merge.limitsTitle')}</p>
+                <ul class="m-0 flex list-disc flex-col gap-1 pl-5">
+                  {#each ['limit1', 'limit2', 'limit3', 'limit4', 'limit5'] as k (k)}
+                    <li>{t('merge.' + k)}</li>
+                  {/each}
+                </ul>
+              </div>
+            {/if}
+            {#each session.merges as g, gi (g.key)}
+              {@const label = g.family + (g.italic ? ' Italic' : '')}
+              <div class="flex flex-col gap-2 rounded-control px-3.5 py-3 transition-colors duration-150 {g.enabled ? 'bg-selected shadow-[inset_0_0_0_1.5px_var(--ftn-accent)]' : 'bg-sunken shadow-[inset_0_0_0_1px_var(--ftn-border-strong)]'}">
+                <div class="flex items-center gap-3">
+                  <span class="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span id="mg-{id}-{gi}" class="text-body font-semibold [overflow-wrap:anywhere] text-fg">{t('merge.group', { family: label, count: g.ids.length })}</span>
+                    <span class="text-small [overflow-wrap:anywhere] text-fg-muted">{mergeStyles(g)}</span>
+                  </span>
+                  <Toggle checked={g.enabled} disabled={g.status !== 'ok' || session.phase === 'running'} label={t('merge.toggleAria', { family: label })} onchange={(v) => session.setMerge(g.key, v)} />
+                </div>
+                {#if g.status === 'checking'}
+                  <p class="m-0 flex items-center gap-2 text-small text-fg-muted" role="status">
+                    <span class="size-3.5 shrink-0 animate-spin rounded-full border-2 border-line-strong border-t-accent" aria-hidden="true"></span>
+                    {t('merge.checking')}
+                  </p>
+                {:else if g.status === 'ok'}
+                  <p class="m-0 flex items-start gap-2 text-small text-fg-muted">
+                    <Icon name="checkCircle" size={17} class="text-success" />
+                    {t(g.enabled ? 'merge.okOn' : 'merge.ok', { count: g.ids.length, range: mergeRange(g) })}
+                  </p>
+                {:else}
+                  <p class="m-0 flex items-start gap-2 rounded-chip bg-warning-soft px-2.5 py-2 text-small text-warning">
+                    <Icon name="alert" size={17} stroke={1.6} />
+                    <span>{mergeRefusal(g)} {t('merge.separately')}</span>
+                  </p>
+                {/if}
+              </div>
+            {/each}
+            <div class="h-px bg-line"></div>
+          {/if}
+          {#if session.variableItems.length}
+            {@const choices = session.styleChoices}
+            {@const withItalic = choices.some((c) => c.italic)}
+            <div class="flex items-center gap-2">
+              <Icon name="variables" size={18} class="text-fg-muted" />
+              <h2 id="sty-{id}" class="m-0 flex-1 font-display text-heading font-semibold text-fg">{t('conv.stylesTitle')}</h2>
+              <InfoTip topic={t('conv.stylesTitle')} text={t('conv.stylesInfo')} />
+            </div>
+            <div role="group" aria-labelledby="sty-{id}" class="-mt-1 grid gap-1.5 {withItalic ? 'grid-cols-2' : 'grid-cols-2 @min-[420px]/opts:grid-cols-3'}">
+              {#snippet chip(key: string, label: string, sub: string, wide = false)}
+                {@const on = session.styles.includes(key)}
+                <button type="button" aria-pressed={on} onclick={() => session.toggleStyle(key)} class="choice min-h-9 gap-1.5 px-2 text-left {wide ? 'col-span-full' : ''}">
+                  <span class="flex size-4 shrink-0 items-center justify-center">{#if on}<Icon name="check" size={15} />{/if}</span>
+                  <span class="min-w-0 flex-1 truncate text-small font-semibold">{label}</span>
+                  <span class="shrink-0 text-caption whitespace-nowrap text-fg-muted tabular-nums">{sub}</span>
+                </button>
+              {/snippet}
+              {@render chip('variable', t('conv.styleVariable'), t('conv.styleVariableSub'), true)}
+              {#each choices as c (c.weight)}
+                {#if c.upright}
+                  {@render chip(styleKey(c.weight, false), styleName(c.weight, false), String(c.weight))}
+                {:else if withItalic}
+                  <span></span>
+                {/if}
+                {#if c.italic}
+                  {@render chip(styleKey(c.weight, true), styleName(c.weight, true), String(c.weight))}
+                {:else if withItalic}
+                  <span></span>
+                {/if}
+              {/each}
+            </div>
+            <div class="h-px bg-line"></div>
+          {/if}
+          <div class="flex items-center gap-2">
+            <Icon name="layers" size={18} class="text-fg-muted" />
+            <h2 class="m-0 font-display text-heading font-semibold text-fg">{t('conv.formatsTitle')}</h2>
+          </div>
+          <div role="group" aria-label={t('conv.formatsTitle')} class="-mt-1 grid grid-cols-3 gap-1.5">
+            {#each formats as f (f.id)}
+              {@const on = session.formats[f.id]}
+              <button type="button" aria-pressed={on} onclick={() => session.toggleFormat(f.id)} class="choice min-h-10 justify-center gap-1.5 px-2 text-body font-semibold whitespace-nowrap">
+                {#if on}<Icon name="check" size={15} />{/if}
+                {f.label}
+              </button>
+            {/each}
+          </div>
+          {#if session.formats.eot}
+            <p class="m-0 -mt-1 flex items-center gap-2 rounded-chip bg-warning-soft px-2.5 py-2 text-small text-warning">
+              <Icon name="alert" size={16} stroke={1.6} />
+              {t('conv.eotWarning')}
+            </p>
+          {/if}
+
+          <div class="h-px bg-line"></div>
+
+          <div class="flex items-center gap-2">
+            <Icon name="variables" size={18} class="text-fg-muted" />
+            <h2 class="m-0 font-display text-heading font-semibold text-fg">{t('conv.optionsTitle')}</h2>
+          </div>
+          <div class="-mt-1 flex flex-col gap-3">
+            <div class="flex flex-col gap-1.5">
+              <div class="flex items-center gap-2">
+                <span id="sub-{id}" class="min-w-0 flex-1 text-body text-fg-muted">{t('conv.optSubset')}</span>
+                <InfoTip topic={t('conv.optSubset')} text={t('conv.optSubsetInfo')} />
+              </div>
+              <Select
+                value={session.subset}
+                options={subsetOptions}
+                labelledby="sub-{id}"
+                menuWidth="w-full"
+                onchange={(v) => {
+                  session.subset = v;
+                  session.saveOptions();
+                }}
+              />
+            </div>
+            {#if session.subset === 'custom'}
+              <label class="flex flex-col gap-1.5">
+                <span class="text-small text-fg-muted">{t('conv.customLabel')}</span>
+                <input
+                  type="text"
+                  bind:value={session.customText}
+                  onchange={() => session.saveOptions()}
+                  placeholder={t('conv.customPlaceholder')}
+                  class="min-h-10 rounded-control border border-line-strong bg-elevated px-3 font-mono text-body text-fg transition-colors duration-150 placeholder:font-sans placeholder:text-fg-subtle hover:border-fg-muted"
+                />
+              </label>
+            {/if}
+            <div class="flex items-center gap-2">
+              <span id="css-{id}" class="min-w-0 flex-1 text-body text-fg-muted">{t('conv.optCss')}</span>
+              <Toggle
+                checked={session.css}
+                labelledby="css-{id}"
+                onchange={(v) => {
+                  session.css = v;
+                  session.saveOptions();
+                }}
+              />
+              <InfoTip topic={t('conv.optCss')} text={t('conv.optCssInfo')} />
+            </div>
+            <div class="flex flex-col gap-1.5">
+              <div class="flex items-center gap-2">
+                <span id="dest-{id}" class="min-w-0 flex-1 text-body text-fg-muted">{t('conv.optDest')}</span>
+                <InfoTip topic={t('conv.optDest')} text={t('conv.optDestInfo')} />
+              </div>
+              <button
+                type="button"
+                aria-labelledby="dest-{id} destv-{id}"
+                onclick={chooseDest}
+                title={session.nextFolder ? `${session.displayDest}/${session.nextFolder} — ${t('conv.destChoose')}` : t('conv.destChoose')}
+                class="flex min-h-10 w-full items-center gap-2 rounded-control border border-line-strong bg-elevated px-3 text-left text-body text-fg transition-colors duration-150 hover:border-fg-muted"
+              >
+                <Icon name="folder" size={17} class="text-fg-muted" />
+                <span id="destv-{id}" class="flex min-w-0 flex-1">
+                  {#if session.nextFolder}
+                    <span class="min-w-0 shrink truncate text-fg-muted">{session.displayDest}/</span>
+                    <span class="min-w-0 shrink-[0.2] truncate font-semibold">{session.nextFolder}</span>
                   {:else}
-                    <span class="text-[12.5px] text-fg-muted">{meta(item)}</span>
+                    <span class="min-w-0 truncate">{session.displayDest}</span>
                   {/if}
                 </span>
               </button>
-              {#if run?.state === 'waiting'}
-                <span class="shrink-0 text-[12.5px] whitespace-nowrap text-fg-subtle">{t('conv.waiting')}</span>
-              {:else if run?.state === 'running'}
-                <span class="flex shrink-0 flex-col items-end gap-1.5">
-                  <span class="text-[12.5px] whitespace-nowrap text-fg-muted">{t('conv.converting', { pct: fmt.pct(run.progress).replace('+', '') })}</span>
-                  <span class="h-[3px] w-24 overflow-hidden rounded-[3px] bg-line"><span class="bg-action-flat block h-full transition-[width] duration-100" style:width="{run.progress * 100}%"></span></span>
-                </span>
-              {:else if run?.state === 'done'}
-                <span title={t('conv.converted')} class="inline-flex shrink-0 items-center gap-[5px] rounded-md bg-success-soft px-2 py-[3px] text-[12.5px] font-semibold whitespace-nowrap text-success">
-                  <Icon name="check" size={14} />
-                  {run.merged ? t('merge.badgeDone') : run.gain !== undefined ? fmt.pct(run.gain) : t('res.filesCount', { count: run.files ?? 0 })}
-                </span>
-              {/if}
-              <button
-                type="button"
-                onclick={() => session.remove(item.id)}
-                disabled={session.phase === 'running'}
-                aria-label={t('conv.remove', { name: item.fileName })}
-                title={t('conv.remove', { name: item.fileName })}
-                class="flex size-9 shrink-0 items-center justify-center rounded-lg text-fg-muted hover:bg-hover hover:text-fg disabled:opacity-40"
-              >
-                <Icon name="close" size={17} stroke={1.6} />
-              </button>
-            </li>
-          {/each}
-        </ul>
-      </div>
-    {/if}
-    {#if engine.state === 'loading' && session.items.some((i) => i.status === 'analysing')}
-      <p class="m-0 flex items-center gap-2 text-[13px] text-fg-muted" role="status">
-        <span class="size-3.5 animate-spin rounded-full border-2 border-line-strong border-t-accent" aria-hidden="true"></span>
-        {t('conv.engineLoading')}
-      </p>
-    {:else if engine.state === 'error'}
-      <p class="m-0 flex items-center gap-2 text-[13px] text-error" role="alert" title={engine.detail}><Icon name="alert" size={16} />{t('conv.errorEngine')}</p>
-    {/if}
-  </section>
-
-  <!-- Colonne droite : aperçu, formats, options, action -->
-  <section class="flex min-w-0 flex-[1_1_420px] flex-col gap-4">
-    <div class="overflow-hidden rounded-xl border border-line bg-sunken">
-      <div class="flex items-center gap-1.5 border-b border-line pt-2.5 pr-2.5 pl-3">
-        <div role="tablist" aria-label={t('conv.previewTabs')} class="flex min-w-0 flex-1 flex-wrap gap-1">
-          {#each tabs as [k, label] (k)}
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === k}
-              onclick={() => (tab = k)}
-              class="min-h-10 rounded-t-lg px-4 text-[14.5px] whitespace-nowrap {tab === k ? 'bg-selected-soft font-semibold text-fg shadow-[inset_0_-2px_0_var(--ftn-accent)]' : 'text-fg-muted hover:text-fg'}"
-            >
-              {label}
-            </button>
-          {/each}
-        </div>
-        <button
-          type="button"
-          onclick={() => (expanded = !expanded)}
-          aria-pressed={expanded}
-          aria-label={t('conv.expand')}
-          title={t('conv.expand')}
-          class="mb-1 flex size-10 shrink-0 items-center justify-center rounded-lg text-fg-muted hover:bg-hover hover:text-fg"
-        >
-          <Icon name="expand" size={19} />
-        </button>
-      </div>
-      <div role="tabpanel" aria-label={tabs.find(([k]) => k === tab)?.[1]} class="flex items-center justify-center px-2.5 py-1.5 {expanded ? 'min-h-[440px]' : 'min-h-[250px]'}">
-        {#if tab === 'preview'}
-          <Specimen item={sel} />
-        {:else if tab === 'details'}
-          {#if sel?.info}
-            <div class="flex w-full items-center gap-[22px] px-2 py-2.5">
-              <span aria-hidden="true" class="shrink-0 text-[84px] leading-none text-specimen" style:font-family={sel.previewFamily ?? 'inherit'}>Ag</span>
-              <dl class="m-0 grid min-w-0 flex-1 grid-cols-2 gap-x-[18px] gap-y-3">
-                {#each details as [label, value] (label)}
-                  <div class="flex flex-col gap-[3px] border-b border-line pb-2">
-                    <dt class="text-[12.5px] text-fg-subtle">{label}</dt>
-                    <dd class="m-0 text-[14.5px] font-medium [overflow-wrap:anywhere] text-fg">{value}</dd>
-                  </div>
-                {/each}
-              </dl>
             </div>
-          {:else}
-            <p class="text-fg-muted">{t('conv.emptyList')}</p>
-          {/if}
-        {:else if sel?.info}
-          <div class="flex w-full flex-col gap-2.5 px-1.5 py-2">
-            <div aria-hidden="true" class="grid grid-cols-[repeat(auto-fill,minmax(34px,1fr))] gap-1">
-              {#each sel.info.sample.slice(0, expanded ? 96 : 48) as ch, i (i)}
-                <span class="flex h-[34px] items-center justify-center rounded-md bg-surface text-[19px] text-specimen" style:font-family={sel.previewFamily ?? 'inherit'}>{ch}</span>
+          </div>
+        </section>
+
+        <!-- Aperçu de la police choisie, sous la liste -->
+        <section class="min-w-0 overflow-hidden rounded-card border border-line bg-sunken @min-[860px]:col-start-1 @min-[860px]:row-start-2">
+          <div class="flex items-center gap-1 border-b border-line pt-1.5 pr-1.5 pl-2">
+            <div role="tablist" tabindex="-1" aria-label={t('conv.previewTabs')} onkeydown={tabKeys} class="flex min-w-0 flex-1 flex-wrap gap-0.5">
+              {#each tabs as [k, label] (k)}
+                <button
+                  type="button"
+                  role="tab"
+                  id="tab-{id}-{k}"
+                  aria-selected={tab === k}
+                  aria-controls="panel-{id}"
+                  tabindex={tab === k ? 0 : -1}
+                  onclick={() => (tab = k)}
+                  class="relative min-h-9 rounded-t-chip px-3 text-body whitespace-nowrap transition-colors duration-150 {tab === k ? 'font-semibold text-fg' : 'text-fg-muted hover:text-fg'}"
+                >
+                  {label}
+                  {#if tab === k}<span aria-hidden="true" class="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-accent"></span>{/if}
+                </button>
               {/each}
             </div>
-            <span class="text-[12.5px] text-fg-subtle">{t('conv.glyphsNote')}</span>
+            <button
+              type="button"
+              onclick={() => (expanded = !expanded)}
+              aria-pressed={expanded}
+              aria-label={t('conv.expand')}
+              title={t('conv.expand')}
+              class="mb-1.5 flex size-8 shrink-0 items-center justify-center rounded-chip text-fg-muted transition-colors duration-150 hover:bg-hover hover:text-fg"
+            >
+              <Icon name="expand" size={18} />
+            </button>
           </div>
-        {:else}
-          <p class="text-fg-muted">{t('conv.emptyList')}</p>
-        {/if}
+          <div role="tabpanel" id="panel-{id}" aria-labelledby="tab-{id}-{tab}" class="flex items-center justify-center px-2.5 py-2 {expanded ? 'min-h-[440px]' : 'min-h-[240px]'}">
+            {#if tab === 'preview'}
+              <Specimen item={sel} />
+            {:else if tab === 'details'}
+              {#if sel?.info}
+                <div class="flex w-full items-center gap-5 px-2 py-2.5">
+                  <span aria-hidden="true" class="shrink-0 text-[84px] leading-none text-specimen" style:font-family={sel.previewFamily ?? 'inherit'}>Ag</span>
+                  <dl class="m-0 grid min-w-0 flex-1 grid-cols-2 gap-x-4 gap-y-3">
+                    {#each details as [label, value] (label)}
+                      <div class="flex flex-col gap-0.5 border-b border-line pb-2">
+                        <dt class="text-caption text-fg-subtle">{label}</dt>
+                        <dd class="m-0 text-body font-medium [overflow-wrap:anywhere] text-fg tabular-nums">{value}</dd>
+                      </div>
+                    {/each}
+                  </dl>
+                </div>
+              {:else}
+                <p class="text-fg-muted">{t('conv.emptyList')}</p>
+              {/if}
+            {:else if sel?.info}
+              <div class="flex w-full flex-col gap-2.5 px-1.5 py-2">
+                <div aria-hidden="true" class="grid grid-cols-[repeat(auto-fill,minmax(34px,1fr))] gap-1">
+                  {#each sel.info.sample.slice(0, expanded ? 96 : 48) as ch, i (i)}
+                    <span class="flex h-[34px] items-center justify-center rounded-md bg-surface text-[19px] text-specimen" style:font-family={sel.previewFamily ?? 'inherit'}>{ch}</span>
+                  {/each}
+                </div>
+                <span class="text-caption text-fg-subtle">{t('conv.glyphsNote')}</span>
+              </div>
+            {:else}
+              <p class="text-fg-muted">{t('conv.emptyList')}</p>
+            {/if}
+          </div>
+        </section>
       </div>
     </div>
+  </div>
 
-    <div class="bg-card shadow-card flex flex-col gap-3.5 rounded-xl border border-line px-5 py-[18px]">
-      {#if session.merges.length}
-        <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          <Icon name="merge" size={19} class="text-fg" />
-          <h2 class="m-0 flex-1 text-[15px] font-semibold whitespace-nowrap text-fg">{t('merge.title')}</h2>
-          <button
-            type="button"
-            aria-expanded={mergeHelp}
-            aria-controls="mh-{id}"
-            onclick={() => (mergeHelp = !mergeHelp)}
-            class="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-[13.5px] font-medium whitespace-nowrap text-accent-text hover:bg-hover"
-          >
-            <Icon name="info" size={17} />
-            {t('merge.howTitle')}
-          </button>
-        </div>
-        <p class="m-0 -mt-1.5 text-[13.5px] leading-normal text-fg-muted">{t('merge.intro')}</p>
-        {#if mergeHelp}
-          <div id="mh-{id}" class="flex flex-col gap-2 rounded-[10px] bg-sunken px-3.5 py-3 text-[13.5px] leading-[1.5] text-fg-muted">
-            <p class="m-0">{t('merge.how1')}</p>
-            <p class="m-0">{t('merge.how2')}</p>
-            <p class="m-0 font-semibold text-fg">{t('merge.limitsTitle')}</p>
-            <ul class="m-0 flex list-disc flex-col gap-1 pl-5">
-              {#each ['limit1', 'limit2', 'limit3', 'limit4', 'limit5'] as k (k)}
-                <li>{t('merge.' + k)}</li>
-              {/each}
-            </ul>
-          </div>
-        {/if}
-        {#each session.merges as g, gi (g.key)}
-          {@const label = g.family + (g.italic ? ' Italic' : '')}
-          <div class="flex flex-col gap-2 rounded-[10px] px-3.5 py-3 {g.enabled ? 'border-[1.5px] border-accent bg-selected' : 'border border-line-strong bg-sunken'}">
-            <div class="flex items-center gap-3">
-              <span class="flex min-w-0 flex-1 flex-col gap-[2px]">
-                <span id="mg-{id}-{gi}" class="text-[14.5px] font-semibold [overflow-wrap:anywhere] text-fg">{t('merge.group', { family: label, count: g.ids.length })}</span>
-                <span class="text-[12.5px] [overflow-wrap:anywhere] text-fg-muted">{mergeStyles(g)}</span>
-              </span>
-              <Toggle checked={g.enabled} disabled={g.status !== 'ok' || session.phase === 'running'} label={t('merge.toggleAria', { family: label })} onchange={(v) => session.setMerge(g.key, v)} />
-            </div>
-            {#if g.status === 'checking'}
-              <p class="m-0 flex items-center gap-2 text-[13px] text-fg-muted" role="status">
-                <span class="size-3.5 shrink-0 animate-spin rounded-full border-2 border-line-strong border-t-accent" aria-hidden="true"></span>
-                {t('merge.checking')}
-              </p>
-            {:else if g.status === 'ok'}
-              <p class="m-0 flex items-start gap-2 text-[13px] leading-snug text-fg-muted">
-                <Icon name="checkCircle" size={17} class="text-success" />
-                {t(g.enabled ? 'merge.okOn' : 'merge.ok', { count: g.ids.length, range: mergeRange(g) })}
-              </p>
-            {:else}
-              <p class="m-0 flex items-start gap-2 rounded-lg bg-warning-soft px-2.5 py-2 text-[13px] leading-snug text-warning">
-                <Icon name="alert" size={17} stroke={1.6} />
-                <span>{mergeRefusal(g)} {t('merge.separately')}</span>
-              </p>
-            {/if}
-          </div>
-        {/each}
-        <div class="h-px bg-line"></div>
-      {/if}
-      {#if session.variableItems.length}
-        {@const choices = session.styleChoices}
-        {@const withItalic = choices.some((c) => c.italic)}
-        <div class="flex items-center gap-2.5">
-          <Icon name="variables" size={19} class="text-fg" />
-          <h2 id="sty-{id}" class="m-0 flex-1 text-[15px] font-semibold text-fg">{t('conv.stylesTitle')}</h2>
-          <InfoTip topic={t('conv.stylesTitle')} text={t('conv.stylesInfo')} />
-        </div>
-        <div role="group" aria-labelledby="sty-{id}" class="grid gap-1.5 {withItalic ? 'grid-cols-2' : 'grid-cols-3'}">
-          {#snippet chip(key: string, label: string, sub: string, wide = false)}
-            {@const on = session.styles.includes(key)}
-            <button
-              type="button"
-              aria-pressed={on}
-              onclick={() => session.toggleStyle(key)}
-              class="flex min-h-10 items-center gap-2 rounded-[9px] px-2.5 text-left {wide ? 'col-span-full' : ''} {on
-                ? 'border-[1.5px] border-accent bg-selected text-fg'
-                : 'border border-line-strong bg-sunken text-fg-muted hover:border-fg-muted hover:text-fg'}"
-            >
-              <span class="flex size-4 shrink-0 items-center justify-center">{#if on}<Icon name="check" size={15} />{/if}</span>
-              <span class="min-w-0 flex-1 truncate text-[13.5px] font-semibold">{label}</span>
-              <span class="shrink-0 text-[12px] whitespace-nowrap text-fg-muted">{sub}</span>
-            </button>
-          {/snippet}
-          {@render chip('variable', t('conv.styleVariable'), t('conv.styleVariableSub'), true)}
-          {#each choices as c (c.weight)}
-            {#if c.upright}
-              {@render chip(styleKey(c.weight, false), styleName(c.weight, false), String(c.weight))}
-            {:else if withItalic}
-              <span></span>
-            {/if}
-            {#if c.italic}
-              {@render chip(styleKey(c.weight, true), styleName(c.weight, true), String(c.weight))}
-            {:else if withItalic}
-              <span></span>
-            {/if}
-          {/each}
-        </div>
-        <div class="h-px bg-line"></div>
-      {/if}
-      <div class="flex items-center gap-2.5">
-        <Icon name="layers" size={19} class="text-fg" />
-        <h2 class="m-0 text-[15px] font-semibold text-fg">{t('conv.formatsTitle')}</h2>
+  <!-- Barre d'action ancrée : hors de la zone qui défile, elle ne recouvre jamais le contenu. -->
+  <footer aria-label={t('conv.actionsAria')} class="relative shrink-0 border-t border-line bg-app">
+    {#if toast}
+      <div class="absolute right-page bottom-[calc(100%+12px)] z-50 max-w-[calc(100%-3rem)]">
+        <Toast title={toast.title} body={toast.body} tone={toast.tone} onclose={() => (session.toast = null)} />
       </div>
-      <div role="group" aria-label={t('conv.formatsTitle')} class="grid grid-cols-3 gap-2">
-        {#each formats as f (f.id)}
-          {@const on = session.formats[f.id]}
-          <button
-            type="button"
-            aria-pressed={on}
-            onclick={() => session.toggleFormat(f.id)}
-            class="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-[14px] font-semibold whitespace-nowrap {on
-              ? 'border-[1.5px] border-accent bg-selected text-fg'
-              : 'border border-line-strong bg-sunken text-fg-muted hover:border-fg-muted hover:text-fg'}"
-          >
-            {#if on}<Icon name="check" size={15} />{/if}
-            {f.label}
-          </button>
-        {/each}
-      </div>
-      {#if session.formats.eot}
-        <p class="m-0 flex items-center gap-2 rounded-lg bg-warning-soft px-2.5 py-2 text-[13px] text-warning">
-          <Icon name="alert" size={16} stroke={1.6} />
-          {t('conv.eotWarning')}
-        </p>
-      {/if}
-
-      <div class="h-px bg-line"></div>
-
-      <div class="flex items-center gap-2.5">
-        <Icon name="variables" size={19} class="text-fg" />
-        <h2 class="m-0 text-[15px] font-semibold text-fg">{t('conv.optionsTitle')}</h2>
-      </div>
-      <div class="flex flex-col gap-2">
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <span id="sub-{id}" class="flex-[1_1_140px] text-[14.5px] text-fg-muted">{t('conv.optSubset')}</span>
-          <div class="min-w-[180px] flex-[0_1_236px]">
-            <Select
-              value={session.subset}
-              options={subsetOptions}
-              labelledby="sub-{id}"
-              onchange={(v) => {
-                session.subset = v;
-                session.saveOptions();
-              }}
-            />
-          </div>
-          <InfoTip topic={t('conv.optSubset')} text={t('conv.optSubsetInfo')} />
-        </div>
-        {#if session.subset === 'custom'}
-          <label class="flex flex-col gap-1.5 pl-0.5">
-            <span class="text-[13px] text-fg-muted">{t('conv.customLabel')}</span>
-            <input
-              type="text"
-              bind:value={session.customText}
-              onchange={() => session.saveOptions()}
-              placeholder={t('conv.customPlaceholder')}
-              class="min-h-10 rounded-lg border border-line-strong bg-elevated px-3 text-[15px] text-fg placeholder:text-fg-subtle"
-            />
-          </label>
-        {/if}
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <span id="css-{id}" class="flex-[1_1_140px] text-[14.5px] text-fg-muted">{t('conv.optCss')}</span>
-          <Toggle
-            checked={session.css}
-            labelledby="css-{id}"
-            onchange={(v) => {
-              session.css = v;
-              session.saveOptions();
-            }}
-          />
-          <InfoTip topic={t('conv.optCss')} text={t('conv.optCssInfo')} />
-        </div>
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <span id="dest-{id}" class="flex-[1_1_140px] text-[14.5px] text-fg-muted">{t('conv.optDest')}</span>
-          <button
-            type="button"
-            aria-labelledby="dest-{id} destv-{id}"
-            onclick={chooseDest}
-            title={session.nextFolder ? `${session.displayDest}/${session.nextFolder} — ${t('conv.destChoose')}` : t('conv.destChoose')}
-            class="flex min-h-10 min-w-[180px] flex-[0_1_236px] items-center gap-2 rounded-lg border border-line-strong bg-elevated px-3 text-left text-[14px] text-fg hover:border-focus"
-          >
-            <Icon name="folder" size={17} class="text-fg-muted" />
-            <span id="destv-{id}" class="flex min-w-0 flex-1">
-              {#if session.nextFolder}
-                <span class="min-w-0 shrink truncate text-fg-muted">{session.displayDest}/</span>
-                <span class="min-w-0 shrink-[0.2] truncate font-semibold">{session.nextFolder}</span>
-              {:else}
-                <span class="min-w-0 truncate">{session.displayDest}</span>
-              {/if}
-            </span>
-          </button>
-          <InfoTip topic={t('conv.optDest')} text={t('conv.optDestInfo')} />
-        </div>
-      </div>
-
+    {/if}
+    <div class="mx-auto flex min-h-[70px] w-full max-w-[1240px] flex-wrap items-center gap-x-4 gap-y-2.5 px-page py-3">
       {#if session.phase === 'running'}
-        <div role="status" class="flex min-h-[50px] items-center gap-3.5">
-          <div class="flex min-w-0 flex-1 flex-col gap-2">
-            <span class="text-[14px] text-fg">{t('conv.running', { done: fmt.num(Math.min(session.progress.total, session.progress.done + 1)), total: fmt.num(session.progress.total) })}</span>
-            <span class="h-1 overflow-hidden rounded bg-line">
-              <span class="bg-action-flat block h-full transition-[width] duration-200" style:width="{(session.progress.done / Math.max(1, session.progress.total)) * 100}%"></span>
-            </span>
-          </div>
-          <button type="button" onclick={() => session.cancel()} class="min-h-10 shrink-0 rounded-[9px] border border-line-strong px-4 text-[14px] font-medium whitespace-nowrap text-fg hover:bg-hover">
-            {t('conv.cancel')}
-          </button>
+        <div role="status" class="flex min-w-[220px] flex-1 flex-col gap-2">
+          <span class="text-body font-medium text-fg tabular-nums">{t('conv.running', { done: fmt.num(Math.min(session.progress.total, session.progress.done + 1)), total: fmt.num(session.progress.total) })}</span>
+          <span class="h-1 overflow-hidden rounded-full bg-line">
+            <span class="bg-action-flat block h-full transition-[width] duration-200 ease-standard" style:width="{(session.progress.done / Math.max(1, session.progress.total)) * 100}%"></span>
+          </span>
         </div>
+        <Button onclick={() => session.cancel()}>{t('conv.cancel')}</Button>
       {:else if session.phase === 'done'}
-        <div class="flex flex-col gap-2">
-          <button
-            type="button"
+        <div class="flex min-w-[200px] flex-1 flex-col">
+          <span class="truncate text-body font-semibold text-fg">{t('toast.doneTitle', { count: session.results?.sources.length ?? 0 })}</span>
+          {#if done}<span class="truncate text-small text-fg-muted tabular-nums">{done}</span>{/if}
+        </div>
+        <div class="flex flex-wrap items-center justify-end gap-2">
+          <Button variant="ghost" icon="replay" title={t('conv.replayHint')} onclick={() => session.replay()}>{t('conv.replay')}</Button>
+          <Button icon="plus" title={t('conv.newHint')} onclick={() => session.newSession()}>{t('top.newSession')}</Button>
+          <Button
+            variant="primary"
+            size="lg"
+            iconEnd="arrowRight"
             onclick={() => {
               session.unseen = false;
               ui.go('results');
-            }}
-            class="bg-action flex min-h-[50px] items-center justify-center gap-2.5 rounded-[10px] px-[18px] text-[16px] font-semibold"
+            }}>{t('conv.viewResults')}</Button
           >
-            <span class="whitespace-nowrap">{t('conv.viewResults')}</span>
-            <Icon name="arrowRight" size={19} stroke={1.7} />
-          </button>
-          <div class="grid grid-cols-2 gap-2">
-            <button type="button" onclick={() => session.replay()} title={t('conv.replayHint')} class="inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] border border-line-strong px-3 text-[14px] font-medium whitespace-nowrap text-fg hover:bg-hover">
-              <Icon name="replay" size={17} />
-              {t('conv.replay')}
-            </button>
-            <button type="button" onclick={() => session.newSession()} title={t('conv.newHint')} class="inline-flex min-h-11 items-center justify-center gap-2 rounded-[10px] border border-line-strong px-3 text-[14px] font-medium whitespace-nowrap text-fg hover:bg-hover">
-              <Icon name="plus" size={17} />
-              {t('top.newSession')}
-            </button>
-          </div>
         </div>
       {:else}
-        <button
-          type="button"
-          onclick={() => session.start()}
-          disabled={count === 0 || engine.state === 'error'}
-          class="flex min-h-[52px] items-center justify-center gap-3 rounded-[10px] px-5 text-[17px] font-semibold {count ? 'bg-action' : 'bg-elevated text-disabled'}"
-        >
-          <Icon name="convert" size={21} stroke={1.7} />
-          <span class="whitespace-nowrap">{t('conv.cta', { count })}</span>
-        </button>
+        <div class="flex min-w-[200px] flex-1 flex-col">
+          {#if count}
+            <span class="truncate text-body font-semibold text-fg">{summaryMain}</span>
+            <span class="truncate text-small text-fg-muted" title={summaryMore}>{summaryMore}</span>
+          {:else}
+            <span class="text-body text-fg-muted">{t('conv.barEmpty')}</span>
+          {/if}
+        </div>
+        <Button variant="primary" size="lg" icon="convert" disabled={count === 0 || engine.state === 'error'} onclick={() => session.start()}>
+          {count ? t('conv.cta', { count }) : t('conv.convert')}
+        </Button>
       {/if}
     </div>
-  </section>
+  </footer>
 </div>
-
-{#if toast}
-  <Toast title={toast.title} body={toast.body} tone={toast.tone} onclose={() => (session.toast = null)} />
-{/if}

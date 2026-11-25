@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import BrandLogo from './BrandLogo.svelte';
+  import Button from './Button.svelte';
   import { WORDMARK } from '../lib/brand';
   import type { IconName } from '../lib/icons';
   import { t, fmt } from '../lib/i18n/index.svelte';
@@ -29,7 +30,7 @@
   <div class="flex flex-col gap-1.5 px-5 pt-2.5 text-fg" data-tauri-drag-region>
     <BrandLogo height={LOGO_H} label={t('app.name')} />
     <!-- slogan aligné sur le début du logotype -->
-    <span class="text-[13px] leading-tight text-fg-muted" style:padding-left="{(WORDMARK.x * LOGO_H) / 100}px" data-tauri-drag-region>{t('app.tagline')}</span>
+    <span class="text-small leading-tight text-fg-muted" style:padding-left="{(WORDMARK.x * LOGO_H) / 100}px" data-tauri-drag-region>{t('app.tagline')}</span>
   </div>
   <nav aria-label={t('nav.main')} class="flex flex-col gap-1 px-3.5 pt-[30px]">
     {#each items as item (item.key)}
@@ -38,12 +39,12 @@
         type="button"
         aria-current={on ? 'page' : undefined}
         onclick={() => go(item.key)}
-        class="flex min-h-11 items-center gap-3.5 rounded-[9px] pr-3 pl-3.5 text-left text-[15px] text-fg {on ? 'bg-selected font-semibold' : 'font-normal hover:bg-hover'}"
+        class="flex min-h-10 items-center gap-3 rounded-control pr-2.5 pl-3 text-left text-body transition-colors duration-150 ease-standard {on ? 'bg-selected font-semibold text-fg' : 'font-medium text-fg-muted hover:bg-hover hover:text-fg'}"
       >
         <Icon name={item.icon} size={20} />
         <span class="min-w-0 flex-1 truncate">{item.label()}</span>
         {#if item.key === 'results' && resultCount > 0}
-          <span aria-label={t('nav.resultsBadge', { count: resultCount })} class="min-w-6 shrink-0 rounded-md bg-badge px-[7px] py-0.5 text-center text-[12px] font-semibold text-fg">{fmt.num(resultCount)}</span>
+          <span aria-label={t('nav.resultsBadge', { count: resultCount })} class="min-w-6 shrink-0 rounded-md bg-badge px-[7px] py-0.5 text-center text-caption font-semibold text-fg tabular-nums">{fmt.num(resultCount)}</span>
         {/if}
       </button>
     {/each}
@@ -51,26 +52,26 @@
   <div class="min-h-6 flex-1" data-tauri-drag-region></div>
   {#if updates.available && !updates.dismissed}
     <!-- Bandeau discret, seulement quand une nouvelle version existe. -->
-    <div role="status" class="mx-3.5 mb-2 flex flex-col gap-2.5 rounded-[10px] border border-line bg-card px-3.5 py-3">
-      <p class="m-0 flex items-center gap-2 text-[13.5px] font-semibold text-fg">
+    <div role="status" class="mx-3.5 mb-2 flex flex-col gap-2.5 rounded-card border border-line bg-card px-3.5 py-3">
+      <p class="m-0 flex items-center gap-2 text-small font-semibold text-fg">
         <Icon name="cloudDown" size={18} class="shrink-0 text-accent-text" />
         <span class="min-w-0">{t('upd.available', { version: updates.available })}</span>
       </p>
       {#if updates.status === 'installError'}
-        <p class="m-0 text-[12.5px] leading-snug text-fg-muted">{t('upd.installError')}</p>
+        <p class="m-0 text-caption text-fg-muted">{t('upd.installError')}</p>
       {/if}
       <div class="flex gap-2">
-        <button type="button" disabled={updates.status === 'installing'} onclick={() => updates.install()} class="bg-action inline-flex min-h-9 items-center rounded-lg px-3 text-[13px] font-semibold disabled:opacity-70">
+        <Button variant="primary" size="sm" loading={updates.status === 'installing'} onclick={() => updates.install()}>
           {updates.status === 'installing' ? t('upd.installing') : t('upd.install')}
-        </button>
+        </Button>
         {#if updates.status !== 'installing'}
-          <button type="button" onclick={() => (updates.dismissed = true)} class="inline-flex min-h-9 items-center rounded-lg px-3 text-[13px] text-fg-muted hover:bg-hover">{t('upd.later')}</button>
+          <Button variant="ghost" size="sm" onclick={() => (updates.dismissed = true)}>{t('upd.later')}</Button>
         {/if}
       </div>
     </div>
   {/if}
   <div class="px-3.5 pb-[18px]">
-    <button type="button" onclick={() => openSettingsWindow(t('app.windowSettings'))} class="flex min-h-11 w-full items-center gap-3.5 rounded-[9px] px-3.5 text-left text-[15px] text-fg hover:bg-hover">
+    <button type="button" onclick={() => openSettingsWindow(t('app.windowSettings'))} class="flex min-h-10 w-full items-center gap-3 rounded-control px-3 text-left text-body font-medium text-fg-muted transition-colors duration-150 ease-standard hover:bg-hover hover:text-fg">
       <Icon name="cog" size={20} />
       <span class="truncate">{t('nav.settings')}</span>
     </button>

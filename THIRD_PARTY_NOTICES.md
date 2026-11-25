@@ -9,7 +9,10 @@
 | [Svelte](https://svelte.dev) 5, [Vite](https://vite.dev), [Tailwind CSS](https://tailwindcss.com) 4 | interface | MIT |
 | [intl-messageformat](https://formatjs.github.io) | messages ICU (pluriels, variables) | BSD-3-Clause |
 | [Heroicons](https://heroicons.com) 2 | icônes | MIT |
-| [Inter](https://rsms.me/inter/), [Instrument Sans](https://fonts.google.com/specimen/Instrument+Sans), [JetBrains Mono](https://www.jetbrains.com/lp/mono/) (via Fontsource) | Inter et JetBrains Mono : polices de l'interface ; Instrument Sans 600 : logotype, converti en contours (aucune police chargée par l'application) | SIL OFL 1.1 |
+| [Inter](https://rsms.me/inter/) (via Fontsource) | interface et contrôles | SIL OFL 1.1 |
+| [Space Grotesk](https://github.com/floriankarsten/space-grotesk) | titres ; fichiers WOFF2 issus de Fontsource 5.3.0, embarqués avec leur licence dans `src/assets/fonts/space-grotesk/` | SIL OFL 1.1 |
+| [IBM Plex Mono](https://github.com/IBM/plex) | code et données techniques ; fichiers WOFF2 (400 et 500) issus de Fontsource 5.3.0, embarqués avec leur licence dans `src/assets/fonts/ibm-plex-mono/` | SIL OFL 1.1 |
+| [Instrument Sans](https://fonts.google.com/specimen/Instrument+Sans) | logotype, converti en contours (aucune police chargée par l'application) | SIL OFL 1.1 |
 | [Playfair Display](https://github.com/clauseggers/Playfair) | contours du spécimen anatomique « Ag » (src/lib/glyphs.ts) | SIL OFL 1.1 |
 | [sys-locale](https://github.com/1Password/sys-locale) | langue du système | MIT ou Apache-2.0 |
 
