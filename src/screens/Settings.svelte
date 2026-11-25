@@ -94,7 +94,7 @@
               >
                 <span aria-hidden="true" class="flex h-28 overflow-hidden rounded-lg border" style:background={th.c.backgroundFill} style:border-color={th.c.border}>
                   <span class="flex w-[30%] shrink-0 flex-col gap-[7px] border-r px-[9px] py-2.5" style:background={th.c.sidebar} style:border-color={th.c.border}>
-                    <span class="mb-[3px] flex" style:color={th.c.textPrimary} style:--ftn-brand-gold={th.c.brandGold}><BrandLogo variant="monogram" height={17} /></span>
+                    <span class="mb-[3px] flex" style:color={th.c.textPrimary} style:--ftn-brand-mark={th.c.brandMark}><BrandLogo variant="monogram" height={17} /></span>
                     <span class="block h-1.5 w-[90%] rounded-[3px]" style:background={th.c.accentText}></span>
                     <span class="block h-1.5 w-[70%] rounded-[3px]" style:background={th.c.border}></span>
                     <span class="block h-1.5 w-[70%] rounded-[3px]" style:background={th.c.border}></span>
@@ -113,7 +113,7 @@
                     <span class="shrink-0 rounded-md bg-badge px-[7px] py-0.5 text-[11.5px] font-medium whitespace-nowrap text-fg-muted">{t('set.themeDefault')}</span>
                   {/if}
                   <span class="flex-1"></span>
-                  <span class="flex size-5 shrink-0 items-center justify-center rounded-full {on ? 'bg-gold-flat' : 'border-[1.5px] border-line-strong'}">
+                  <span class="flex size-5 shrink-0 items-center justify-center rounded-full {on ? 'bg-action-flat' : 'border-[1.5px] border-line-strong'}">
                     {#if on}<Icon name="check" size={13} />{/if}
                   </span>
                 </span>
@@ -135,7 +135,7 @@
                 role="radio"
                 aria-checked={on}
                 onclick={() => set('appearance', m.key)}
-                class="flex min-h-11 items-center justify-center gap-[9px] rounded-[9px] px-3 text-[14.5px] {on ? 'bg-gold font-semibold' : 'font-medium text-fg-muted hover:text-fg'}"
+                class="flex min-h-11 items-center justify-center gap-[9px] rounded-[9px] px-3 text-[14.5px] {on ? 'bg-action font-semibold' : 'font-medium text-fg-muted hover:text-fg'}"
               >
                 <Icon name={m.icon} size={19} />
                 <span class="whitespace-nowrap">{m.label}</span>
@@ -197,7 +197,7 @@
                 {/if}
               </p>
               {#if updates.available}
-                <button type="button" disabled={updates.status === 'installing'} onclick={() => updates.install()} class="bg-gold inline-flex min-h-11 items-center gap-2 rounded-[10px] px-4 text-[14px] font-semibold whitespace-nowrap disabled:opacity-70">
+                <button type="button" disabled={updates.status === 'installing'} onclick={() => updates.install()} class="bg-action inline-flex min-h-11 items-center gap-2 rounded-[10px] px-4 text-[14px] font-semibold whitespace-nowrap disabled:opacity-70">
                   {updates.status === 'installing' ? t('upd.installing') : t('upd.installRestart')}
                 </button>
               {:else}

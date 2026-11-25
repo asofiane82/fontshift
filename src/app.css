@@ -15,7 +15,7 @@
   --color-fg-subtle: var(--ftn-text-tertiary);
   --color-accent: var(--ftn-accent);
   --color-accent-hover: var(--ftn-accent-hover);
-  --color-brand-gold: var(--ftn-brand-gold);
+  --color-brand-mark: var(--ftn-brand-mark);
   --color-on-accent: var(--ftn-accent-foreground);
   --color-accent-text: var(--ftn-accent-text);
   --color-accent-line: var(--ftn-accent-line);
@@ -51,25 +51,26 @@
   --font-mono: 'JetBrains Mono Variable', ui-monospace, Menlo, Consolas, monospace;
 }
 
-/* Surfaces et accent : aplats portés par les tokens (aucun dégradé). */
+/* Surfaces et aplat d'action : portés par les tokens (aucun dégradé). Le filet (--ftn-accent-edge) cerne
+   l'aplat quand il doit se détacher d'un fond clair (Lemon) ; il est transparent dans les autres thèmes. */
 @utility bg-app {
   background: var(--ftn-background-fill);
 }
 @utility bg-card {
   background: var(--ftn-surface-fill);
 }
-@utility bg-gold {
+@utility bg-action {
   background: var(--ftn-accent-fill);
   color: var(--ftn-accent-foreground);
-  box-shadow: inset 0 1px 0 var(--ftn-accent-edge), var(--ftn-button-shadow);
+  box-shadow: inset 0 0 0 1px var(--ftn-accent-edge), var(--ftn-button-shadow);
   &:where(button:not(:disabled), a):hover {
     background: var(--ftn-accent-hover);
   }
 }
-@utility bg-gold-flat {
+@utility bg-action-flat {
   background: var(--ftn-accent-fill);
   color: var(--ftn-accent-foreground);
-  box-shadow: inset 0 1px 0 var(--ftn-accent-edge);
+  box-shadow: inset 0 0 0 1px var(--ftn-accent-edge);
 }
 @utility shadow-pop {
   box-shadow: var(--ftn-shadow);

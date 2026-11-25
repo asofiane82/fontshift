@@ -70,14 +70,14 @@ def readable(color, against, target, direction):
 # ------------------------------------------------------------------ trios
 TRIOS = [
     # clé, nom, profonde, accent, neutre
+    ('lemon', 'Lemon', '#0C0F14', '#D5F855', '#F4F6FB'),
     ('champagne', 'Champagne & Encre', '#16140F', '#DDB66E', '#FCF8EF'),
     ('navy', 'Navy & Electric Blue', '#0F172A', '#3B82F6', '#FFFFFF'),
-    ('emerald', 'Emerald & Mint', '#065F46', '#A7F3D0', '#FFF8E7'),
     ('burgundy', 'Burgundy & Blush', '#7F1D1D', '#F3D5D8', '#FFFDF7'),
     ('rose', 'Raspberry & Rose', '#C71F72', '#F472B6', '#FFF7FB'),
     ('plum', 'Plum & Lavender', '#6D28D9', '#C4B5FD', '#FAF7FF'),
 ]
-DEFAULT = 'champagne'
+DEFAULT = 'lemon'
 SEM = {'light': {'success': '#05704E', 'warning': '#965200', 'error': '#B42318'},
        'dark': {'success': '#6FE3B5', 'warning': '#F7C27A', 'error': '#FFA897'}}
 
@@ -88,7 +88,27 @@ SEM = {'light': {'success': '#05704E', 'warning': '#965200', 'error': '#B42318'}
 #   saturation divisée par 3 à 4) ;
 # - Champagne : accent or en clair (boutons #B5863A, texte des boutons en encre) ; Navy : bleu électrique #2563EB ;
 # - borderStrong (contours des champs, menus et boutons de sélection) porté à 3:1 contre fond et carte.
+# Version 4 (Fontshift 1.6) : Lemon, identité officielle, remplace Emerald & Mint et devient le thème par défaut.
+# Ses valeurs sont celles du site fontshift.app (Porcelain, Carbon, Graphite, Ice White, Titanium, olive), pas une
+# dérivation du trio : en clair, l'aplat Lemon est cerné d'un filet olive (accentEdge) et les traits, textes
+# d'accent et le focus passent en olive (accent), car le Lemon sur fond clair donne 1,1:1. Les nuances absentes du
+# site (barre latérale, creux, sélection forte, désactivé) sont choisies dans la même gamme. En sombre, la sélection
+# (#2C3528) est un peu plus sombre que celle du site (#343E2A) : le texte secondaire Titanium y garde 4,9:1.
 AJUSTEMENTS = {
+    'lemon': {
+        'light': {'sidebar': '#EBEDE6', 'background': '#F5F6F2', 'backgroundEnd': '#F5F6F2', 'surface': '#FFFFFF', 'surfaceSunken': '#EEF0EA',
+                  'surfaceElevated': '#FFFFFF', 'border': '#DDE2D9', 'borderStrong': '#778176', 'textPrimary': '#14181E',
+                  'textSecondary': '#505B59', 'textTertiary': '#505B59', 'ornament': '#526718', 'specimen': '#14181E', 'badge': '#F2FDCC',
+                  'disabled': '#A0A69D', 'success': '#27683C', 'warning': '#965200', 'error': '#A52736', 'tabbar': '#EBEDE6', 'tabActive': '#FFFFFF',
+                  'accent': '#526718', 'accentFill': '#D5F855', 'accentEdge': '#526718', 'accentHover': '#C9EF3B', 'accentOn': '#14181E',
+                  'highlight': '#D5F855', 'tint': '#F2FDCC', 'tintStrong': '#E6F8A8', 'tintSoft': '#FAFEEA', 'focus': '#526718', 'knob': '#14181E'},
+        'dark': {'sidebar': '#080A0D', 'background': '#0C0F14', 'backgroundEnd': '#0C0F14', 'surface': '#151A22', 'surfaceSunken': '#0A0D11',
+                 'surfaceElevated': '#1C222C', 'border': '#292F39', 'borderStrong': '#647181', 'textPrimary': '#F4F6FB',
+                 'textSecondary': '#98A2B3', 'textTertiary': '#98A2B3', 'ornament': '#D5F855', 'specimen': '#F4F6FB', 'badge': '#2C3528',
+                 'disabled': '#5D6573', 'success': '#A8E08B', 'warning': '#F7C27A', 'error': '#FF9B9B', 'tabbar': '#080A0D', 'tabActive': '#1C222C',
+                 'accent': '#D5F855', 'accentHover': '#E2FB86', 'accentOn': '#0C0F14', 'highlight': '#D5F855', 'tint': '#2C3528',
+                 'tintStrong': '#46552F', 'tintSoft': '#1D2420', 'focus': '#D5F855', 'knob': '#0C0F14'},
+    },
     'rose': {
         'light': {'background': '#FCF8F9', 'sidebar': '#F5EBEE', 'tabbar': '#F5EBEE', 'surfaceSunken': '#F6F1F2', 'surface': '#FEFDFD', 'tabActive': '#FEFDFD', 'border': '#DED1D6', 'borderStrong': '#9E8890'},
         'dark': {'borderStrong': '#786269'},
@@ -100,10 +120,6 @@ AJUSTEMENTS = {
     'navy': {
         'light': {'borderStrong': '#8C93A2', 'accent': '#2563EB', 'accentHover': '#1D4ED8', 'focus': '#2563EB'},
         'dark': {'borderStrong': '#636C7F'},
-    },
-    'emerald': {
-        'light': {'sidebar': '#E7EFEB', 'background': '#F5FAF7', 'surface': '#FCFDFD', 'surfaceSunken': '#ECF3F0', 'border': '#CBD7D2', 'borderStrong': '#7D948C', 'tabbar': '#E7EFEB', 'tabActive': '#FCFDFD'},
-        'dark': {'borderStrong': '#5E6D62'},
     },
     'burgundy': {
         'light': {'sidebar': '#F9EFEE', 'background': '#FFFCFC', 'surface': '#FFFEFE', 'surfaceSunken': '#FAF5F4', 'border': '#E2D5D4', 'borderStrong': '#A38C8B', 'tabbar': '#F9EFEE', 'tabActive': '#FFFEFE'},
@@ -200,18 +216,25 @@ def report(t):
     for mode in ('light', 'dark'):
         b = t[mode]
         surf = [b['background'], b['surface'], b['surfaceSunken'], b['sidebar'], b['surfaceElevated']]
+        fill = b.get('accentFill', b['accent'])      # aplat des actions (différent de l'accent pour Lemon en clair)
+        edge = b.get('accentEdge')                   # filet autour de l'aplat, quand il en faut un
         checks = {
             'texte principal': (min(cr(b['textPrimary'], s) for s in surf), 7.0),
             'texte secondaire': (min(cr(b['textSecondary'], s) for s in surf), 4.5),
             'texte tertiaire': (min(cr(b['textTertiary'], s) for s in surf), 4.5),
             'texte en couleur': (min(cr(b['ornament'], s) for s in surf), 4.5),
-            'texte sur bouton': (min(cr(b['accentOn'], b['accent']), cr(b['accentOn'], b['accentHover'])), 4.5),
+            'texte sur bouton': (min(cr(b['accentOn'], fill), cr(b['accentOn'], b['accentHover'])), 4.5),
             'texte sur sélection': (cr(b['textPrimary'], b['tintStrong']), 4.5),
             'contour des contrôles': (min(cr(b['borderStrong'], b['background']), cr(b['borderStrong'], b['surface'])), 3.0),
-            'bouton / surface (graphique)': (max(cr(b['accent'], b['surface']), 1.0), 3.0 if mode == 'light' else 1.0),
+            'bouton / surface (graphique)': (max(cr(edge or fill, b['surface']), 1.0), 3.0 if mode == 'light' else 1.0),
             'focus / surface': (cr(b['focus'], b['surface']), 3.0),
             'succès / avertissement / erreur': (min(cr(b[k], s) for k in ('success', 'warning', 'error') for s in surf[:3]), 4.5),
         }
+        if edge:
+            checks['filet / aplat'] = (cr(edge, fill), 3.0)
+            checks['accent (traits) / surfaces'] = (min(cr(b['accent'], s) for s in surf), 3.0)
+        if 'knob' in b:
+            checks['pastille / aplat'] = (cr(b['knob'], fill), 3.0)
         for k, (v, lim) in checks.items(): rows.append((mode, k, v, lim, v >= lim))
     return rows
 
@@ -223,7 +246,8 @@ if __name__ == '__main__':
         for mode, name, v, lim, ok in report(t):
             if not ok:
                 fails += 1; print(f'  BAS {k:10} {mode:5} {name:32} {v:.2f} < {lim}')
-        print(f'{k:10} clair: bouton {t["light"]["accent"]}/{t["light"]["accentOn"]} {cr(t["light"]["accent"], t["light"]["accentOn"]):.1f}  '
+        lf = t['light'].get('accentFill', t['light']['accent'])
+        print(f'{k:10} clair: bouton {lf}/{t["light"]["accentOn"]} {cr(lf, t["light"]["accentOn"]):.1f}  '
               f'texte couleur {t["light"]["ornament"]}  |  sombre: fond {t["dark"]["background"]} bouton {t["dark"]["accent"]}/{t["dark"]["accentOn"]} '
               f'{cr(t["dark"]["accent"], t["dark"]["accentOn"]):.1f}  texte couleur {t["dark"]["ornament"]}')
     json.dump({'default': DEFAULT, 'order': [t[0] for t in TRIOS], 'themes': themes,

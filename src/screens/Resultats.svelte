@@ -53,7 +53,7 @@
       <Icon name="layers" size={40} stroke={1.2} class="text-accent-text" />
       <p class="m-0 font-display text-[22px] font-semibold text-fg">{t('res.emptyTitle')}</p>
       <p class="m-0 max-w-md text-fg-muted">{t('res.emptyBody')}</p>
-      <button type="button" onclick={() => ui.go('conversion')} class="bg-gold inline-flex min-h-11 items-center gap-2 rounded-[9px] px-4 text-[14.5px] font-semibold">
+      <button type="button" onclick={() => ui.go('conversion')} class="bg-action inline-flex min-h-11 items-center gap-2 rounded-[9px] px-4 text-[14.5px] font-semibold">
         <Icon name="convert" size={18} />{t('vf.goConvert')}
       </button>
     </div>
@@ -74,7 +74,7 @@
             session.newSession();
             ui.go('conversion');
           }}
-          class="bg-gold inline-flex min-h-[46px] items-center gap-2.5 rounded-[10px] px-5 text-[15px] font-semibold"
+          class="bg-action inline-flex min-h-[46px] items-center gap-2.5 rounded-[10px] px-5 text-[15px] font-semibold"
         >
           <Icon name="plus" size={19} stroke={1.7} />
           <span class="whitespace-nowrap">{t('res.newConversion')}</span>

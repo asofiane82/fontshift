@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Logo Fontshift vectoriel. La forme haute reste or (--ftn-brand-gold) ; la forme basse et le
+  // Logo Fontshift vectoriel. La forme haute prend la couleur de marque (--ftn-brand-mark) ; la forme basse et le
   // logotype prennent la couleur du texte courant, ce qui garde le logo lisible dans tous les thèmes.
   import { MONOGRAM, WORDMARK, LOGO } from '../lib/brand';
 
@@ -32,7 +32,7 @@
 >
   {#if variant !== 'wordmark'}
     <path fill="currentColor" d={MONOGRAM.lower} />
-    <path fill="var(--ftn-brand-gold)" d={MONOGRAM.upper} />
+    <path fill="var(--ftn-brand-mark)" d={MONOGRAM.upper} />
   {/if}
   {#if variant !== 'monogram'}
     <path fill="currentColor" d={WORDMARK.d} />

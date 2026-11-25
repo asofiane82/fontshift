@@ -140,7 +140,7 @@
       <p class="m-0 font-display text-[22px] font-semibold text-fg">{t('vf.emptyTitle')}</p>
       <p class="m-0 max-w-md text-fg-muted">{t('vf.emptyBody')}</p>
       <div class="flex flex-wrap justify-center gap-2.5">
-        <button type="button" onclick={() => ui.go('conversion')} class="bg-gold inline-flex min-h-11 items-center gap-2 rounded-[9px] px-4 text-[14.5px] font-semibold">
+        <button type="button" onclick={() => ui.go('conversion')} class="bg-action inline-flex min-h-11 items-center gap-2 rounded-[9px] px-4 text-[14.5px] font-semibold">
           <Icon name="convert" size={18} />{t('vf.goConvert')}
         </button>
         <button type="button" onclick={() => ui.go('google', 'variables')} class="inline-flex min-h-11 items-center gap-2 rounded-[9px] border border-line-strong px-4 text-[14.5px] text-fg hover:bg-hover">
@@ -165,7 +165,7 @@
                   aria-pressed={size === v}
                   title="{t('vf.sizeHint.' + k)} · {t('vf.px', { value: fmt.num(v) })}"
                   onclick={() => (size = v)}
-                  class="min-h-9 rounded-md text-[13px] {size === v ? 'bg-gold-flat font-semibold' : 'text-fg-muted hover:text-fg'}"
+                  class="min-h-9 rounded-md text-[13px] {size === v ? 'bg-action-flat font-semibold' : 'text-fg-muted hover:text-fg'}"
                 >
                   {fmt.num(v)}
                 </button>
@@ -265,7 +265,7 @@
                 onclick={() => (exportKind = e.id)}
                 class="flex min-h-[58px] items-center gap-3 rounded-[10px] border px-3 py-2.5 text-left disabled:opacity-50 {on ? 'border-accent-line bg-selected-soft' : 'border-line hover:bg-hover'}"
               >
-                <span aria-hidden="true" class="size-[18px] shrink-0 rounded-full {on ? 'bg-gold-flat shadow-[inset_0_0_0_5px_var(--ftn-surface),0_0_0_1px_var(--ftn-accent)]' : 'border-[1.5px] border-line-strong'}"></span>
+                <span aria-hidden="true" class="size-[18px] shrink-0 rounded-full {on ? 'bg-accent shadow-[inset_0_0_0_5px_var(--ftn-surface),0_0_0_1px_var(--ftn-accent)]' : 'border-[1.5px] border-line-strong'}"></span>
                 <span class="flex min-w-0 flex-col gap-[3px]">
                   <span class="text-[14.5px] font-semibold text-fg">{e.title}</span>
                   <span class="text-[12.5px] text-fg-muted">{e.sub}</span>
@@ -273,7 +273,7 @@
               </button>
             {/each}
           </div>
-          <button type="button" onclick={addToConversion} class="bg-gold mt-1 flex min-h-[50px] items-center justify-center gap-2.5 rounded-[10px] text-[16px] font-semibold">
+          <button type="button" onclick={addToConversion} class="bg-action mt-1 flex min-h-[50px] items-center justify-center gap-2.5 rounded-[10px] text-[16px] font-semibold">
             <Icon name="plus" size={19} stroke={1.7} />
             <span class="whitespace-nowrap">{t('vf.cta')}</span>
           </button>

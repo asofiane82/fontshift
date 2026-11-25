@@ -81,7 +81,7 @@
         type="button"
         aria-pressed={catalog.category === k}
         onclick={() => (catalog.category = k)}
-        class="min-h-10 rounded-full px-4 text-[14px] whitespace-nowrap {catalog.category === k ? 'bg-gold-flat font-semibold' : 'border border-line-strong font-medium text-fg-muted hover:text-fg'}"
+        class="min-h-10 rounded-full px-4 text-[14px] whitespace-nowrap {catalog.category === k ? 'bg-action-flat font-semibold' : 'border border-line-strong font-medium text-fg-muted hover:text-fg'}"
       >
         {t('gf.cats.' + k)}
       </button>
@@ -182,7 +182,7 @@
       </div>
     </div>
     {#if selNames.length}
-      <button type="button" onclick={download} disabled={!!catalog.download && catalog.download.done < catalog.download.total} class="bg-gold inline-flex min-h-[46px] items-center gap-2.5 rounded-[10px] px-5 text-[15px] font-semibold disabled:opacity-70">
+      <button type="button" onclick={download} disabled={!!catalog.download && catalog.download.done < catalog.download.total} class="bg-action inline-flex min-h-[46px] items-center gap-2.5 rounded-[10px] px-5 text-[15px] font-semibold disabled:opacity-70">
         <Icon name="cloudDown" size={20} stroke={1.6} />
         <span class="whitespace-nowrap">{t(forPreview ? 'gf.ctaPreview' : 'gf.cta')}</span>
       </button>

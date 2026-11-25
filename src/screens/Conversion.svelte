@@ -155,7 +155,7 @@
       <Icon name="cloudUp" size={46} stroke={1.2} class="text-accent-text" />
       <span class="text-center text-[17px] font-semibold text-fg">{dragging ? t('conv.dropRelease', { count: ui.dragCount }) : t('conv.dropTitle')}</span>
       <span class="text-center text-[13px] text-fg-muted">{t('conv.dropFormats')}</span>
-      <button type="button" onclick={browse} class="bg-gold mt-1.5 inline-flex min-h-[42px] items-center gap-[9px] rounded-[9px] px-5 text-[14.5px] font-semibold">
+      <button type="button" onclick={browse} class="bg-action mt-1.5 inline-flex min-h-[42px] items-center gap-[9px] rounded-[9px] px-5 text-[14.5px] font-semibold">
         <Icon name="folder" size={18} stroke={1.6} />
         <span class="whitespace-nowrap">{t('conv.browse')}</span>
       </button>
@@ -216,7 +216,7 @@
               {:else if run?.state === 'running'}
                 <span class="flex shrink-0 flex-col items-end gap-1.5">
                   <span class="text-[12.5px] whitespace-nowrap text-fg-muted">{t('conv.converting', { pct: fmt.pct(run.progress).replace('+', '') })}</span>
-                  <span class="h-[3px] w-24 overflow-hidden rounded-[3px] bg-line"><span class="bg-gold-flat block h-full transition-[width] duration-100" style:width="{run.progress * 100}%"></span></span>
+                  <span class="h-[3px] w-24 overflow-hidden rounded-[3px] bg-line"><span class="bg-action-flat block h-full transition-[width] duration-100" style:width="{run.progress * 100}%"></span></span>
                 </span>
               {:else if run?.state === 'done'}
                 <span title={t('conv.converted')} class="inline-flex shrink-0 items-center gap-[5px] rounded-md bg-success-soft px-2 py-[3px] text-[12.5px] font-semibold whitespace-nowrap text-success">
@@ -511,7 +511,7 @@
           <div class="flex min-w-0 flex-1 flex-col gap-2">
             <span class="text-[14px] text-fg">{t('conv.running', { done: fmt.num(Math.min(session.progress.total, session.progress.done + 1)), total: fmt.num(session.progress.total) })}</span>
             <span class="h-1 overflow-hidden rounded bg-line">
-              <span class="bg-gold-flat block h-full transition-[width] duration-200" style:width="{(session.progress.done / Math.max(1, session.progress.total)) * 100}%"></span>
+              <span class="bg-action-flat block h-full transition-[width] duration-200" style:width="{(session.progress.done / Math.max(1, session.progress.total)) * 100}%"></span>
             </span>
           </div>
           <button type="button" onclick={() => session.cancel()} class="min-h-10 shrink-0 rounded-[9px] border border-line-strong px-4 text-[14px] font-medium whitespace-nowrap text-fg hover:bg-hover">
@@ -526,7 +526,7 @@
               session.unseen = false;
               ui.go('results');
             }}
-            class="bg-gold flex min-h-[50px] items-center justify-center gap-2.5 rounded-[10px] px-[18px] text-[16px] font-semibold"
+            class="bg-action flex min-h-[50px] items-center justify-center gap-2.5 rounded-[10px] px-[18px] text-[16px] font-semibold"
           >
             <span class="whitespace-nowrap">{t('conv.viewResults')}</span>
             <Icon name="arrowRight" size={19} stroke={1.7} />
@@ -547,7 +547,7 @@
           type="button"
           onclick={() => session.start()}
           disabled={count === 0 || engine.state === 'error'}
-          class="flex min-h-[52px] items-center justify-center gap-3 rounded-[10px] px-5 text-[17px] font-semibold {count ? 'bg-gold' : 'bg-elevated text-disabled'}"
+          class="flex min-h-[52px] items-center justify-center gap-3 rounded-[10px] px-5 text-[17px] font-semibold {count ? 'bg-action' : 'bg-elevated text-disabled'}"
         >
           <Icon name="convert" size={21} stroke={1.7} />
           <span class="whitespace-nowrap">{t('conv.cta', { count })}</span>

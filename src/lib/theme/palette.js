@@ -1,16 +1,38 @@
 /*
  * Fontshift — palettes et tokens sémantiques.
- * Source unique des couleurs : 6 thèmes × 2 apparences (un par famille : or, bleu, vert, rouge, rose, violet),
- * mêmes clés, couleurs en aplat (sans dégradé).
+ * Source unique des couleurs : 6 thèmes × 2 apparences (un par famille : citron, or, bleu, rouge, rose, violet),
+ * mêmes clés, couleurs en aplat (sans dégradé). Lemon, identité officielle, est le thème par défaut.
  * Chaque thème part d'un trio (couleur profonde, accent, neutre clair) :
  *   clair  : fond = blanc cassé teinté par le thème (sans dominante jaune), boutons = couleur profonde
  *            (or pour Champagne, bleu électrique pour Navy), surlignages = accent ;
  *   sombre : fonds = couleur profonde assombrie, texte = neutre, boutons = accent.
- * Nuances dérivées et contrastes (WCAG) calculés par design/brand/themes_build.py (ajustements validés compris) :
+ * Deux rôles d'accent : `accent` pour les traits, points, contours et l'onglet actif ; `accentFill` pour l'aplat
+ * des actions (boutons, interrupteurs, choix actif). Ils sont identiques, sauf pour Lemon en clair : aplat Lemon
+ * #D5F855 cerné d'un filet olive (`accentEdge`), traits et textes d'accent en olive #526718 (le Lemon sur fond
+ * clair donne 1,1:1). Lemon reprend les tokens du site fontshift.app.
+ * Nuances dérivées et contrastes (WCAG) calculés par design/brand/source/themes_build.py (ajustements validés compris) :
  * textes ≥ 4,5:1, contours des éléments cliquables (borderStrong) ≥ 3:1.
  * scripts/build-tokens.mjs en dérive src/styles/tokens.css (propriétés --ftn-*).
  */
 var BASE = {
+  lemon: {
+    name: 'Lemon',
+    trio: { deep: '#0C0F14', accent: '#D5F855', neutral: '#F4F6FB' },
+    light: {
+      sidebar: '#EBEDE6', background: '#F5F6F2', surface: '#FFFFFF', surfaceSunken: '#EEF0EA', surfaceElevated: '#FFFFFF', border: '#DDE2D9',
+      borderStrong: '#778176', textPrimary: '#14181E', textSecondary: '#505B59', textTertiary: '#505B59', ornament: '#526718',
+      specimen: '#14181E', badge: '#F2FDCC', disabled: '#A0A69D', success: '#27683C', warning: '#965200', error: '#A52736', tabbar: '#EBEDE6',
+      tabActive: '#FFFFFF', accent: '#526718', accentFill: '#D5F855', accentEdge: '#526718', accentHover: '#C9EF3B', accentOn: '#14181E',
+      tint: '#F2FDCC', tintStrong: '#E6F8A8', tintSoft: '#FAFEEA', focus: '#526718', knob: '#14181E'
+    },
+    dark: {
+      sidebar: '#080A0D', background: '#0C0F14', surface: '#151A22', surfaceSunken: '#0A0D11', surfaceElevated: '#1C222C', border: '#292F39',
+      borderStrong: '#647181', textPrimary: '#F4F6FB', textSecondary: '#98A2B3', textTertiary: '#98A2B3', ornament: '#D5F855',
+      specimen: '#F4F6FB', badge: '#2C3528', disabled: '#5D6573', success: '#A8E08B', warning: '#F7C27A', error: '#FF9B9B', tabbar: '#080A0D',
+      tabActive: '#1C222C', accent: '#D5F855', accentHover: '#E2FB86', accentOn: '#0C0F14', tint: '#2C3528', tintStrong: '#46552F',
+      tintSoft: '#1D2420', focus: '#D5F855', knob: '#0C0F14'
+    }
+  },
   champagne: {
     name: 'Champagne & Encre',
     trio: { deep: '#16140F', accent: '#DDB66E', neutral: '#FCF8EF' },
@@ -45,24 +67,6 @@ var BASE = {
       specimen: '#FFFFFF', badge: '#1D3156', disabled: '#6A6F7B', success: '#6FE3B5', warning: '#F7C27A', error: '#FFA897', tabbar: '#080F21',
       tabActive: '#1F283C', accent: '#3B82F6', accentHover: '#5394FD', accentOn: '#080F21', tint: '#1D3156', tintStrong: '#233F71',
       tintSoft: '#1A2845', focus: '#73A8FD'
-    }
-  },
-  emerald: {
-    name: 'Emerald & Mint',
-    trio: { deep: '#065F46', accent: '#A7F3D0', neutral: '#FFF8E7' },
-    light: {
-      sidebar: '#E7EFEB', background: '#F5FAF7', surface: '#FCFDFD', surfaceSunken: '#ECF3F0', surfaceElevated: '#FFFFFF', border: '#CBD7D2',
-      borderStrong: '#7D948C', textPrimary: '#00291C', textSecondary: '#435C51', textTertiary: '#566C62', ornament: '#065F46',
-      specimen: '#00291C', badge: '#E5FAEB', disabled: '#99A9A2', success: '#05704E', warning: '#965200', error: '#B42318', tabbar: '#E7EFEB',
-      tabActive: '#FCFDFD', accent: '#065F46', accentHover: '#01503A', accentOn: '#FFF8E7', tint: '#E5FAEB', tintStrong: '#CFF8E2',
-      tintSoft: '#F1FBF1', focus: '#065F46'
-    },
-    dark: {
-      sidebar: '#02100A', background: '#061811', surface: '#0E2019', surfaceSunken: '#03120C', surfaceElevated: '#162821', border: '#1E332B',
-      borderStrong: '#5E6D62', textPrimary: '#FFF8E7', textSecondary: '#B9B9AB', textTertiary: '#969A8D', ornament: '#A7F3D0',
-      specimen: '#FFF8E7', badge: '#2A463A', disabled: '#656D62', success: '#6FE3B5', warning: '#F7C27A', error: '#FFA897', tabbar: '#02100A',
-      tabActive: '#162821', accent: '#A7F3D0', accentHover: '#97E2C0', accentOn: '#02100A', tint: '#2A463A', tintStrong: '#3F6454',
-      tintSoft: '#1C3329', focus: '#A7F3D0'
     }
   },
   burgundy: {
@@ -120,7 +124,7 @@ var BASE = {
     }
   }
 };
-var ORDER = ['champagne', 'navy', 'emerald', 'burgundy', 'rose', 'plum'];
+var ORDER = ['lemon', 'champagne', 'navy', 'burgundy', 'rose', 'plum'];
 
 function hx(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
 function rgba(h, a) { var v = hx(h); return 'rgba(' + v[0] + ', ' + v[1] + ', ' + v[2] + ', ' + a + ')'; }
@@ -146,11 +150,11 @@ function tokens(theme, dark) {
     textPrimary: b.textPrimary,
     textSecondary: b.textSecondary,
     textTertiary: b.textTertiary,
-    accent: b.accent,
-    accentFill: b.accent,
-    accentTop: b.accent, accentLow: b.accentHover,
-    accentHover: b.accentHover,
-    accentEdge: 'transparent',
+    accent: b.accent, // traits, points, contours, onglet actif
+    accentFill: b.accentFill || b.accent, // aplat des actions
+    accentTop: b.accentFill || b.accent, accentLow: b.accentHover,
+    accentHover: b.accentHover, // survol de l'aplat
+    accentEdge: b.accentEdge || 'transparent', // filet autour de l'aplat
     accentForeground: b.accentOn,
     accentText: b.ornament,
     accentLine: rgba(b.ornament, dark ? 0.6 : 0.5),
@@ -169,17 +173,17 @@ function tokens(theme, dark) {
     badge: b.badge,
     tabbar: b.tabbar,
     tabActive: b.tabActive,
-    brandGold: dark ? '#DDB66E' : '#B8893A',
+    brandMark: dark ? '#DDB66E' : '#B8893A', // forme haute du logo, identique dans tous les thèmes
     shadow: dark ? '0 18px 40px rgba(0, 0, 0, 0.35)' : '0 16px 36px ' + rgba(b.textPrimary, 0.1),
     shadowSoft: dark ? 'none' : '0 1px 2px ' + rgba(b.textPrimary, 0.05),
     buttonShadow: 'none',
     codeKeyword: b.ornament, codeProperty: b.textPrimary, codeString: dark ? b.accent : b.ornament, codeText: b.textSecondary, codeComment: b.textTertiary,
-    knob: dark ? b.textPrimary : '#FFFFFF',
+    knob: b.knob || (dark ? b.textPrimary : '#FFFFFF'), // pastille d'un interrupteur activé, posée sur l'aplat
     overlay: dark ? 'rgba(0, 0, 0, 0.5)' : rgba(b.textPrimary, 0.25)
   };
   return k;
 }
 
-var DEFAULT_THEME = 'champagne';
+var DEFAULT_THEME = 'lemon';
 export { BASE, ORDER, tokens, contrast, rgba, DEFAULT_THEME };
 export const themeName = (k) => (BASE[k] || BASE[DEFAULT_THEME]).name;

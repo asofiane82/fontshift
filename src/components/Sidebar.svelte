@@ -60,7 +60,7 @@
         <p class="m-0 text-[12.5px] leading-snug text-fg-muted">{t('upd.installError')}</p>
       {/if}
       <div class="flex gap-2">
-        <button type="button" disabled={updates.status === 'installing'} onclick={() => updates.install()} class="bg-gold inline-flex min-h-9 items-center rounded-lg px-3 text-[13px] font-semibold disabled:opacity-70">
+        <button type="button" disabled={updates.status === 'installing'} onclick={() => updates.install()} class="bg-action inline-flex min-h-9 items-center rounded-lg px-3 text-[13px] font-semibold disabled:opacity-70">
           {updates.status === 'installing' ? t('upd.installing') : t('upd.install')}
         </button>
         {#if updates.status !== 'installing'}

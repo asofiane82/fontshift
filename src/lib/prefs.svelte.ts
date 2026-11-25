@@ -3,7 +3,7 @@
 import { ORDER, DEFAULT_THEME } from './theme/palette.js';
 import { broadcast, listenAll, systemLocales } from './platform';
 
-export type ThemeKey = 'champagne' | 'navy' | 'emerald' | 'burgundy' | 'rose' | 'plum';
+export type ThemeKey = 'lemon' | 'champagne' | 'navy' | 'burgundy' | 'rose' | 'plum';
 export type Appearance = 'light' | 'dark' | 'system';
 export type Lang = 'fr' | 'en' | 'es';
 export type LangPref = Lang | 'system';
@@ -17,8 +17,30 @@ export const LANG_INFO: Record<Lang, { native: string; flag: 'fr' | 'gb' | 'es' 
 };
 export const DEFAULTS = { theme: DEFAULT_THEME as ThemeKey, appearance: 'system' as Appearance, lang: 'system' as LangPref };
 
+// Clés héritées du nom « Fontaine » : conservées telles quelles pour garder les préférences existantes.
 const KEYS = { theme: 'fontaine.theme', appearance: 'fontaine.appearance', lang: 'fontaine.lang' } as const;
 type Key = keyof typeof KEYS;
+
+/**
+ * Version des préférences enregistrées et thèmes retirés. Version 2 (Fontshift 1.6) : Lemon remplace
+ * Emerald & Mint. La migration ne touche qu'à un thème retiré ; elle est rejouable sans effet (une fois la
+ * version écrite, plus rien n'est fait, et rejouée elle produirait le même résultat). Un thème absent ou
+ * inconnu n'est pas réécrit : la lecture retombe sur le thème par défaut.
+ */
+export const PREFS_VERSION = 2;
+const VERSION_KEY = 'fontaine.prefsVersion';
+const RETIRED_THEMES: Record<string, ThemeKey> = { emerald: 'lemon' };
+
+export function migratePrefs(storage: Storage = localStorage) {
+  try {
+    if (Number(storage.getItem(VERSION_KEY)) >= PREFS_VERSION) return;
+    const theme = storage.getItem(KEYS.theme);
+    if (theme && Object.hasOwn(RETIRED_THEMES, theme)) storage.setItem(KEYS.theme, RETIRED_THEMES[theme]);
+    storage.setItem(VERSION_KEY, String(PREFS_VERSION));
+  } catch {
+    /* stockage indisponible : rien à migrer, les valeurs par défaut s'appliquent */
+  }
+}
 
 function read<T extends string>(k: Key, allowed: readonly string[], fallback: T): T {
   try {
@@ -94,6 +116,7 @@ class Prefs {
   }
 }
 
+migratePrefs(); // avant la première lecture des préférences, dans chaque fenêtre
 export const prefs = new Prefs();
 
 /** Applique thème, apparence et langue au document (attributs lus par tokens.css). */
