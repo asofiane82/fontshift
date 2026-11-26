@@ -492,7 +492,9 @@ class Session {
       stem: item.fileName.replace(/\.[^.]+$/, '').replace(/ · .*$/, ''),
     };
     if (spec.kind === 'all') return [{ ...base, variable: 'static' }];
-    if (spec.kind === 'instance') return [{ ...base, instances: [spec.instance] }];
+    // Copie simple de la position (axes et valeurs exactes) : l'objet rangé dans la session est observé par Svelte
+    // (proxy) et le navigateur refuse de le transmettre au moteur (DataCloneError à postMessage).
+    if (spec.kind === 'instance') return [{ ...base, instances: [$state.snapshot(spec.instance)] }];
     if (spec.kind !== 'auto' || !item.info?.variable) return [base];
 
     const cap = capability(item.info);

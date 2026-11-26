@@ -9,7 +9,8 @@ Chaque lot est validé avant son commit. Les points de la recette finale sont da
 | 3A | Polices de l'interface, échelle typographique, composants partagés (`Button`), écran Conversion | validé, commit `da967e5` |
 | 3B | Google Fonts, Résultats, Réglages, Aperçu avancé, finitions du convertisseur ; composants `Tabs` et `EmptyState`, champ `.field` | validé, commit `97120f7` |
 | 4A | Menus natifs, raccourcis clavier, actions centralisées (`src/lib/actions.svelte.ts`, `src-tauri/src/menu.rs`), Réglages ouverts par le côté natif | validé, commit `5c9de6c` ; testé sous Linux et validé par l'utilisateur sur macOS (Apple Silicon) ; Windows à vérifier |
-| 4B | Aperçu avancé en espace de travail typographique : polices statiques et variables, trois modes d'aperçu, réglages d'aperçu repliables à 900 × 640, CSS détaillé (`src/lib/state/workspace.svelte.ts`) | validé, commit du lot 4B ; testé sous Linux (Chrome, WebKitGTK) ; recette macOS à faire avant le lot 4C |
+| 4B | Aperçu avancé en espace de travail typographique : polices statiques et variables, trois modes d'aperçu, réglages d'aperçu repliables à 900 × 640, CSS détaillé (`src/lib/state/workspace.svelte.ts`) | validé, commit `a3b6218` ; testé sous Linux (Chrome, WebKitGTK) et validé par l'utilisateur sur macOS (Apple Silicon) ; Windows à vérifier |
+| 4C | Aperçu avancé : mode Comparer (A/B), dernière évolution fonctionnelle de la version 1.6.0 ; correctif de l'export « Cette position » | validé, commit du lot 4C ; testé sous Linux (Chrome, WebKitGTK) ; recette macOS à faire avant le lot 5 |
 
 ## Traité au lot 3B
 
@@ -25,13 +26,22 @@ Chaque lot est validé avant son commit. Les points de la recette finale sont da
 - À 900 × 640, réglages repliables pour élargir l'aperçu ; cascade aux tailles réelles avec défilement horizontal
   limité à l'aperçu ; Google Fonts ouvert depuis l'Aperçu avancé n'impose plus « Variables uniquement ».
 
-## Proposé pour un lot 4C (retenu sur le principe, non commencé)
+## Traité au lot 4C
 
-- Comparaison A/B dans l'Aperçu avancé : un quatrième mode « Comparer » dans les mêmes onglets, avec deux colonnes
-  (deux polices, ou deux positions d'une même police variable) qui partagent le texte, la taille, l'interlettrage,
-  l'interligne et le fond. L'inspecteur garde un seul jeu de réglages ; seul le bloc Axes passe sur la colonne
-  active (A ou B). Le CSS et l'export portent sur la colonne active. Sous 860 px de large, les colonnes s'empilent.
-  À lancer seulement après la synchronisation du lot 4B sur le Mac et sa recette macOS.
+- Aperçu avancé, mode Comparer : colonnes A et B, chacune avec sa police (statique ou variable) et sa position ;
+  deux positions d'une même police variable restent indépendantes ; permutation de A et B avec leurs réglages.
+  Texte, taille, interlettrage, interligne et fond communs aux deux colonnes et propres au mode Comparer. La
+  colonne active (en-tête de colonne, clavier ou clic) porte les axes, le CSS et l'export, et elle est nommée dans
+  le titre du CSS et la barre d'export. Colonnes côte à côte dès 520 px de large, empilées en dessous.
+- À 900 × 640, les onglets des modes occupent toute la largeur (quatre modes) ; le panneau des réglages commence
+  sous les onglets. Disposition inchangée en grande fenêtre.
+- Polices d'aperçu de l'espace typographique libérées quand leur police quitte la session.
+- Sélecteurs de police : famille puis style réel (« Playfair Display », « Bold · 700 ») sur la hauteur d'une ligne ;
+  listes explicites (« Playfair Display — Bold », fichier, axes ou graisse) ; une entrée par fichier.
+- Correctif d'un défaut préexistant (code de la version 1.2) : la conversion d'un export « Cette position » échouait
+  sous Chromium (WebView2 sous Windows) et WebKitGTK (Linux) avec un `DataCloneError`, la position rangée dans la
+  session réactive étant un objet observé par Svelte (proxy). `jobsFor` (`src/lib/state/session.svelte.ts`) transmet
+  désormais une copie simple (`$state.snapshot`), aux valeurs exactes ; moteur Python et `engine.convert` inchangés.
 
 ## Avant publication
 
@@ -43,6 +53,12 @@ Chaque lot est validé avant son commit. Les points de la recette finale sont da
 
 ## Reporté au lot 6
 
+- Vérifier la libération des polices d'aperçu de l'écran Conversion (`ftn-<id>`, créées par la session à l'analyse) quand
+  une police est retirée de la liste ; celles de l'Aperçu avancé sont déjà libérées depuis le lot 4C.
+- Noms des positions libres exportées : les coordonnées sont arrondies à l'entier (« opsz14 wght350 »). Sur un axe à
+  petite plage (`ital`, `slnt` fractionnaire), deux positions différentes peuvent porter le même nom ; l'application
+  native n'écrase aucun fichier (suffixe « (2) »), mais les fichiers et leurs noms internes se confondent. À traiter :
+  précision des noms, ou nom distinct.
 - Retirer la dépendance `@fontsource-variable/jetbrains-mono` (`package.json` et `package-lock.json`) : la police n'est plus chargée depuis le lot 3A, le code et les données techniques utilisent IBM Plex Mono embarquée dans `src/assets/fonts/`. Changement de dépendance à valider au moment du lot 6.
 
 ## Règles conservées pour les lots suivants
@@ -64,3 +80,6 @@ Chaque lot est validé avant son commit. Les points de la recette finale sont da
   déclaration `font-size` unique : une taille par ligne.
 - Panneau des réglages de l'Aperçu avancé : déplié par défaut ; son état repliable (disposition étroite) dure le
   temps de la session. Filtre « Variables uniquement » de Google Fonts : toujours facultatif.
+- Mode Comparer : la colonne active est la seule cible des axes, du CSS et de l'export ; la permutation garde à
+  chaque police sa position, et la colonne active suit sa police. Ses réglages (texte, mise en forme, fond) sont
+  séparés de ceux des trois autres modes ; « Réinitialiser » ne touche qu'au mode affiché.

@@ -14,6 +14,7 @@
     align = 'right',
     lead,
     optionLead,
+    display,
     triggerClass = '',
   }: {
     value: T;
@@ -25,6 +26,8 @@
     align?: 'left' | 'right';
     lead?: Snippet;
     optionLead?: Snippet<[Option]>;
+    /** Affichage de la valeur dans le bouton (par défaut, son libellé sur une ligne). */
+    display?: Snippet<[Option]>;
     triggerClass?: string;
   } = $props();
 
@@ -72,7 +75,7 @@
     class="flex min-h-10 w-full items-center gap-2 rounded-control border bg-elevated pr-2.5 pl-3 text-left text-body text-fg transition-[border-color,box-shadow] duration-150 ease-standard {open ? 'border-focus ring-sel' : 'border-line-strong hover:border-fg-muted'} {triggerClass}"
   >
     {@render lead?.()}
-    <span id="val-{id}" class="min-w-0 flex-1 truncate">{current?.label}</span>
+    <span id="val-{id}" class="min-w-0 flex-1 {display ? '' : 'truncate'}">{#if display && current}{@render display(current)}{:else}{current?.label}{/if}</span>
     <Icon name="chevron" size={17} class="text-fg-muted transition-transform duration-200 {open ? 'rotate-180' : ''}" />
   </button>
   {#if open}

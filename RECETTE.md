@@ -23,6 +23,18 @@ défaut » et changement de langue pendant une conversion, fenêtre principale f
 (Fichier et Présentation désactivés) si ce cas n'a pas été couvert, Cmd+Q pendant une conversion. Windows et
 Linux de bureau restent entièrement à vérifier.
 
+Le 26 novembre 2026, sur Apple Silicon, avec une compilation de développement (commit `a3b6218`, lot 4B),
+l'utilisateur a testé et validé dans l'Aperçu avancé :
+
+- les trois modes d'aperçu (Spécimen, Cascade, Paragraphe) ;
+- les polices statiques et variables ;
+- le panneau de réglages repliable ;
+- le défilement de la cascade au pavé tactile et au clavier ;
+- les fonds indépendants du thème ;
+- le téléchargement réel d'une famille statique depuis Google Fonts ;
+- la génération effective des fichiers pour les trois exports d'une police variable (variable complète, cette
+  position, toutes les instances).
+
 ## Contrastes préexistants des thèmes conservés
 
 Mesurés au lot 1 sur les tokens servis (`src/lib/theme/palette.js`) avec des seuils plus stricts que ceux d'origine :
@@ -174,9 +186,76 @@ Testé réellement sous Linux natif (WebKitGTK, mode développement, clavier inj
 clavier, copie acceptée, police statique italique, fond clair dans l'application sombre, cascade parcourue au
 clavier avec Début et Fin).
 
-À vérifier sur macOS (WKWebView), Windows (WebView2) et un bureau Linux réel : rendu des polices variables et
-statiques dans les trois modes, curseurs au clavier, champ de taille (flèches du champ numérique), copie du CSS puis
-collage dans un autre logiciel, fonds Clair et Sombre, fenêtre minimale avec réglages repliés, défilement de la
-cascade au pavé tactile et à la souris, téléchargement réel d'une famille statique depuis Google Fonts, fichiers
-réellement générés pour les trois exports d'une police variable (variable complète, cette position, toutes les
-instances).
+Validé ensuite par l'utilisateur sur macOS (Apple Silicon, commit `a3b6218`, voir « Validations faites par
+l'utilisateur sur macOS ») : trois modes, polices statiques et variables, panneau repliable, défilement de la cascade
+au pavé tactile et au clavier, fonds indépendants, téléchargement réel d'une famille statique depuis Google Fonts,
+fichiers générés pour les trois exports d'une police variable.
+
+Restent à vérifier sur macOS : curseurs des réglages au clavier, champ de taille (flèches du champ numérique), copie
+du CSS puis collage dans un autre logiciel, défilement de la cascade à la souris, Mac Intel. Windows (WebView2) et un
+bureau Linux réel : tous les points ci-dessus.
+
+## Mode Comparer de l'Aperçu avancé (lot 4C)
+
+Testé réellement dans Chrome (profil de test isolé, interface servie par Vite) : 64 contrôles sur 64.
+
+- une variable et une statique, deux statiques (Playfair Display Bold et SemiBold Italic), deux positions d'une même
+  variable (Inter Light et Black, puis axes modifiés d'un côté sans effet de l'autre) ; chaque colonne dans le style
+  réel de sa police, sans graisse ni italique simulé ;
+- colonnes par défaut : A reprend la police en cours et sa position, B une autre police ;
+- permutation : polices et positions échangées, la colonne active suit sa police, CSS inchangé ;
+- réglages communs (texte, taille, interlettrage, interligne, fond) appliqués aux deux colonnes ; réglages des modes
+  Spécimen, Cascade et Paragraphe intacts après la comparaison ; « Réinitialiser » limité au mode Comparer ;
+- CSS de la colonne active identique au rendu et copié à l'identique ; exports « Variable complète », « Cette
+  position » (coordonnées des axes seules) et « Toutes les instances » sur la police de la colonne active, nommée
+  dans la barre ; colonne statique active : « Aller à la conversion » ;
+- navigation entre les quatre modes au clavier ; colonne active au clavier (flèches), sélecteurs de police au
+  clavier ; contour de focus sur chaque arrêt ;
+- police retirée de la session : police d'aperçu libérée, colonne reprise ;
+- 1280 × 840 (colonnes côte à côte) et 900 × 640 (empilées réglages dépliés, côte à côte réglages repliés), en
+  français, anglais et espagnol : quatre onglets sur une ligne, rien de coupé, barre d'export visible, aucun
+  défilement horizontal ; autres modes à 900 × 640 revérifiés (disposition des onglets modifiée par ce lot) ;
+- six thèmes clairs et sombres et trois fonds de l'aperçu sans violation axe ; mouvements réduits.
+
+Testé réellement sous Linux natif (WebKitGTK, mode développement, clavier injecté par XTEST) : 3 contrôles sur 3
+(colonnes côte à côte et CSS de la colonne active exact, colonne active à la flèche droite, permutation).
+
+À vérifier sur macOS, Windows et un bureau Linux réel : mode Comparer avec deux polices statiques, une statique et
+une variable, deux positions d'une même variable ; permutation ; colonne active au clavier ; export de la colonne
+active ; fenêtre de 900 × 640, réglages dépliés et repliés.
+
+Finitions du lot 4C, contrôles ciblés dans Chrome : 17 sur 17.
+
+- deux statiques d'une même famille : sélecteurs A et B sur la hauteur d'une ligne (44 px), famille puis style réel
+  (« Playfair Display », « Bold · 700 » ; « SemiBold Italic · 600 »), nom accessible complet, rien de tronqué, à
+  900 × 640 et 1280 × 840 ; listes : « Inter — Variable », « Playfair Display — Bold », « Playfair Display — SemiBold
+  Italic », avec le fichier et les axes ou la graisse ; colonnes, titre du CSS et barre d'export nomment le style ;
+- une entrée par fichier dans les sélecteurs, même après des ajouts à la conversion (copies du même fichier) ;
+- une seule variable sans instance nommée : A et B en position libre, indépendantes, « 0 instance » désactivé ;
+- une seule statique : A et B sur la même police, permutation et réinitialisation sans erreur ;
+- dernière police retirée en mode Comparer : écran vide, colonnes vidées, polices d'aperçu libérées ; une police
+  ajoutée ensuite reprend dans A et B ;
+- quatre positions d'une même variable ajoutées depuis A puis B (Light, Black, wght 350, wght 650) : quatre éléments
+  distincts dans la conversion, aucun fusionné ni écrasé ; le moteur, appelé avec ces quatre positions en objets
+  simples, produit huit fichiers distincts (Inter-Light, Inter-Black, Inter-opsz14wght350, Inter-opsz14wght650, en
+  WOFF2 et WOFF) ; à l'écriture, l'application native ne remplace jamais un fichier existant (suffixe « (2) »).
+
+Défaut préexistant corrigé au lot 4C : la conversion d'un export « Cette position » échouait (« La conversion a
+échoué ») sous Chromium (moteur de WebView2 sous Windows) et sous WebKitGTK (Linux), constaté sur `a3b6218` comme
+pendant le lot 4C ; le code concerné date de la version 1.2. La position, rangée dans la session réactive, était un
+objet observé par Svelte (proxy) que le navigateur refuse de transmettre au moteur (`DataCloneError`). `jobsFor`
+transmet désormais une copie simple (`$state.snapshot`). Sur macOS, l'utilisateur avait validé ces exports au lot 4B.
+
+Contrôles du correctif, dans un dossier de destination de test isolé :
+
+- Chrome (6 sur 6) : `jobsFor` produit une copie transmissible aux valeurs exactes (opsz 20,25 et wght 487,375
+  conservés) ; quatre positions ajoutées depuis A puis B (Light, Black, wght 350, wght 650) envoyées au moteur sans
+  proxy, converties en huit fichiers (quatre WOFF2, quatre WOFF), statiques, graisses 300, 350, 650 et 900, contours
+  identiques aux instances calculées avec FontTools 4.62.1 aux mêmes coordonnées (témoin : une autre position
+  diffère) ; CSS : quatre @font-face, chaque fichier référencé une fois avec sa graisse ; non-régression « Variable
+  complète », « Toutes les instances » et Playfair Display Bold statique (22 fichiers, CSS cohérent) ;
+- application native sous Linux (4 sur 4) : mêmes quatre positions converties, mêmes huit fichiers et même CSS ;
+  « Reconvertir » vers la même destination écrit dans un nouveau dossier « Inter (2) », le premier reste intact
+  (empreintes identiques) ; non-régression identique à Chrome.
+
+À vérifier sur macOS : export « Cette position » depuis A puis B et conversion réelle, fichiers produits.

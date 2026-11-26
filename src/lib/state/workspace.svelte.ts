@@ -1,15 +1,23 @@
 // Espace typographique (Aperçu avancé) : réglages de présentation, positions des axes et CSS.
 // Ces réglages ne servent qu'à l'aperçu : ils ne modifient jamais les fichiers générés. Seule la position des axes
 // peut être exportée, quand l'utilisateur choisit « Cette position » et l'ajoute à la conversion.
-import type { FontItem } from './session.svelte';
+import { untrack } from 'svelte';
+import { session, type FontItem } from './session.svelte';
 import type { FaceInfo } from '../engine/types';
 
-export type PreviewMode = 'specimen' | 'cascade' | 'paragraph';
+export type PreviewMode = 'specimen' | 'cascade' | 'paragraph' | 'compare';
 export type PreviewBg = 'theme' | 'light' | 'dark';
+export type Column = 'a' | 'b';
 export interface Presentation {
   size: number;
   tracking: number;
   leading: number;
+}
+/** Colonne du mode Comparer : sa police et sa propre position des axes (indépendante des autres modes et de
+ *  l'autre colonne, même quand les deux colonnes affichent la même police). */
+export interface Slot {
+  fontId: string | null;
+  pos: Record<string, number>;
 }
 
 export const LIMITS = {
@@ -26,41 +34,93 @@ const PRESENTATION: Record<PreviewMode, Presentation> = {
   specimen: { size: 56, tracking: 0, leading: 1.15 },
   cascade: { size: 0, tracking: 0, leading: 1.2 },
   paragraph: { size: 18, tracking: 0, leading: 1.55 },
+  compare: { size: 40, tracking: 0, leading: 1.2 },
 };
-const clone = () => structuredClone(PRESENTATION);
+const preset = (m: PreviewMode) => ({ ...PRESENTATION[m] });
 
 /** Largeur (classe OS/2 1 à 9) en pourcentage CSS. */
 const WIDTH_PCT = [50, 62.5, 75, 87.5, 100, 112.5, 125, 150, 200];
 const round = (v: number, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
+const emptySlot = (): Slot => ({ fontId: null, pos: {} });
 
 class Workspace {
   mode = $state<PreviewMode>('specimen');
+  /** Fond des modes Spécimen, Cascade et Paragraphe ; le mode Comparer a le sien (compare.bg). */
   bg = $state<PreviewBg>('theme');
   /** Textes personnalisés ; vides, l'aperçu prend le texte par défaut de la langue. */
   text = $state('');
   paragraph = $state('');
-  presentation = $state<Record<PreviewMode, Presentation>>(clone());
-  /** Position des axes par police (valeurs absentes = valeur par défaut de l'axe). */
+  presentation = $state<Record<PreviewMode, Presentation>>({
+    specimen: preset('specimen'),
+    cascade: preset('cascade'),
+    paragraph: preset('paragraph'),
+    compare: preset('compare'),
+  });
+  /** Position des axes par police, pour les modes Spécimen, Cascade et Paragraphe. */
   positions = $state<Record<string, Record<string, number>>>({});
+  /** Mode Comparer : deux colonnes indépendantes, la colonne active (CSS, export, axes) et ses réglages communs. */
+  compare = $state<{ a: Slot; b: Slot; active: Column; bg: PreviewBg; text: string }>({ a: emptySlot(), b: emptySlot(), active: 'a', bg: 'theme', text: '' });
   /** Panneau des réglages déplié dans la disposition étroite (à 900 × 640) ; toujours visible au-delà. */
   panelOpen = $state(true);
   /** Familles chargées pour l'aperçu, avec les plages réelles de la police (pas de graisse ni d'italique simulés). */
   faces = $state<Record<string, string | null>>({});
+  /** Polices d'aperçu ajoutées au document, à retirer quand leur police quitte la session. */
+  #loaded = new Map<string, FontFace>();
 
   get current() {
     return this.presentation[this.mode];
   }
 
-  /** Réinitialise la présentation (taille, interlettrage, interligne, fond) et la position des axes de la police. */
+  /** Réinitialise la mise en forme du mode affiché et la position des axes de la police en cours ; les autres modes
+   *  gardent leurs réglages. En Comparer : réglages communs et axes de la colonne active ; les polices restent. */
   reset(fontId?: string) {
-    this.presentation = clone();
+    if (this.mode === 'compare') {
+      this.presentation.compare = preset('compare');
+      this.compare.bg = 'theme';
+      this.compare[this.compare.active].pos = {};
+      return;
+    }
+    for (const m of ['specimen', 'cascade', 'paragraph'] as const) this.presentation[m] = preset(m);
     this.bg = 'theme';
     if (fontId) delete this.positions[fontId];
   }
 
+  /** Colonnes du mode Comparer : A reprend la police en cours (et sa position), B une autre police s'il y en a une,
+   *  sinon la même police à une autre instance nommée. Une colonne dont la police a quitté la session est reprise. */
+  initCompare(fonts: FontItem[], current: FontItem) {
+    const has = (id: string | null) => !!id && fonts.some((f) => f.id === id);
+    if (!has(this.compare.a.fontId)) this.compare.a = { fontId: current.id, pos: { ...(this.positions[current.id] ?? {}) } };
+    if (has(this.compare.b.fontId)) return;
+    const aId = this.compare.a.fontId;
+    const other = fonts.find((f) => f.id !== aId);
+    if (other) {
+      this.compare.b = { fontId: other.id, pos: {} };
+      return;
+    }
+    const a = fonts.find((f) => f.id === aId);
+    const insts = a?.info?.instances ?? [];
+    const aw = this.compare.a.pos.wght ?? a?.info?.axes.find((x) => x.tag === 'wght')?.default ?? 400;
+    const far = [...insts].sort((x, y) => Math.abs((y.coords.wght ?? 0) - aw) - Math.abs((x.coords.wght ?? 0) - aw))[0];
+    this.compare.b = { fontId: aId, pos: far ? { ...far.coords } : {} };
+  }
+
+  /** Nouvelle police pour une colonne : position par défaut, colonne rendue active (la même police garde sa position). */
+  setSlotFont(col: Column, fontId: string) {
+    if (this.compare[col].fontId !== fontId) this.compare[col] = { fontId, pos: {} };
+    this.compare.active = col;
+  }
+
+  /** Permute A et B avec leurs réglages (police et position) ; la colonne active suit sa police. */
+  swap() {
+    const { a, b } = this.compare;
+    this.compare.a = b;
+    this.compare.b = a;
+    this.compare.active = this.compare.active === 'a' ? 'b' : 'a';
+  }
+
   /** Police chargée une seconde fois pour l'aperçu, déclarée avec ses plages réelles (graisse, chasse, inclinaison) :
    *  font-weight, font-stretch et font-style pilotent alors les vrais axes, ou désignent le style réel d'une
-   *  police statique, sans synthèse du navigateur. */
+   *  police statique, sans synthèse du navigateur. Une même police sert aux deux colonnes du mode Comparer. */
   async ensureFace(item: FontItem) {
     if (!item.info || item.id in this.faces) return;
     this.faces[item.id] = null;
@@ -68,15 +128,43 @@ class Workspace {
     try {
       const face = new FontFace(family, item.bytes.slice().buffer as ArrayBuffer, descriptors(item.info));
       await face.load();
+      if (!(item.id in this.faces)) return; // police retirée pendant le chargement
       document.fonts.add(face);
+      this.#loaded.set(item.id, face);
       this.faces[item.id] = family;
     } catch {
-      this.faces[item.id] = item.previewFamily ?? '';
+      if (item.id in this.faces) this.faces[item.id] = item.previewFamily ?? '';
+    }
+  }
+
+  /** Libère les ressources d'aperçu des polices qui ont quitté la session : police d'aperçu, position des axes,
+   *  colonnes du mode Comparer (reprises à l'affichage suivant). */
+  release(liveIds: Set<string>) {
+    for (const id of new Set([...Object.keys(this.faces), ...Object.keys(this.positions)])) {
+      if (liveIds.has(id)) continue;
+      const face = this.#loaded.get(id);
+      if (face) document.fonts.delete(face);
+      this.#loaded.delete(id);
+      delete this.faces[id];
+      delete this.positions[id];
+    }
+    for (const col of ['a', 'b'] as const) {
+      const id = this.compare[col].fontId;
+      if (id && !liveIds.has(id)) this.compare[col] = emptySlot();
     }
   }
 }
 
 export const workspace = new Workspace();
+
+// Suit la session pendant toute la vie de l'application : une police retirée de la liste libère son aperçu, même
+// quand l'Aperçu avancé n'est pas affiché.
+$effect.root(() => {
+  $effect(() => {
+    const live = new Set(session.items.map((i) => i.id));
+    untrack(() => workspace.release(live));
+  });
+});
 
 export function descriptors(info: FaceInfo): FontFaceDescriptors {
   const axis = (tag: string) => info.axes.find((a) => a.tag === tag);
