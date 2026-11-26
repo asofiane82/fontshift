@@ -9,6 +9,7 @@
   import { session } from '../lib/state/session.svelte';
   import { updates } from '../lib/state/updates.svelte';
   import { isMac, isTauri, openSettingsWindow } from '../lib/platform';
+  import { actions } from '../lib/actions.svelte';
 
   const LOGO_H = 44;
   const resultCount = $derived(session.results?.sources.length ?? 0);
@@ -18,10 +19,6 @@
     { key: 'variables', icon: 'variables', label: () => t('nav.variables') },
     { key: 'results', icon: 'layers', label: () => t('nav.results') },
   ];
-  const go = (r: Route) => {
-    ui.go(r);
-    if (r === 'results') session.unseen = false;
-  };
 </script>
 
 <aside class="flex w-[236px] shrink-0 flex-col border-r border-line bg-sidebar">
@@ -38,7 +35,7 @@
       <button
         type="button"
         aria-current={on ? 'page' : undefined}
-        onclick={() => go(item.key)}
+        onclick={() => actions.navigate(item.key)}
         class="flex min-h-10 items-center gap-3 rounded-control pr-2.5 pl-3 text-left text-body transition-colors duration-150 ease-standard {on ? 'bg-selected font-semibold text-fg' : 'font-medium text-fg-muted hover:bg-hover hover:text-fg'}"
       >
         <Icon name={item.icon} size={20} />
@@ -71,7 +68,7 @@
     </div>
   {/if}
   <div class="px-3.5 pb-[18px]">
-    <button type="button" onclick={() => openSettingsWindow(t('app.windowSettings'))} class="flex min-h-10 w-full items-center gap-3 rounded-control px-3 text-left text-body font-medium text-fg-muted transition-colors duration-150 ease-standard hover:bg-hover hover:text-fg">
+    <button type="button" onclick={() => openSettingsWindow()} class="flex min-h-10 w-full items-center gap-3 rounded-control px-3 text-left text-body font-medium text-fg-muted transition-colors duration-150 ease-standard hover:bg-hover hover:text-fg">
       <Icon name="cog" size={20} />
       <span class="truncate">{t('nav.settings')}</span>
     </button>

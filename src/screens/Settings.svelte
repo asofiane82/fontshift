@@ -11,12 +11,18 @@
   import { t } from '../lib/i18n/index.svelte';
   import { prefs, THEMES, LANGS, LANG_INFO, DEFAULTS, type LangPref, type ThemeKey } from '../lib/prefs.svelte';
   import { tokens, themeName } from '../lib/theme/palette.js';
-  import { isMac, isTauri, setWindowTitle } from '../lib/platform';
+  import { isMac, isTauri, listenAll, setWindowTitle } from '../lib/platform';
   import { updates } from '../lib/state/updates.svelte';
   import { tabKeys } from '../lib/tabs';
 
   const id = $props.id();
-  let tab = $state<'appearance' | 'about'>('appearance');
+  // Onglet demandé à l'ouverture (« À propos » depuis le menu) ; un nouvel appel, fenêtre ouverte, arrive par événement.
+  let tab = $state<'appearance' | 'about'>(new URLSearchParams(location.search).get('tab') === 'about' ? 'about' : 'appearance');
+  $effect(() => {
+    let off = () => {};
+    void listenAll('settings:tab', (p) => p === 'about' && (tab = 'about')).then((fn) => (off = fn));
+    return () => off();
+  });
   let resetDone = $state(false);
   const version = __APP_VERSION__;
   void updates.init(true); // vérification silencieuse : l’onglet À propos affiche directement l’état

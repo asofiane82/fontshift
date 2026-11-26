@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::Manager;
 
+mod menu;
+
 /// Lit un fichier de police déposé ou choisi par l'utilisateur et renvoie ses octets bruts.
 #[tauri::command]
 fn read_file(path: String) -> Result<Response, String> {
@@ -172,9 +174,18 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(menu::MenuState::default())
+        .on_menu_event(menu::on_menu_event)
+        .on_window_event(|window, event| {
+            if window.label() == menu::MAIN && matches!(event, tauri::WindowEvent::Destroyed) {
+                let app = window.app_handle().clone();
+                tauri::async_runtime::spawn(async move { menu::main_closed(&app) });
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             read_file, write_file, prepare_output_dir, default_output_dir, home_dir, system_locales,
-            updates::update_enabled, updates::update_check, updates::update_install
+            updates::update_enabled, updates::update_check, updates::update_install,
+            menu::menu_set, menu::menu_state, menu::open_settings_window
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de Fontshift");

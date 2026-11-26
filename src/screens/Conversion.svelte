@@ -2,6 +2,7 @@
   import Icon from '../components/Icon.svelte';
   import Button from '../components/Button.svelte';
   import Tabs from '../components/Tabs.svelte';
+  import { actions } from '../lib/actions.svelte';
   import Select from '../components/Select.svelte';
   import Toggle from '../components/Toggle.svelte';
   import InfoTip from '../components/InfoTip.svelte';
@@ -12,10 +13,9 @@
   import { ui } from '../lib/state/ui.svelte';
   import { engine } from '../lib/engine/client.svelte';
   import type { Format } from '../lib/engine/types';
-  import { filesFromBrowser, isTauri, pickFolder, pickFontPaths, FONT_EXTENSIONS } from '../lib/platform';
+  import { filesFromBrowser, isTauri, pickFolder, FONT_EXTENSIONS } from '../lib/platform';
 
   const id = $props.id();
-  let fileInput: HTMLInputElement | undefined = $state();
   let htmlDrag = $state(false);
   let tab = $state<'preview' | 'details' | 'glyphs'>('preview');
   let expanded = $state(false);
@@ -41,12 +41,8 @@
     { id: 'eot', label: 'EOT' },
   ];
 
-  async function browse() {
-    if (isTauri) {
-      const paths = await pickFontPaths(t('conv.browse'));
-      if (paths?.length) await session.addPaths(paths);
-    } else fileInput?.click();
-  }
+  // Ajout de polices : même action que le menu Fichier et Cmd/Ctrl+O.
+  const browse = () => actions.addFonts();
 
   async function onHtmlDrop(e: DragEvent) {
     e.preventDefault();
@@ -187,7 +183,7 @@
               <Button variant="primary" icon="folder" class="mt-2" onclick={browse}>{t('conv.browse')}</Button>
             {/if}
             <input
-              bind:this={fileInput}
+              data-font-input
               type="file"
               multiple
               accept={FONT_EXTENSIONS.map((e) => '.' + e).join(',')}
@@ -557,7 +553,7 @@
             <span class="text-body text-fg-muted">{t('conv.barEmpty')}</span>
           {/if}
         </div>
-        <Button variant="primary" size="lg" icon="convert" disabled={count === 0 || engine.state === 'error'} onclick={() => session.start()}>
+        <Button variant="primary" size="lg" icon="convert" disabled={!actions.canConvert} onclick={() => actions.convert()}>
           {count ? t('conv.cta', { count }) : t('conv.convert')}
         </Button>
       {/if}

@@ -8,9 +8,10 @@
   import { session } from './lib/state/session.svelte';
   import { engine } from './lib/engine/client.svelte';
   import { updates } from './lib/state/updates.svelte';
-  import { onNativeDrop } from './lib/platform';
+  import { onMenuAction, onNativeDrop, setAppMenu, setMenuState } from './lib/platform';
   import { t } from './lib/i18n/index.svelte';
   import { isMac, isTauri, setWindowTitle } from './lib/platform';
+  import { actions, browserShortcut, menuLabels } from './lib/actions.svelte';
 
   // Le moteur démarre dès l'ouverture : il est prêt quand les premières polices arrivent.
   engine.start();
@@ -39,6 +40,34 @@
 
   $effect(() => {
     void setWindowTitle(t('app.windowMain'));
+  });
+
+  // Menus natifs : libellés dans la langue de l'interface (reconstruits à chaque changement de langue),
+  // puis état réel des actions ; leurs clics et raccourcis reviennent ici sous forme d'actions.
+  $effect(() => {
+    void setAppMenu(menuLabels());
+  });
+  $effect(() => {
+    void setMenuState(actions.canConvert);
+  });
+  $effect(() => {
+    let off = () => {};
+    void onMenuAction((id) => actions.run(id)).then((fn) => (off = fn));
+    return () => off();
+  });
+
+  // Navigateur seulement : mêmes raccourcis au clavier. Dans l'application, ce sont ceux des menus natifs,
+  // ce qui évite tout double déclenchement.
+  $effect(() => {
+    if (isTauri) return;
+    const onKey = (e: KeyboardEvent) => {
+      const action = browserShortcut(e);
+      if (!action) return;
+      e.preventDefault();
+      if (!e.repeat) actions.run(action);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   });
 </script>
 

@@ -106,38 +106,32 @@ export async function onNativeDrop(cb: (e: DropEvent) => void): Promise<() => vo
   });
 }
 
-export async function openSettingsWindow(title: string) {
+/** Fenêtre Réglages (ouverte, ou ramenée au premier plan, par le côté natif) ; « about » affiche l'onglet À propos. */
+export async function openSettingsWindow(tab?: 'about') {
   if (!isTauri) {
-    window.open('?window=settings', 'fontaine-settings', 'width=760,height=800');
+    window.open(`?window=settings${tab ? `&tab=${tab}` : ''}`, 'fontaine-settings', 'width=760,height=800');
     return;
   }
-  const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow');
-  const existing = await WebviewWindow.getByLabel('settings');
-  if (existing) {
-    await existing.setFocus();
-    return;
-  }
-  new WebviewWindow('settings', {
-    url: 'index.html?window=settings',
-    title,
-    width: 760,
-    height: 800,
-    minWidth: 520,
-    minHeight: 560,
-    resizable: true,
-    center: true,
-    titleBarStyle: 'overlay',
-    hiddenTitle: true,
-  });
+  await invoke('open_settings_window', { tab: tab ?? null });
 }
 
-export async function closeCurrentWindow() {
-  if (!isTauri) {
-    window.close();
-    return;
-  }
-  const { getCurrentWindow } = await import('@tauri-apps/api/window');
-  await getCurrentWindow().close();
+/** Menus natifs dans la langue de l'interface (libellés déjà traduits). */
+export async function setAppMenu(labels: Record<string, string>) {
+  if (!isTauri) return;
+  await invoke('menu_set', { labels });
+}
+
+/** État réel des actions de menu (la conversion n'est proposée que si elle est possible). */
+export async function setMenuState(canConvert: boolean) {
+  if (!isTauri) return;
+  await invoke('menu_state', { canConvert });
+}
+
+/** Actions des menus natifs, reçues par la fenêtre principale ; renvoie la fonction de désinscription. */
+export async function onMenuAction(cb: (id: string) => void): Promise<() => void> {
+  if (!isTauri) return () => {};
+  const { listen } = await import('@tauri-apps/api/event');
+  return listen<string>('menu:action', (e) => cb(e.payload));
 }
 
 export async function setWindowTitle(title: string) {
