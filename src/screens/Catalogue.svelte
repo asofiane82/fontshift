@@ -35,9 +35,9 @@
     return { destroy: () => io.disconnect() };
   }
 
-  // Ouvert depuis l'Aperçu avancé : on n'y montre que les polices variables et on y revient après le téléchargement.
+  // Ouvert depuis l'Aperçu avancé : on y revient après le téléchargement. Le filtre « Variables uniquement » reste
+  // celui choisi par l'utilisateur (l'Aperçu avancé accepte aussi les polices statiques).
   const forPreview = ui.returnTo === 'variables';
-  if (forPreview) catalog.variableOnly = true;
 
   async function download() {
     const added = await catalog.downloadSelected();

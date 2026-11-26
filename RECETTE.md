@@ -3,6 +3,26 @@
 Points à vérifier avant la publication de la version 1.6.0. Ils sont consignés pendant les lots et ne sont pas
 corrigés tant qu'une décision n'est pas prise.
 
+## Validations faites par l'utilisateur sur macOS
+
+Le 26 novembre 2026, sur Apple Silicon, avec une compilation de développement (`npm run tauri dev`, commit `5c9de6c`),
+l'utilisateur a testé et validé :
+
+- le rendu Lemon ;
+- les menus natifs, leur localisation en français, anglais et espagnol, et les raccourcis sur clavier AZERTY ;
+- la protection contre les doubles déclenchements ;
+- l'édition de texte dans les champs et la gestion des fenêtres ;
+- la synchronisation des réglages entre les fenêtres et l'ouverture de l'onglet À propos ;
+- le catalogue Google Fonts réel et le téléchargement des familles ;
+- l'ouverture du dossier des résultats dans le Finder.
+
+Restent à vérifier sur macOS : Mac Intel, migration depuis une installation 1.5.5, icônes du Dock et du Finder,
+barre de titre intégrée et tailles minimales des fenêtres, échec d'un téléchargement Google Fonts et nouvel essai,
+pastilles de fichier de l'écran Résultats, vérification et installation d'une mise à jour, « Rétablir les réglages par
+défaut » et changement de langue pendant une conversion, fenêtre principale fermée avec les Réglages ouverts
+(Fichier et Présentation désactivés) si ce cas n'a pas été couvert, Cmd+Q pendant une conversion. Windows et
+Linux de bureau restent entièrement à vérifier.
+
 ## Contrastes préexistants des thèmes conservés
 
 Mesurés au lot 1 sur les tokens servis (`src/lib/theme/palette.js`) avec des seuils plus stricts que ceux d'origine :
@@ -93,15 +113,14 @@ mode développement (`cargo build`, interface servie par Vite), le clavier et la
   ferme sa fenêtre ;
 - Ctrl+A, Ctrl+C, Ctrl+V et Ctrl+X dans un champ, non interceptés par les menus.
 
-Hors de portée de cet environnement (aucune compilation possible pour macOS ni Windows ; le code propre à ces
-plateformes a seulement été vérifié à la compilation sous Linux, hors quatre appels réservés à macOS) :
+Validé ensuite par l'utilisateur sur macOS (Apple Silicon, voir « Validations faites par l'utilisateur sur macOS ») :
+menus natifs dans les trois langues, raccourcis sur clavier AZERTY, absence de double déclenchement, édition de
+texte, gestion des fenêtres.
 
-- macOS : menus Fontshift, Fichier, Édition, Présentation, Fenêtre et Aide dans les trois langues, et changement de
-  langue ; Cmd+O, Cmd+Entrée, Cmd+virgule, Cmd+1 à 4, une seule action par appui (WKWebView transmet d'abord la touche
-  à la page, qui ne la traite pas) ; clavier AZERTY, où la touche 1 donne « & » ; Cmd+C, V, X, A, Z et Maj+Cmd+Z dans
-  les champs ; Cmd+W, Cmd+H, Option+Cmd+H, Cmd+M, plein écran, liste des fenêtres du menu Fenêtre, recherche du menu
-  Aide ; fenêtre principale fermée avec les Réglages ouverts : Fichier et Présentation désactivés ; libellés que
-  macOS remplace lui-même (plein écran, éléments ajoutés au menu Édition) ;
+Hors de portée de cet environnement et non encore vérifié par l'utilisateur :
+
+- macOS : fenêtre principale fermée avec les Réglages ouverts (Fichier et Présentation désactivés), si ce cas
+  n'était pas compris dans la gestion des fenêtres ; Cmd+Q pendant une conversion ; Mac Intel ;
 - Windows : barre Fichier, Affichage, Aide de la fenêtre principale ; raccourcis Ctrl+O, Ctrl+Entrée, Ctrl+virgule et
   Ctrl+1 à 4 quand le focus est dans la vue web (WebView2) : leur transmission au menu n'a pas pu être vérifiée ;
   touche Alt, Quitter ; édition de texte dans les champs (pas de menu Édition, gérée par WebView2) ;
@@ -115,3 +134,49 @@ Constats préexistants (non corrigés) :
   écrits restent, le dossier de la conversion est incomplet. C'était déjà le cas en fermant la fenêtre ; sur macOS,
   Cmd+Q et Cmd+W figuraient déjà dans le menu par défaut. Le lot 4A ajoute seulement Ctrl+Q sous Linux et
   « Quitter » sous Windows, qui se comportent de la même façon.
+
+## Aperçu avancé en espace typographique (lot 4B)
+
+Testé réellement dans Chrome (profil de test isolé, interface servie par Vite) : 55 contrôles sur 55.
+
+- polices variable (Inter, axes `opsz` et `wght`, 9 instances) et statiques (Playfair Display SemiBold Italic et Bold) :
+  axes et instances pour la variable ; aucun axe, style réel affiché et « Aller à la conversion » pour les statiques ;
+- modes Spécimen, Cascade et Paragraphe ; dans chacun, le CSS affiché est identique au style calculé de l'aperçu
+  (taille, interligne, interlettrage, graisse, chasse, style, `font-variation-settings`) ; la police d'aperçu est
+  déclarée avec ses plages réelles, sans graisse ni italique simulé ;
+- axes aux valeurs extrêmes au clavier (Début, Fin), taille au clavier et saisie, interlettrage, interligne,
+  réinitialisation (le texte saisi est conservé) ; copie : presse-papiers identique au CSS ;
+- texte long et accentué sans débordement horizontal (cascade : voir les finitions ci-dessous) ;
+- fonds Clair et Sombre indépendants du thème de l'application ;
+- export « Variable complète », « Cette position » (coordonnées des axes seules) et « Toutes les instances » :
+  inchangés, la mise en forme de l'aperçu n'y entre jamais ;
+- 1280 × 840 et 900 × 640, en français, anglais et espagnol : rien de coupé, barre d'export visible, aucun mot du
+  texte par défaut coupé en spécimen ; six thèmes clairs et sombres sans violation axe ; mouvements réduits.
+
+Finitions, contrôles ciblés dans Chrome : 25 sur 25.
+
+- 900 × 640 : les réglages se replient par un bouton placé à côté des modes (l'aperçu passe de 344 à 616 px de
+  large) ; Entrée et Espace replient et déplient, le focus reste sur le bouton ; repliés, ils sortent de l'ordre de
+  tabulation ; barre d'export visible, aucun défilement horizontal de la fenêtre, en français, anglais et espagnol ;
+  à 1280 × 840, le bouton n'existe pas et les réglages restent affichés, même repliés auparavant ;
+- cascade : neuf tailles réelles, lignes entières, défilement horizontal limité à la cascade (zone focusable,
+  flèches, Début et Fin sans faire défiler la page), tailles toujours visibles à gauche sur le fond de l'aperçu ;
+- CSS : en Paragraphe, `max-width: 68ch` et les marges des paragraphes (`p { margin: 0; }`,
+  `p + p { margin-top: 0.9em; }`) correspondent au rendu ; en Cascade, aucune déclaration `font-size` unique, les
+  neuf tailles sont listées en commentaire ; copie identique ;
+- Google Fonts ouvert depuis l'Aperçu avancé : « Variables uniquement » n'est plus imposé ; le choix de
+  l'utilisateur est conservé ; une famille statique téléchargée revient dans l'Aperçu avancé avec son style réel
+  (catalogue et téléchargement simulés : Google n'est pas joignable depuis cet environnement) ;
+- axe sans violation à 900 × 640, réglages dépliés et repliés, trois modes, Lemon clair et sombre.
+
+Testé réellement sous Linux natif (WebKitGTK, mode développement, clavier injecté par XTEST) : 9 contrôles sur 9
+(police d'aperçu chargée avec ses plages, CSS identique au rendu dans les trois modes, curseurs et champ de taille au
+clavier, copie acceptée, police statique italique, fond clair dans l'application sombre, cascade parcourue au
+clavier avec Début et Fin).
+
+À vérifier sur macOS (WKWebView), Windows (WebView2) et un bureau Linux réel : rendu des polices variables et
+statiques dans les trois modes, curseurs au clavier, champ de taille (flèches du champ numérique), copie du CSS puis
+collage dans un autre logiciel, fonds Clair et Sombre, fenêtre minimale avec réglages repliés, défilement de la
+cascade au pavé tactile et à la souris, téléchargement réel d'une famille statique depuis Google Fonts, fichiers
+réellement générés pour les trois exports d'une police variable (variable complète, cette position, toutes les
+instances).
