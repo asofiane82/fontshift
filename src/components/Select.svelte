@@ -72,7 +72,7 @@
     aria-labelledby="{labelledby} val-{id}"
     onclick={() => (open ? close() : show())}
     onkeydown={(e) => (e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.preventDefault(), show())}
-    class="flex min-h-10 w-full items-center gap-2 rounded-control border bg-elevated pr-2.5 pl-3 text-left text-body text-fg transition-[border-color,box-shadow] duration-150 ease-standard {open ? 'border-focus ring-sel' : 'border-line-strong hover:border-fg-muted'} {triggerClass}"
+    class="flex min-h-10 w-full items-center gap-2 rounded-control border bg-elevated pr-2.5 pl-3 text-left text-body text-fg transition-[border-color] duration-150 ease-standard {open ? 'border-focus ring-sel' : 'border-control-line hover:border-line-strong'} {triggerClass}"
   >
     {@render lead?.()}
     <span id="val-{id}" class="min-w-0 flex-1 {display ? '' : 'truncate'}">{#if display && current}{@render display(current)}{:else}{current?.label}{/if}</span>
@@ -87,7 +87,7 @@
       aria-labelledby={labelledby}
       aria-activedescendant="opt-{id}-{active}"
       onkeydown={onKey}
-      class="absolute top-[calc(100%+6px)] z-40 flex max-w-[80vw] flex-col gap-0.5 rounded-control border border-line-strong bg-elevated p-1.5 shadow-pop outline-none {menuWidth} {align === 'right' ? 'right-0' : 'left-0'}"
+      class="absolute top-[calc(100%+6px)] z-40 flex max-w-[80vw] flex-col gap-0.5 rounded-control border border-line bg-elevated p-1.5 shadow-pop outline-none {menuWidth} {align === 'right' ? 'right-0' : 'left-0'}"
     >
       {#each options as o, i (o.id)}
         <div

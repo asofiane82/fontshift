@@ -48,7 +48,12 @@
   --color-code-comment: var(--ftn-code-comment);
   --color-knob: var(--ftn-knob);
   --color-overlay: var(--ftn-overlay);
-
+  --color-fill: var(--ftn-fill);
+  --color-fill-hover: var(--ftn-fill-hover);
+  --color-fill-active: var(--ftn-fill-active);
+  --color-track: var(--ftn-track);
+  --color-control-line: var(--ftn-control-line);
+  --color-field-line: var(--ftn-field-line);
   --font-sans: 'Inter Variable', -apple-system, 'Segoe UI', system-ui, sans-serif; /* interface et contrôles */
   --font-display: 'Space Grotesk', 'Inter Variable', -apple-system, 'Segoe UI', system-ui, sans-serif; /* titres */
   --font-mono: 'IBM Plex Mono', ui-monospace, Menlo, Consolas, monospace; /* code et données techniques */
@@ -80,8 +85,9 @@
   --ease-standard: cubic-bezier(0.2, 0, 0, 1);
 }
 
-/* Surfaces et aplat d'action : portés par les tokens (aucun dégradé). Le filet (--ftn-accent-edge) cerne
-   l'aplat quand il doit se détacher d'un fond clair (Lemon) ; il est transparent dans les autres thèmes. */
+/* Surfaces et aplat d'action : portés par les tokens (aucun dégradé). Le filet (--ftn-accent-edge) n'est défini que
+   pour l'aplat Lemon sur fond clair ; il est ramené à un liseré discret (--ftn-accent-edge-soft) qui détache
+   l'aplat sans le cerner. */
 @utility bg-app {
   background: var(--ftn-background-fill);
 }
@@ -89,23 +95,37 @@
   background: var(--ftn-surface-fill);
 }
 @utility bg-action {
+  --sh-own: inset 0 0 0 1px var(--ftn-accent-edge-soft);
   background: var(--ftn-accent-fill);
   color: var(--ftn-accent-foreground);
-  box-shadow: inset 0 0 0 1px var(--ftn-accent-edge), var(--ftn-button-shadow);
+  box-shadow: var(--sh-own), var(--sh-focus);
   &:where(button:not(:disabled), a):hover {
     background: var(--ftn-accent-hover);
   }
 }
 @utility bg-action-flat {
+  --sh-own: inset 0 0 0 1px var(--ftn-accent-edge-soft);
   background: var(--ftn-accent-fill);
   color: var(--ftn-accent-foreground);
-  box-shadow: inset 0 0 0 1px var(--ftn-accent-edge);
+  box-shadow: var(--sh-own), var(--sh-focus);
 }
 @utility shadow-pop {
   box-shadow: var(--ftn-shadow);
 }
 @utility shadow-card {
   box-shadow: var(--ftn-shadow-soft);
+}
+/* Ombre composée (filet propre + focus) pour un élément qui n'a pas de classe de composant. */
+@utility sh {
+  box-shadow: var(--sh-own), var(--sh-focus);
+}
+/* Focus à l'intérieur : zone qui défile dans un conteneur rogné (code des Résultats). */
+@utility focus-inset {
+  &:focus-visible {
+    outline-offset: -2px;
+    --sh-focus:
+      inset 0 0 0 1px var(--ftn-focus-edge), inset 0 0 0 3px var(--ftn-focus-ring), inset 0 0 14px 2px var(--ftn-focus-halo);
+  }
 }
 @utility ring-sel {
   box-shadow: 0 0 0 3px var(--ftn-selected-soft);
@@ -148,9 +168,55 @@
   button:disabled {
     cursor: not-allowed;
   }
+  /* Focus clavier, signature du système : écart de 2 px à la couleur du fond, bande de 2 px à l'accent vif du thème,
+     filet extérieur de 1 px contrasté (≥ 3:1), halo doux. Dessiné en ombres portées : il suit le rayon du composant,
+     ne déplace rien et apparaît sans animation. Chaque élément compose sa propre ombre (--sh-own : filet, sélection)
+     avec celle du focus (--sh-focus) ; déclarées sur chaque élément, elles ne se transmettent pas aux enfants.
+     Le contour transparent reste pour le mode de contraste élevé de Windows, qui retire les ombres. */
+  * {
+    --sh-own: 0 0 #0000;
+    --sh-focus: 0 0 #0000;
+    --focus-shadow:
+      0 0 0 2px var(--focus-gap), 0 0 0 4px var(--ftn-focus-ring), 0 0 0 5px var(--ftn-focus-edge), 0 0 14px 5px var(--ftn-focus-halo);
+  }
+  :root {
+    --focus-gap: var(--ftn-background-fill);
+  }
+  /* Écart du focus : couleur du fond sur lequel le composant est posé (les conteneurs la fixent, pas les contrôles). */
+  :where(.bg-app):not(button, a, [tabindex]) {
+    --focus-gap: var(--ftn-background-fill);
+  }
+  :where(.bg-card):not(button, a, [tabindex]) {
+    --focus-gap: var(--ftn-surface-fill);
+  }
+  :where(.bg-surface):not(button, a, [tabindex]) {
+    --focus-gap: var(--ftn-surface);
+  }
+  :where(.bg-sunken):not(button, a, [tabindex]) {
+    --focus-gap: var(--ftn-surface-sunken);
+  }
+  :where(.bg-elevated):not(button, a, [tabindex]) {
+    --focus-gap: var(--ftn-surface-elevated);
+  }
+  :where(.bg-sidebar):not(button, a, [tabindex]) {
+    --focus-gap: var(--ftn-sidebar);
+  }
+  :where(.bg-tabbar):not(button, a, [tabindex]) {
+    --focus-gap: var(--ftn-tabbar);
+  }
+  :where(.bg-selected-soft):not(button, a, [tabindex]) {
+    --focus-gap: var(--ftn-selected-soft);
+  }
   :focus-visible {
-    outline: 2px solid var(--ftn-focus);
+    outline: 2px solid transparent;
     outline-offset: 2px;
+    --sh-focus: var(--focus-shadow);
+    box-shadow: var(--sh-own), var(--sh-focus);
+  }
+  /* Élément atteint au clavier dans une zone qui défile : il s'arrête à 12 px du bord, pour que son anneau de focus
+     reste entier sur les quatre côtés. */
+  :where(button, a, input, textarea, select, [tabindex]) {
+    scroll-margin: 12px;
   }
   ::selection {
     background: var(--ftn-selected);
@@ -169,8 +235,10 @@
   }
 }
 
-/* Composants partagés : boutons (Button.svelte) et choix à bascule. États : survol, appui, focus (contour global),
-   désactivé, chargement. Transitions courtes, coupées par prefers-reduced-motion (règle de base). */
+/* Composants partagés : boutons (Button.svelte), champs, choix à bascule et curseurs. Design à plat : aplats doux,
+   aucun relief ; filet fin (1 px) seulement là où il délimite un champ ou marque une sélection. États harmonisés :
+   repos, survol, appui, sélection, désactivé. Le focus clavier est l'anneau du système (couche de base), composé avec
+   l'ombre propre de chaque composant (--sh-own) ; aucune transition ne porte sur box-shadow. */
 @layer components {
   .btn {
     display: inline-flex;
@@ -180,10 +248,10 @@
     border-radius: var(--radius-control);
     font-weight: 500;
     white-space: nowrap;
+    box-shadow: var(--sh-own), var(--sh-focus);
     transition:
       background-color 150ms var(--ease-standard),
       color 150ms var(--ease-standard),
-      box-shadow 150ms var(--ease-standard),
       opacity 150ms var(--ease-standard);
   }
   .btn-sm {
@@ -202,49 +270,51 @@
     font-size: var(--text-heading);
     font-weight: 600;
   }
+  /* Principal : aplat d'accent, sans contour lourd ; l'appui fonce légèrement l'aplat (pas d'ombre intérieure). */
   .btn-primary {
+    --sh-own: inset 0 0 0 1px var(--ftn-accent-edge-soft);
     background: var(--ftn-accent-fill);
     color: var(--ftn-accent-foreground);
-    box-shadow: inset 0 0 0 1px var(--ftn-accent-edge);
     font-weight: 600;
   }
   .btn-primary:where(:not(:disabled)):hover {
     background: var(--ftn-accent-hover);
   }
   .btn-primary:where(:not(:disabled)):active {
-    box-shadow:
-      inset 0 0 0 1px var(--ftn-accent-edge),
-      inset 0 1px 3px rgb(0 0 0 / 0.2);
+    background: var(--ftn-accent-hover);
+    filter: brightness(0.95);
   }
+  /* Secondaire : fond neutre subtil, sans contour. Discret (tertiaire) : sans fond ni contour au repos. */
   .btn-secondary {
-    background: transparent;
+    background: var(--ftn-fill);
     color: var(--ftn-text-primary);
-    box-shadow: inset 0 0 0 1px var(--ftn-border-strong);
   }
   .btn-ghost {
     background: transparent;
     color: var(--ftn-text-secondary);
   }
-  .btn-secondary:where(:not(:disabled)):hover,
+  .btn-secondary:where(:not(:disabled)):hover {
+    background: var(--ftn-fill-hover);
+  }
   .btn-ghost:where(:not(:disabled)):hover {
-    background: var(--ftn-hover);
+    background: var(--ftn-fill);
     color: var(--ftn-text-primary);
   }
   .btn-secondary:where(:not(:disabled)):active,
   .btn-ghost:where(:not(:disabled)):active {
-    background: var(--ftn-selected-soft);
+    background: var(--ftn-fill-active);
+    color: var(--ftn-text-primary);
   }
   .btn:disabled {
     cursor: not-allowed;
   }
   .btn:disabled:not([aria-busy='true']) {
-    background: var(--ftn-surface-sunken);
+    --sh-own: 0 0 #0000;
+    background: var(--ftn-hover);
     color: var(--ftn-disabled);
-    box-shadow: inset 0 0 0 1px var(--ftn-border);
   }
   .btn-ghost:disabled:not([aria-busy='true']) {
     background: transparent;
-    box-shadow: none;
   }
   .btn[aria-busy='true'] {
     cursor: progress;
@@ -264,8 +334,9 @@
     }
   }
 
-  /* Champ de saisie (recherche, texte d'aperçu) : même hauteur, rayon et contour que les contrôles ; le focus
-     clavier reste le contour global, porté par le champ entier. */
+  /* Champ de saisie (recherche, texte d'aperçu, taille) : même hauteur et rayon que les contrôles ; sa bordure
+     l'identifie, d'où un filet fin ≥ 3:1 (--ftn-field-line), renforcé au survol. Le focus clavier est porté par le
+     champ entier. */
   .field {
     display: flex;
     align-items: center;
@@ -273,17 +344,21 @@
     min-height: 2.5rem;
     padding-inline: 0.75rem;
     border-radius: var(--radius-control);
+    --sh-own: inset 0 0 0 1px var(--ftn-field-line);
     background: var(--ftn-surface-elevated);
     color: var(--ftn-text-secondary);
-    box-shadow: inset 0 0 0 1px var(--ftn-border-strong);
-    transition: box-shadow 150ms var(--ease-standard);
+    box-shadow: var(--sh-own), var(--sh-focus);
   }
   .field:hover {
-    box-shadow: inset 0 0 0 1px var(--ftn-text-secondary);
+    --sh-own: inset 0 0 0 1px var(--ftn-text-secondary);
   }
-  .field:has(input:focus-visible) {
-    outline: 2px solid var(--ftn-focus);
-    outline-offset: 2px;
+  .field:has(input:focus-visible),
+  .field:has(textarea:focus-visible) {
+    --sh-focus: var(--focus-shadow);
+  }
+  .field input:focus-visible,
+  .field textarea:focus-visible {
+    --sh-focus: 0 0 #0000;
   }
   .field input {
     min-width: 0;
@@ -309,33 +384,115 @@
     line-height: 1.45;
     outline: none;
   }
-  .field:has(textarea:focus-visible) {
-    outline: 2px solid var(--ftn-focus);
-    outline-offset: 2px;
-  }
 
-  /* Choix à bascule (formats, styles) : contour fort au repos, accent et sélection une fois choisi. */
+  /* Choix à bascule (formats, styles, segments) : fond neutre subtil au repos, sans contour ; une fois choisi, fond
+     de sélection, texte d'accent et liseré d'accent d'un pixel (la coche ou la graisse doublent l'information). */
   .choice {
     display: flex;
     align-items: center;
     border-radius: var(--radius-chip);
     color: var(--ftn-text-secondary);
-    background: var(--ftn-surface-sunken);
-    box-shadow: inset 0 0 0 1px var(--ftn-border-strong);
+    background: var(--ftn-fill);
+    box-shadow: var(--sh-own), var(--sh-focus);
     transition:
       background-color 150ms var(--ease-standard),
-      color 150ms var(--ease-standard),
-      box-shadow 150ms var(--ease-standard);
+      color 150ms var(--ease-standard);
   }
   .choice:where(:not(:disabled)):hover {
     color: var(--ftn-text-primary);
-    box-shadow: inset 0 0 0 1px var(--ftn-text-secondary);
+    background: var(--ftn-fill-hover);
+  }
+  .choice:where(:not(:disabled)):active {
+    background: var(--ftn-fill-active);
   }
   .choice[aria-pressed='true'],
   .choice[aria-checked='true'],
   .choice[aria-expanded='true'] {
-    color: var(--ftn-text-primary);
+    --sh-own: inset 0 0 0 1px var(--ftn-accent-line);
+    color: var(--ftn-accent-text);
     background: var(--ftn-selected);
-    box-shadow: inset 0 0 0 1.5px var(--ftn-accent);
   }
+  .choice:where([aria-pressed='true'], [aria-checked='true'], [aria-expanded='true']):where(:not(:disabled)):hover {
+    --sh-own: inset 0 0 0 1px var(--ftn-accent);
+    color: var(--ftn-accent-text);
+    background: var(--ftn-selected);
+  }
+
+  /* Curseur : apparence propre, identique sous WebKit (macOS, Linux) et Chromium (WebView2), au lieu du contrôle
+     natif de chaque système ; clavier natif (flèches, Début, Fin). Rail fin neutre, partie parcourue en accent
+     (--range-fill, posé par l'écran), pastille claire détachée par --ftn-thumb-ring (≥ 3:1) ; au survol, halo neutre ;
+     au focus clavier, l'anneau du système autour de la pastille. */
+  .range {
+    --range-fill: 50%;
+    appearance: none;
+    -webkit-appearance: none;
+    min-width: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+  .range:focus-visible {
+    outline: none;
+    --sh-focus: 0 0 #0000;
+  }
+  .range::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 9999px;
+    background: linear-gradient(to right, var(--ftn-accent) var(--range-fill), var(--ftn-track) var(--range-fill));
+  }
+  .range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    margin-top: -7px;
+    border-radius: 9999px;
+    background: var(--ftn-thumb);
+    box-shadow:
+      var(--ftn-thumb-ring),
+      0 1px 2px rgb(0 0 0 / 0.18);
+  }
+  .range:hover::-webkit-slider-thumb {
+    box-shadow:
+      var(--ftn-thumb-ring),
+      0 0 0 5px var(--ftn-fill-hover);
+  }
+  .range:focus-visible::-webkit-slider-thumb {
+    box-shadow: var(--focus-shadow);
+  }
+  .range::-moz-range-track {
+    height: 4px;
+    border-radius: 9999px;
+    background: var(--ftn-track);
+  }
+  .range::-moz-range-progress {
+    height: 4px;
+    border-radius: 9999px;
+    background: var(--ftn-accent);
+  }
+  .range::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    border: none;
+    border-radius: 9999px;
+    background: var(--ftn-thumb);
+    box-shadow:
+      var(--ftn-thumb-ring),
+      0 1px 2px rgb(0 0 0 / 0.18);
+  }
+  .range:focus-visible::-moz-range-thumb {
+    box-shadow: var(--focus-shadow);
+  }
+
+  /* Interrupteur : l'anneau entoure le rail visible, pas la zone de clic qui l'entoure. */
+  [role='switch']:focus-visible {
+    outline: none;
+    --sh-focus: 0 0 #0000;
+  }
+  [role='switch'] > span {
+    box-shadow: var(--sh-own), var(--sh-focus);
+  }
+  [role='switch']:focus-visible > span {
+    --sh-focus: var(--focus-shadow);
+  }
+
 }

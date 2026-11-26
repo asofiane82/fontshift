@@ -6,6 +6,9 @@ import { defaultOutputDir, homeDir, prepareOutputDir, readPath, writeOutput, typ
 import { buildCss } from '../css';
 
 export type Subset = 'full' | 'latin' | 'latinExt' | 'custom';
+/** Stratégie d'affichage pendant le chargement, écrite dans chaque règle @font-face du CSS généré. */
+export type FontDisplay = 'swap' | 'auto' | 'block' | 'fallback' | 'optional';
+export const FONT_DISPLAYS: readonly FontDisplay[] = ['swap', 'auto', 'block', 'fallback', 'optional'];
 export type ExportSpec = { kind: 'auto' } | { kind: 'keep' } | { kind: 'all' } | { kind: 'instance'; instance: NamedInstance };
 
 export interface RunState {
@@ -62,6 +65,8 @@ export interface RunResults {
   dest: string;
   cssPath?: string;
   css?: string;
+  /** font-display écrit dans le CSS de cette conversion. */
+  fontDisplay: FontDisplay;
   finishedAt: number;
 }
 
@@ -190,6 +195,7 @@ class Session {
   subset = $state<Subset>('full');
   customText = $state('');
   css = $state(true);
+  fontDisplay = $state<FontDisplay>('swap');
   dest = $state('');
   home = $state('');
 
@@ -212,15 +218,16 @@ class Session {
     if (o.subset) this.subset = o.subset;
     if (typeof o.customText === 'string') this.customText = o.customText;
     if (typeof o.css === 'boolean') this.css = o.css;
+    if (FONT_DISPLAYS.includes(o.fontDisplay)) this.fontDisplay = o.fontDisplay; // réglages antérieurs : swap
     if (o.dest) this.dest = o.dest;
     void homeDir().then((h) => (this.home = h));
     if (!this.dest) void defaultOutputDir().then((d) => (this.dest = d));
   }
 
   saveOptions() {
-    const { formats, styles, subset, customText, css, dest } = this;
+    const { formats, styles, subset, customText, css, fontDisplay, dest } = this;
     try {
-      localStorage.setItem(OPTIONS_KEY, JSON.stringify({ formats, styles, subset, customText, css, dest }));
+      localStorage.setItem(OPTIONS_KEY, JSON.stringify({ formats, styles, subset, customText, css, fontDisplay, dest }));
     } catch {
       /* options gardées pour la session */
     }
@@ -515,6 +522,9 @@ class Session {
     const queue = this.ready;
     if (!queue.length) return;
     this.saveOptions();
+    // Options du CSS figées au lancement : le CSS écrit, affiché et copié est celui de cette conversion.
+    const withCss = this.css;
+    const fontDisplay = this.fontDisplay;
     this.cancelled = false;
     this.phase = 'running';
     this.toast = null;
@@ -537,7 +547,7 @@ class Session {
     } catch {
       /* dossier de destination tel quel */
     }
-    const results: RunResults = { outputs: [], sources: [], warnings: [], failures: [], dest, finishedAt: 0 };
+    const results: RunResults = { outputs: [], sources: [], warnings: [], failures: [], dest, fontDisplay, finishedAt: 0 };
 
     for (const unit of units) {
       if (this.cancelled) break;
@@ -606,8 +616,8 @@ class Session {
       return;
     }
 
-    if (this.css && results.outputs.length) {
-      const css = buildCss(results.outputs);
+    if (withCss && results.outputs.length) {
+      const css = buildCss(results.outputs, fontDisplay);
       results.css = css;
       try {
         results.cssPath = await writeOutput(dest, 'fontshift-fonts.css', new TextEncoder().encode(css));
@@ -615,7 +625,7 @@ class Session {
         results.failures.push({ name: 'fontshift-fonts.css', error: 'conv.errorWrite' });
       }
     } else if (results.outputs.length) {
-      results.css = buildCss(results.outputs);
+      results.css = buildCss(results.outputs, fontDisplay);
     }
     results.finishedAt = Date.now();
     this.results = results;

@@ -18,10 +18,10 @@
 
 <div
   role={busy ? 'status' : undefined}
-  class="flex min-h-[300px] flex-col items-center justify-center gap-2.5 rounded-card bg-sunken px-8 py-10 text-center {dashed ? 'border-[1.5px] border-dashed border-accent-dash' : 'border border-line'} {klass}"
+  class="flex min-h-[300px] flex-col items-center justify-center gap-2.5 rounded-card bg-sunken px-8 py-10 text-center {dashed ? 'border border-dashed border-accent-line' : 'border border-line'} {klass}"
 >
   {#if busy}
-    <span aria-hidden="true" class="mb-1 size-7 animate-spin rounded-full border-[2.5px] border-line-strong border-t-accent"></span>
+    <span aria-hidden="true" class="mb-1 size-7 animate-spin rounded-full border-2 border-track border-t-accent"></span>
   {:else if icon}
     <Icon name={icon} size={40} stroke={1.2} class="mb-1 text-accent-text" />
   {/if}

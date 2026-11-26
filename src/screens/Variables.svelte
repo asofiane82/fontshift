@@ -15,6 +15,8 @@
   import { actions } from '../lib/actions.svelte';
   import { highlight } from '../lib/css';
   import { tabKeys } from '../lib/tabs';
+  import { prefs } from '../lib/prefs.svelte';
+  import { tokens, rgba } from '../lib/theme/palette.js';
   import type { Axis, FaceInfo } from '../lib/engine/types';
   import { workspace, CASCADE, LIMITS, PARAGRAPH_GAP, fontDeclarations, presentationDeclarations, styleOf, type Column, type PreviewBg, type PreviewMode } from '../lib/state/workspace.svelte';
 
@@ -154,9 +156,33 @@
     el.scrollLeft = e.key === 'Home' ? 0 : el.scrollWidth;
   }
   const STAGE_BG: Record<PreviewBg, string> = { theme: 'bg-surface', light: 'bg-white', dark: 'bg-[#0C0F14]' };
-  // Pastille de la colonne active : couleur du texte de l'aperçu en fond, couleur du fond en texte (tout fond).
-  const STAGE_INV: Record<PreviewBg, string> = { theme: 'text-surface', light: 'text-white', dark: 'text-[#0C0F14]' };
-  const STAGE_FILL: Record<PreviewBg, string> = { theme: 'bg-specimen', light: 'bg-[#0C0F14]', dark: 'bg-[#F4F6FB]' };
+  // Aperçu : couleurs d'accent de la carte active (filet ≥ 3:1, texte ≥ 4,5:1) et du focus clavier sur chaque fond :
+  // celles du thème sur le fond du thème, celles de sa version claire sur le fond clair, de sa version sombre sur le
+  // fond sombre. Les cartes A et B gardent le fond de l'aperçu : la sélection ne change pas la présentation.
+  const STAGE_INK: Record<PreviewBg, string> = { theme: '', light: '#0C0F14', dark: '#F4F6FB' };
+  const STAGE_GAP: Record<PreviewBg, string> = { theme: 'var(--ftn-surface)', light: '#FFFFFF', dark: '#0C0F14' };
+  const stageVars = $derived.by(() => {
+    if (bg === 'theme') {
+      return '--st-accent: var(--ftn-accent); --st-text: var(--ftn-accent-text); --st-fill: var(--ftn-accent-fill); --st-on: var(--ftn-accent-foreground); --st-edge: var(--ftn-accent-edge-soft); --st-rest: var(--ftn-border); --focus-gap: var(--ftn-surface);';
+    }
+    const k = tokens(prefs.theme, bg === 'dark') as Record<string, string>;
+    return `--st-accent: ${k.accent}; --st-text: ${k.accentText}; --st-fill: ${k.accentFill}; --st-on: ${k.accentForeground}; --st-edge: ${k.accentEdgeSoft}; --st-rest: ${rgba(STAGE_INK[bg], 0.16)}; --focus-gap: ${STAGE_GAP[bg]}; --ftn-focus-ring: ${k.focusRing}; --ftn-focus-edge: ${k.focusEdge}; --ftn-focus-halo: ${k.focusHalo};`;
+  });
+  // Colonne choisie à la souris (n'importe où dans sa carte) ou au clavier : elle devient active et reçoit le focus,
+  // pour que les flèches passent ensuite d'une colonne à l'autre.
+  function pickColumn(c: Column) {
+    workspace.compare.active = c;
+    document.getElementById(`col-${id}-${c}`)?.focus({ preventScroll: true });
+    colPointer = false;
+  }
+  // Anneau de focus de la carte : montré quand on arrive au clavier (Tab, flèches, Début, Fin), jamais après un clic.
+  // L'heuristique :focus-visible des moteurs diffère (WebKit ne l'applique pas aux flèches après un clic, ou l'applique
+  // au clic qui suit un usage du clavier) : l'interface suit donc elle-même l'origine du focus dans le groupe.
+  let colKeys = $state(false);
+  let colFocus = $state(false);
+  let colPointer = false;
+  // Partie parcourue d'un curseur (rail d'accent), bornée à 0–100 %.
+  const rangeFill = (v: number, min: number, max: number) => `${Math.min(100, Math.max(0, ((v - min) / (max - min || 1)) * 100))}%`;
   const SIZE_RANGE: Record<PreviewMode, [number, number]> = { specimen: [8, 240], cascade: [8, 240], paragraph: [8, 40], compare: [8, 160] };
   // Fond : propre au mode Comparer, commun aux trois autres modes.
   const bg = $derived(comparing ? workspace.compare.bg : workspace.bg);
@@ -286,7 +312,7 @@
                   {#snippet lead()}
                     <span
                       class="flex size-8 shrink-0 items-center justify-center rounded-chip text-body font-semibold transition-colors duration-150 ease-standard {workspace.compare.active === c
-                        ? 'bg-[var(--ftn-accent-fill)] text-on-accent shadow-[inset_0_0_0_1px_var(--ftn-accent-edge)]'
+                        ? 'bg-action-flat'
                         : 'bg-sunken text-fg'}">{COL[c]}</span
                     >
                   {/snippet}
@@ -362,6 +388,7 @@
               role="tabpanel"
               id="mode-{id}-panel"
               aria-labelledby="mode-{id}-tab-{mode}"
+              style={stageVars}
               class="min-h-[280px] overflow-hidden rounded-card border transition-colors duration-150 ease-standard {STAGE[bg]} {mode === 'compare' ? 'flex flex-col p-3' : mode === 'cascade' ? 'px-5 py-4' : 'px-6 py-5'}"
             >
               {#if family === null || family === undefined}
@@ -393,17 +420,29 @@
                   <!-- Deux colonnes équilibrées dès 520 px de large, empilées en dessous. La colonne active (choisie au
                        clavier par son en-tête, ou d'un clic dans la colonne) donne les axes, le CSS et l'export. -->
                   <div class="@container/cmp flex flex-1 flex-col">
-                    <div role="radiogroup" aria-label={t('vf.activeColumn')} class="grid flex-1 auto-rows-fr grid-cols-1 gap-3 @min-[520px]/cmp:grid-cols-2">
+                    <div
+                      role="radiogroup"
+                      aria-label={t('vf.activeColumn')}
+                      onfocusin={() => {
+                        colFocus = true;
+                        if (!colPointer) colKeys = true;
+                      }}
+                      onfocusout={() => (colFocus = false)}
+                      class="grid flex-1 auto-rows-fr grid-cols-1 gap-3 @min-[520px]/cmp:grid-cols-2">
                       {#each COLS as c (c)}
                         {@const v = cols[c]!}
                         {@const on = workspace.compare.active === c}
                         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
                         <div
                           data-col={c}
-                          onclick={() => (workspace.compare.active = c)}
-                          class="flex min-w-0 flex-col gap-3 rounded-control p-3 transition-[box-shadow,background-color] duration-150 ease-standard {on
-                            ? 'bg-[color-mix(in_srgb,currentColor_4%,transparent)] shadow-[inset_0_0_0_2px_color-mix(in_srgb,currentColor_62%,transparent)]'
-                            : 'shadow-[inset_0_0_0_1px_color-mix(in_srgb,currentColor_18%,transparent)]'}"
+                          onpointerdown={() => {
+                            colPointer = true;
+                            colKeys = false;
+                          }}
+                          onclick={() => pickColumn(c)}
+                          class="sh flex min-w-0 cursor-pointer flex-col gap-3 rounded-control p-3 {on && colKeys && colFocus
+                            ? '[--sh-focus:var(--focus-shadow)]'
+                            : ''} {on ? '[--sh-own:inset_0_0_0_2px_var(--st-accent)]' : '[--sh-own:inset_0_0_0_1px_var(--st-rest)]'}"
                         >
                           <button
                             type="button"
@@ -411,17 +450,19 @@
                             id="col-{id}-{c}"
                             aria-checked={on}
                             tabindex={on ? 0 : -1}
-                            onclick={() => (workspace.compare.active = c)}
-                            onkeydown={(e) => tabKeys(e, COLS, workspace.compare.active, (k) => (workspace.compare.active = k), (k) => `col-${id}-${k}`)}
-                            class="flex max-w-full min-w-0 items-center gap-2 self-start rounded-chip font-sans text-small"
+                            onkeydown={(e) => {
+                              colKeys = true;
+                              tabKeys(e, COLS, workspace.compare.active, (k) => (workspace.compare.active = k), (k) => `col-${id}-${k}`);
+                            }}
+                            class="flex max-w-full min-w-0 items-center gap-2 self-start rounded-chip font-sans text-small focus-visible:outline-none focus-visible:[--sh-focus:0_0_#0000]"
                           >
                             <span
                               class="flex size-6 shrink-0 items-center justify-center rounded-chip text-caption font-semibold {on
-                                ? `${STAGE_FILL[bg]} ${STAGE_INV[bg]}`
-                                : 'shadow-[inset_0_0_0_1px_color-mix(in_srgb,currentColor_45%,transparent)]'}"><span class="sr-only">{t('vf.columnWord') + ' '}</span>{COL[c]}</span
+                                ? 'bg-[var(--st-fill)] text-[var(--st-on)] shadow-[inset_0_0_0_1px_var(--st-edge)]'
+                                : 'shadow-[inset_0_0_0_1px_var(--st-rest)]'}"><span class="sr-only">{t('vf.columnWord') + ' '}</span>{COL[c]}</span
                             >
                             <span class="min-w-0 truncate font-semibold">{fontName(v.info)}</span>
-                            {#if on}<span aria-hidden="true" class="shrink-0 opacity-75">· {t('vf.active')}</span>{/if}
+                            {#if on}<span aria-hidden="true" class="shrink-0 font-medium text-[var(--st-text)]">· {t('vf.active')}</span>{/if}
                           </button>
                           <p data-selectable data-preview data-col={c} data-active={on || undefined} class="m-0 flex-1 [overflow-wrap:anywhere]" style={styleFor(v)}>{sampleText}</p>
                           <p class="m-0 font-sans text-caption opacity-75">{summary(v)}</p>
@@ -478,7 +519,7 @@
             {#if comparing && target?.col}
               <!-- Comparer : les axes et l'export portent sur la colonne active, nommée ici -->
               <p class="m-0 -mt-1 flex min-w-0 items-center gap-2 rounded-control bg-sunken px-2.5 py-2 text-small text-fg">
-                <span class="flex size-6 shrink-0 items-center justify-center rounded-chip bg-[var(--ftn-accent-fill)] text-caption font-semibold text-on-accent shadow-[inset_0_0_0_1px_var(--ftn-accent-edge)]"
+                <span class="flex size-6 shrink-0 items-center justify-center rounded-chip bg-action-flat text-caption font-semibold"
                   ><span class="sr-only">{t('vf.columnWord') + ' '}</span>{COL[target.col]}</span
                 >
                 <span class="min-w-0 truncate font-medium">{fontName(info)}</span>
@@ -503,7 +544,8 @@
                       step={a.max - a.min <= 2 ? 0.01 : a.tag === 'wdth' ? 0.5 : 1}
                       value={pos[a.tag]}
                       oninput={(e) => setAxis(a.tag, parseFloat((e.currentTarget as HTMLInputElement).value))}
-                      class="h-8 cursor-pointer accent-[var(--ftn-accent)]"
+                      style:--range-fill={rangeFill(pos[a.tag], a.min, a.max)}
+                      class="range h-8"
                     />
                     <span class="font-mono text-caption text-accent-text tabular-nums">{a.tag} · {fmt.num(a.min)}–{fmt.num(a.max)}</span>
                   </div>
@@ -556,7 +598,8 @@
                     step="1"
                     value={p.size}
                     oninput={(e) => setPres('size', parseFloat((e.currentTarget as HTMLInputElement).value))}
-                    class="h-9 min-w-0 flex-1 cursor-pointer accent-[var(--ftn-accent)]"
+                    style:--range-fill={rangeFill(p.size, SIZE_RANGE[mode][0], SIZE_RANGE[mode][1])}
+                    class="range h-9 flex-1"
                   />
                   <span class="field min-h-9 w-[92px] shrink-0 gap-1 px-2.5">
                     <input
@@ -588,7 +631,8 @@
                 step={LIMITS.tracking.step}
                 value={p.tracking}
                 oninput={(e) => setPres('tracking', parseFloat((e.currentTarget as HTMLInputElement).value))}
-                class="h-9 cursor-pointer accent-[var(--ftn-accent)]"
+                style:--range-fill={rangeFill(p.tracking, LIMITS.tracking.min, LIMITS.tracking.max)}
+                class="range h-9"
               />
             </div>
 
@@ -605,7 +649,8 @@
                 step={LIMITS.leading.step}
                 value={p.leading}
                 oninput={(e) => setPres('leading', parseFloat((e.currentTarget as HTMLInputElement).value))}
-                class="h-9 cursor-pointer accent-[var(--ftn-accent)]"
+                style:--range-fill={rangeFill(p.leading, LIMITS.leading.min, LIMITS.leading.max)}
+                class="range h-9"
               />
             </div>
 

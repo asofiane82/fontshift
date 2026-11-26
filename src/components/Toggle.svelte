@@ -14,7 +14,7 @@
 >
   <span
     aria-hidden="true"
-    class="relative block h-6 w-10 rounded-full transition-colors {checked ? 'bg-action-flat' : 'border border-line-strong bg-elevated'}"
+    class="relative block h-6 w-10 rounded-full transition-colors {checked ? 'bg-action-flat' : 'bg-track'}"
   >
     <span
       class="absolute top-[3px] size-[18px] rounded-full shadow-[0_1px_2px_rgb(0_0_0/0.25)] transition-[left] duration-150 {checked ? 'left-[19px] bg-knob' : 'left-[3px] bg-fg-subtle'}"

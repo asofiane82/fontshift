@@ -86,6 +86,15 @@
     },
     "optCss": "Generar CSS @font-face",
     "optCssInfo": "Crea un archivo fontshift-fonts.css listo para integrar.",
+    "optDisplay": "Visualización durante la carga",
+    "optDisplayInfo": "Valor font-display escrito en cada regla @font-face: lo que muestra el navegador mientras la fuente no se ha cargado. swap conviene a la mayoría de los sitios.",
+    "display": {
+      "swap": "Texto de respaldo al instante y luego la fuente (recomendado)",
+      "auto": "Comportamiento predeterminado del navegador",
+      "block": "Texto invisible durante un breve instante y luego la fuente",
+      "fallback": "Espera muy breve y luego texto de respaldo si la fuente tarda",
+      "optional": "Fuente usada solo si llega de inmediato"
+    },
     "optDest": "Destino",
     "destPath": "~/Escritorio/Fontshift",
     "optDestInfo": "Carpeta donde se guardan los archivos convertidos. Cada conversión crea su propia subcarpeta con el nombre de la fuente (p. ej. Fontshift/Montserrat).",

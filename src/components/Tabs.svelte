@@ -38,7 +38,7 @@
       aria-controls="{id}-panel"
       tabindex={on ? 0 : -1}
       onclick={() => select(tb.key)}
-      class="relative min-h-9 rounded-t-chip px-3 text-body whitespace-nowrap transition-colors duration-150 ease-standard {on ? 'font-semibold text-fg' : 'text-fg-muted hover:text-fg'}"
+      class="relative min-h-9 rounded-chip px-3 text-body whitespace-nowrap transition-colors duration-150 ease-standard {on ? 'font-semibold text-fg' : 'text-fg-muted hover:text-fg'}"
     >
       {tb.label}
       {#if on}<span aria-hidden="true" class="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-accent"></span>{/if}

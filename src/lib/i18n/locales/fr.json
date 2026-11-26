@@ -86,6 +86,15 @@
     },
     "optCss": "Générer le CSS @font-face",
     "optCssInfo": "Crée un fichier fontshift-fonts.css prêt à intégrer.",
+    "optDisplay": "Affichage au chargement",
+    "optDisplayInfo": "Valeur font-display écrite dans chaque règle @font-face : ce que le navigateur affiche tant que la police n'est pas chargée. swap convient à la plupart des sites.",
+    "display": {
+      "swap": "Texte de secours immédiat, puis la police (recommandé)",
+      "auto": "Comportement par défaut du navigateur",
+      "block": "Texte invisible un court instant, puis la police",
+      "fallback": "Très courte attente, puis texte de secours si la police tarde",
+      "optional": "Police utilisée seulement si elle arrive tout de suite"
+    },
     "optDest": "Destination",
     "destPath": "~/Bureau/Fontshift",
     "optDestInfo": "Dossier où les fichiers convertis sont enregistrés. Chaque conversion crée son propre sous-dossier au nom de la police (ex. Fontshift/Montserrat).",

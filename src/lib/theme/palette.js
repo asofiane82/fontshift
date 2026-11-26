@@ -132,15 +132,27 @@ var ORDER = ['lemon', 'champagne', 'navy', 'burgundy', 'rose', 'plum'];
 
 function hx(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
 function rgba(h, a) { var v = hx(h); return 'rgba(' + v[0] + ', ' + v[1] + ', ' + v[2] + ', ' + a + ')'; }
+function mixHex(a, b, p) { var x = hx(a), y = hx(b); return '#' + x.map(function (v, i) { return Math.round(v * p + y[i] * (1 - p)).toString(16).padStart(2, '0'); }).join('').toUpperCase(); }
 function lum(h) {
   var f = function (v) { v = v / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
   var v = hx(h); return 0.2126 * f(v[0]) + 0.7152 * f(v[1]) + 0.0722 * f(v[2]);
 }
 function contrast(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+// Première couleur de la rampe qui atteint ratio:1 contre chacun des fonds donnés (filets qui identifient un contrôle).
+function firstContrasting(ramp, grounds, ratio) {
+  for (var i = 0; i < ramp.length; i++) if (grounds.every(function (g) { return contrast(ramp[i], g) >= ratio; })) return ramp[i];
+  return ramp[ramp.length - 1];
+}
 
 /* Tokens sémantiques : seule source de couleurs pour les composants. */
 function tokens(theme, dark) {
   var P = BASE[theme] || BASE[DEFAULT_THEME], b = P[dark ? 'dark' : 'light'];
+  var grounds = [b.surface, b.background, b.surfaceElevated];
+  var ramp = [0.6, 0.7, 0.8, 0.9, 1].map(function (p) { return mixHex(b.borderStrong, b.border, p); })
+    .concat([0.25, 0.5, 0.75, 1].map(function (p) { return mixHex(b.textSecondary, b.borderStrong, p); }));
+  var fieldLine = firstContrasting(ramp, grounds, 3);
+  var ring = P.trio.accent;
+  var ringEdge = [b.surface, b.background, b.surfaceSunken, b.sidebar].every(function (g) { return contrast(ring, g) >= 3; }) ? ring : b.focus;
   var k = {
     background: b.background,
     backgroundFill: b.background,
@@ -164,6 +176,26 @@ function tokens(theme, dark) {
     accentLine: rgba(b.ornament, dark ? 0.6 : 0.5),
     accentDash: rgba(b.ornament, dark ? 0.6 : 0.5),
     hover: dark ? rgba(b.textPrimary, 0.05) : rgba(b.textPrimary, 0.04),
+    // Design à plat : fonds neutres des contrôles secondaires et des choix (repos, survol, appui), rail des curseurs et
+    // de l'interrupteur éteint, filet discret des champs, liseré doux de l'aplat Lemon, pastille des curseurs.
+    fill: rgba(b.textPrimary, dark ? 0.07 : 0.06),
+    fillHover: rgba(b.textPrimary, dark ? 0.1 : 0.09),
+    fillActive: rgba(b.textPrimary, dark ? 0.13 : 0.12),
+    track: rgba(b.textPrimary, dark ? 0.2 : 0.16),
+    controlLine: mixHex(b.borderStrong, b.border, 0.6),
+    accentEdgeSoft: b.accentEdge ? rgba(b.accentEdge, 0.28) : 'transparent',
+    thumb: dark ? b.textPrimary : '#FFFFFF',
+    // Champs de saisie : filet ≥ 3:1 contre les fonds où ils sont posés (sa bordure les identifie), le plus discret
+    // de la rampe filet discret → contour fort → texte secondaire.
+    fieldLine: fieldLine,
+    // Curseur : en clair, pastille blanche cernée d'un filet ≥ 3:1 ; en sombre, pastille claire détachée de la partie
+    // parcourue (accent clair) par un liseré à la couleur de la surface.
+    thumbRing: dark ? '0 0 0 2px ' + b.surface : '0 0 0 1px ' + fieldLine,
+    // Focus clavier, signature du thème : bande à l'accent vif du trio (Lemon, or, bleu électrique, blush, rose,
+    // lavande), filet extérieur contrasté (≥ 3:1) quand la bande ne se détache pas assez des fonds, halo doux.
+    focusRing: ring,
+    focusEdge: ringEdge,
+    focusHalo: rgba(ring, dark ? 0.36 : 0.5),
     selected: b.tint,
     selectedSoft: b.tintSoft,
     selectedStrong: b.tintStrong,

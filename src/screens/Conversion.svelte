@@ -9,7 +9,7 @@
   import Toast from '../components/Toast.svelte';
   import Specimen from '../components/Specimen.svelte';
   import { t, fmt } from '../lib/i18n/index.svelte';
-  import { session, styleKey, styleName, resultSummary, type FontItem, type MergeGroup, type Subset } from '../lib/state/session.svelte';
+  import { session, FONT_DISPLAYS, styleKey, styleName, resultSummary, type FontItem, type MergeGroup, type Subset } from '../lib/state/session.svelte';
   import { ui } from '../lib/state/ui.svelte';
   import { engine } from '../lib/engine/client.svelte';
   import type { Format } from '../lib/engine/types';
@@ -91,6 +91,8 @@
     return t('merge.errOther');
   }
 
+  // font-display : le mot-clé CSS comme libellé, son effet en aide.
+  const displayOptions = $derived(FONT_DISPLAYS.map((k) => ({ id: k, label: k, hint: t('conv.display.' + k) })));
   const subsetOptions = $derived(
     (['full', 'latin', 'latinExt', 'custom'] as Subset[]).map((k) => ({ id: k, label: t('conv.subset.' + k), hint: t('conv.subsetHint.' + k) })),
   );
@@ -168,7 +170,7 @@
             }}
             ondragleave={() => (htmlDrag = false)}
             ondrop={onHtmlDrop}
-            class="rounded-card border-[1.5px] border-dashed transition-colors duration-150 ease-standard {dragging ? 'border-accent bg-selected-soft' : 'border-accent-dash bg-sunken'} {session.items.length
+            class="rounded-card border border-dashed transition-colors duration-150 ease-standard {dragging ? 'border-accent bg-selected-soft' : 'border-accent-line bg-sunken'} {session.items.length
               ? 'flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5 pr-2.5 pl-4'
               : 'flex flex-col items-center justify-center gap-2 px-5 pt-7 pb-6'}"
           >
@@ -251,7 +253,7 @@
                       disabled={session.phase === 'running'}
                       aria-label={t('conv.remove', { name: item.fileName })}
                       title={t('conv.remove', { name: item.fileName })}
-                      class="flex size-8 shrink-0 items-center justify-center rounded-chip text-fg-muted transition-colors duration-150 hover:bg-hover hover:text-fg disabled:opacity-40"
+                      class="flex size-8 shrink-0 items-center justify-center rounded-chip text-fg-muted transition-colors duration-150 hover:bg-fill hover:text-fg disabled:opacity-40"
                     >
                       <Icon name="close" size={16} stroke={1.6} />
                     </button>
@@ -262,7 +264,7 @@
           {/if}
           {#if engine.state === 'loading' && session.items.some((i) => i.status === 'analysing')}
             <p class="m-0 flex items-center gap-2 text-small text-fg-muted" role="status">
-              <span class="size-3.5 animate-spin rounded-full border-2 border-line-strong border-t-accent" aria-hidden="true"></span>
+              <span class="size-3.5 animate-spin rounded-full border-2 border-track border-t-accent" aria-hidden="true"></span>
               {t('conv.engineLoading')}
             </p>
           {:else if engine.state === 'error'}
@@ -281,7 +283,7 @@
                 aria-expanded={mergeHelp}
                 aria-controls="mh-{id}"
                 onclick={() => (mergeHelp = !mergeHelp)}
-                class="inline-flex min-h-8 items-center gap-1.5 rounded-chip px-2 text-small font-medium whitespace-nowrap text-accent-text transition-colors duration-150 hover:bg-hover"
+                class="inline-flex min-h-8 items-center gap-1.5 rounded-chip px-2 text-small font-medium whitespace-nowrap text-accent-text transition-colors duration-150 hover:bg-fill"
               >
                 <Icon name="info" size={16} />
                 {t('merge.howTitle')}
@@ -302,7 +304,7 @@
             {/if}
             {#each session.merges as g, gi (g.key)}
               {@const label = g.family + (g.italic ? ' Italic' : '')}
-              <div class="flex flex-col gap-2 rounded-control px-3.5 py-3 transition-colors duration-150 {g.enabled ? 'bg-selected shadow-[inset_0_0_0_1.5px_var(--ftn-accent)]' : 'bg-sunken shadow-[inset_0_0_0_1px_var(--ftn-border-strong)]'}">
+              <div class="flex flex-col gap-2 rounded-control px-3.5 py-3 transition-colors duration-150 {g.enabled ? 'bg-selected shadow-[inset_0_0_0_1px_var(--ftn-accent-line)]' : 'bg-sunken shadow-[inset_0_0_0_1px_var(--ftn-border)]'}">
                 <div class="flex items-center gap-3">
                   <span class="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span id="mg-{id}-{gi}" class="text-body font-semibold [overflow-wrap:anywhere] text-fg">{t('merge.group', { family: label, count: g.ids.length })}</span>
@@ -312,7 +314,7 @@
                 </div>
                 {#if g.status === 'checking'}
                   <p class="m-0 flex items-center gap-2 text-small text-fg-muted" role="status">
-                    <span class="size-3.5 shrink-0 animate-spin rounded-full border-2 border-line-strong border-t-accent" aria-hidden="true"></span>
+                    <span class="size-3.5 shrink-0 animate-spin rounded-full border-2 border-track border-t-accent" aria-hidden="true"></span>
                     {t('merge.checking')}
                   </p>
                 {:else if g.status === 'ok'}
@@ -414,7 +416,7 @@
                   bind:value={session.customText}
                   onchange={() => session.saveOptions()}
                   placeholder={t('conv.customPlaceholder')}
-                  class="min-h-10 rounded-control border border-line-strong bg-elevated px-3 font-mono text-body text-fg transition-colors duration-150 placeholder:font-sans placeholder:text-fg-subtle hover:border-fg-muted"
+                  class="min-h-10 rounded-control border border-field-line bg-elevated px-3 font-mono text-body text-fg transition-colors duration-150 placeholder:font-sans placeholder:text-fg-subtle hover:border-fg-muted"
                 />
               </label>
             {/if}
@@ -430,6 +432,24 @@
               />
               <InfoTip topic={t('conv.optCss')} text={t('conv.optCssInfo')} />
             </div>
+            {#if session.css}
+              <div class="flex flex-col gap-1.5">
+                <div class="flex items-center gap-2">
+                  <span id="disp-{id}" class="min-w-0 flex-1 text-body text-fg-muted">{t('conv.optDisplay')}</span>
+                  <InfoTip topic={t('conv.optDisplay')} text={t('conv.optDisplayInfo')} />
+                </div>
+                <Select
+                  value={session.fontDisplay}
+                  options={displayOptions}
+                  labelledby="disp-{id}"
+                  menuWidth="w-full"
+                  onchange={(v) => {
+                    session.fontDisplay = v;
+                    session.saveOptions();
+                  }}
+                />
+              </div>
+            {/if}
             <div class="flex flex-col gap-1.5">
               <div class="flex items-center gap-2">
                 <span id="dest-{id}" class="min-w-0 flex-1 text-body text-fg-muted">{t('conv.optDest')}</span>
@@ -440,7 +460,7 @@
                 aria-labelledby="dest-{id} destv-{id}"
                 onclick={chooseDest}
                 title={session.nextFolder ? `${session.displayDest}/${session.nextFolder} — ${t('conv.destChoose')}` : t('conv.destChoose')}
-                class="flex min-h-10 w-full items-center gap-2 rounded-control border border-line-strong bg-elevated px-3 text-left text-body text-fg transition-colors duration-150 hover:border-fg-muted"
+                class="flex min-h-10 w-full items-center gap-2 rounded-control border border-control-line bg-elevated px-3 text-left text-body text-fg transition-colors duration-150 hover:border-line-strong"
               >
                 <Icon name="folder" size={17} class="text-fg-muted" />
                 <span id="destv-{id}" class="flex min-w-0 flex-1">
@@ -466,7 +486,7 @@
               aria-pressed={expanded}
               aria-label={t('conv.expand')}
               title={t('conv.expand')}
-              class="mb-1.5 flex size-8 shrink-0 items-center justify-center rounded-chip text-fg-muted transition-colors duration-150 hover:bg-hover hover:text-fg"
+              class="mb-1.5 flex size-8 shrink-0 items-center justify-center rounded-chip text-fg-muted transition-colors duration-150 hover:bg-fill hover:text-fg"
             >
               <Icon name="expand" size={18} />
             </button>

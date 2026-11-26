@@ -93,7 +93,7 @@
           aria-controls="set-{id}-panel"
           tabindex={on ? 0 : -1}
           onclick={() => (tab = tb.key)}
-          class="flex min-h-[60px] min-w-[104px] flex-col items-center justify-center gap-1 rounded-control px-3.5 py-1.5 text-small transition-colors duration-150 ease-standard {on ? 'bg-selected font-semibold text-fg' : 'font-medium text-fg-muted hover:bg-hover hover:text-fg'}"
+          class="flex min-h-[60px] min-w-[104px] flex-col items-center justify-center gap-1 rounded-control px-3.5 py-1.5 text-small transition-colors duration-150 ease-standard {on ? 'bg-selected font-semibold text-fg' : 'font-medium text-fg-muted hover:bg-fill hover:text-fg'}"
         >
           <Icon name={tb.icon} size={22} />
           <span class="whitespace-nowrap">{tb.label}</span>
@@ -118,9 +118,9 @@
                 role="radio"
                 aria-checked={on}
                 onclick={() => set('theme', th.key)}
-                class="flex min-w-0 flex-col gap-2.5 rounded-card p-2 pb-2.5 text-left transition-[background-color,box-shadow] duration-150 ease-standard {on
-                  ? 'bg-selected-soft shadow-[inset_0_0_0_1.5px_var(--ftn-accent)]'
-                  : 'bg-surface shadow-[inset_0_0_0_1px_var(--ftn-border)] hover:shadow-[inset_0_0_0_1px_var(--ftn-border-strong)]'}"
+                class="sh flex min-w-0 flex-col gap-2.5 rounded-card p-2 pb-2.5 text-left transition-[background-color] duration-150 ease-standard {on
+                  ? 'bg-selected-soft [--sh-own:inset_0_0_0_2px_var(--ftn-accent)]'
+                  : 'bg-surface [--sh-own:inset_0_0_0_1px_var(--ftn-border)] hover:[--sh-own:inset_0_0_0_1px_var(--ftn-control-line)]'}"
               >
                 <!-- Miniature : l'interface du thème dans l'apparence active (barre latérale, titre, zone de dépôt, action) -->
                 <span aria-hidden="true" class="flex h-[104px] overflow-hidden rounded-chip border" style:background={th.c.backgroundFill} style:border-color={th.c.border}>
@@ -136,11 +136,11 @@
                     <span class="block h-[6px] w-[52%] rounded-full" style:background={th.c.textPrimary}></span>
                     <span class="block h-[4px] w-[72%] rounded-full" style:background={th.c.textTertiary} style:opacity="0.55"></span>
                     <span class="mt-0.5 flex flex-1 items-center justify-center rounded-[5px] border border-dashed" style:border-color={th.c.accentDash} style:background={th.c.surfaceSunken}>
-                      <span class="block h-[10px] w-[38%] rounded-[3px]" style:background={th.c.accentFill} style:box-shadow="inset 0 0 0 1px {th.c.accentEdge}"></span>
+                      <span class="block h-[10px] w-[38%] rounded-[3px]" style:background={th.c.accentFill} style:box-shadow="inset 0 0 0 1px {th.c.accentEdgeSoft}"></span>
                     </span>
                     <span class="flex h-[16px] items-center gap-[4px] rounded-[4px] border px-[5px]" style:background={th.c.surface} style:border-color={th.c.border}>
                       <span class="block h-[4px] w-[30%] rounded-full" style:background={th.c.textTertiary} style:opacity="0.55"></span>
-                      <span class="ml-auto block h-[7px] w-[18%] rounded-[2px]" style:background={th.c.selected} style:box-shadow="inset 0 0 0 1px {th.c.accent}"></span>
+                      <span class="ml-auto block h-[7px] w-[18%] rounded-[2px]" style:background={th.c.selected} style:box-shadow="inset 0 0 0 1px {th.c.accentLine}"></span>
                     </span>
                   </span>
                 </span>
@@ -150,7 +150,7 @@
                     <span class="shrink-0 rounded-md bg-badge px-[7px] py-0.5 text-caption font-medium whitespace-nowrap text-fg-muted">{t('set.themeDefault')}</span>
                   {/if}
                   <span class="flex-1"></span>
-                  <span class="flex size-5 shrink-0 items-center justify-center rounded-full {on ? 'bg-action-flat' : 'border-[1.5px] border-line-strong'}">
+                  <span class="flex size-5 shrink-0 items-center justify-center rounded-full {on ? 'bg-action-flat' : 'border border-line-strong'}">
                     {#if on}<Icon name="check" size={13} />{/if}
                   </span>
                 </span>

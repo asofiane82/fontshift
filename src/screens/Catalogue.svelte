@@ -93,7 +93,7 @@
       {#if catalog.state === 'loading' || catalog.state === 'idle'}
         <div role="status" class="flex flex-col gap-3">
           <p class="m-0 flex items-center gap-2.5 text-body text-fg-muted">
-            <span aria-hidden="true" class="size-4 animate-spin rounded-full border-2 border-line-strong border-t-accent"></span>
+            <span aria-hidden="true" class="size-4 animate-spin rounded-full border-2 border-track border-t-accent"></span>
             {t('gf.loading')}
           </p>
           <!-- Cartes d'attente : même gabarit que les cartes du catalogue -->

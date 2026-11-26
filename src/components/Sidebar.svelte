@@ -36,7 +36,7 @@
         type="button"
         aria-current={on ? 'page' : undefined}
         onclick={() => actions.navigate(item.key)}
-        class="flex min-h-10 items-center gap-3 rounded-control pr-2.5 pl-3 text-left text-body transition-colors duration-150 ease-standard {on ? 'bg-selected font-semibold text-fg' : 'font-medium text-fg-muted hover:bg-hover hover:text-fg'}"
+        class="flex min-h-10 items-center gap-3 rounded-control pr-2.5 pl-3 text-left text-body transition-colors duration-150 ease-standard {on ? 'bg-selected font-semibold text-fg' : 'font-medium text-fg-muted hover:bg-fill hover:text-fg'}"
       >
         <Icon name={item.icon} size={20} />
         <span class="min-w-0 flex-1 truncate">{item.label()}</span>
@@ -68,7 +68,7 @@
     </div>
   {/if}
   <div class="px-3.5 pb-[18px]">
-    <button type="button" onclick={() => openSettingsWindow()} class="flex min-h-10 w-full items-center gap-3 rounded-control px-3 text-left text-body font-medium text-fg-muted transition-colors duration-150 ease-standard hover:bg-hover hover:text-fg">
+    <button type="button" onclick={() => openSettingsWindow()} class="flex min-h-10 w-full items-center gap-3 rounded-control px-3 text-left text-body font-medium text-fg-muted transition-colors duration-150 ease-standard hover:bg-fill hover:text-fg">
       <Icon name="cog" size={20} />
       <span class="truncate">{t('nav.settings')}</span>
     </button>

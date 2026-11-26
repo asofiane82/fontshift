@@ -17,12 +17,12 @@
     onfocus={() => (open = true)}
     onblur={() => (open = false)}
     onclick={() => (open = !open)}
-    class="flex size-8 items-center justify-center rounded-full text-fg-muted transition-colors duration-150 hover:bg-hover hover:text-fg"
+    class="flex size-8 items-center justify-center rounded-full text-fg-muted transition-colors duration-150 hover:bg-fill hover:text-fg"
   >
     <Icon name="info" size={19} />
   </button>
   {#if open}
-    <span id="tip-{id}" role="tooltip" class="absolute right-0 bottom-[calc(100%+6px)] z-40 w-64 rounded-control border border-line-strong bg-elevated px-3 py-2.5 text-small text-fg-muted shadow-pop">
+    <span id="tip-{id}" role="tooltip" class="absolute right-0 bottom-[calc(100%+6px)] z-40 w-64 rounded-control border border-line bg-elevated px-3 py-2.5 text-small text-fg-muted shadow-pop">
       {text}
     </span>
   {/if}

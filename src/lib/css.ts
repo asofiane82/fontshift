@@ -1,5 +1,5 @@
 // Code d'intégration : règles @font-face et thème Tailwind v4 à partir des fichiers produits.
-import type { SavedOutput } from './state/session.svelte';
+import type { FontDisplay, SavedOutput } from './state/session.svelte';
 
 const FORMAT_CSS: Record<string, string> = {
   woff2: 'woff2',
@@ -34,7 +34,7 @@ export function faceRules(outputs: SavedOutput[]): FaceRule[] {
 
 const q = (s: string) => '"' + s.replace(/"/g, '\\"') + '"';
 
-export function cssForRule(r: FaceRule): string {
+export function cssForRule(r: FaceRule, display: FontDisplay = 'swap'): string {
   const lines = ['@font-face {', `  font-family: ${q(r.family)};`];
   const srcs: string[] = [];
   if (r.files.eot) {
@@ -46,13 +46,13 @@ export function cssForRule(r: FaceRule): string {
   lines.push(`  font-weight: ${r.weight};`);
   if (r.stretch) lines.push(`  font-stretch: ${r.stretch};`);
   if (r.fontStyle && r.fontStyle !== 'normal') lines.push(`  font-style: ${r.fontStyle};`);
-  lines.push('  font-display: swap;', '}');
+  lines.push(`  font-display: ${display};`, '}');
   return lines.join('\n');
 }
 
-export function buildCss(outputs: SavedOutput[]): string {
+export function buildCss(outputs: SavedOutput[], display: FontDisplay = 'swap'): string {
   const rules = faceRules(outputs);
-  return ['/* Fontshift · fontshift-fonts.css */', '', ...rules.map(cssForRule).flatMap((r) => [r, ''])].join('\n').trimEnd() + '\n';
+  return ['/* Fontshift · fontshift-fonts.css */', '', ...rules.map((r) => cssForRule(r, display)).flatMap((r) => [r, ''])].join('\n').trimEnd() + '\n';
 }
 
 export const slug = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');

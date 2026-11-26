@@ -35,6 +35,18 @@ l'utilisateur a testé et validé dans l'Aperçu avancé :
 - la génération effective des fichiers pour les trois exports d'une police variable (variable complète, cette
   position, toutes les instances).
 
+Le 26 novembre 2026, sur Apple Silicon, avec une compilation de développement (commit `56cc6e9`, lot 4C, dépôt local
+synchronisé et intégrité Git vérifiée), l'utilisateur a testé et validé dans le mode Comparer :
+
+- la permutation des colonnes A et B ;
+- la conversion réelle de deux positions d'Inter (opsz 14, wght 350 et opsz 14, wght 650) : quatre fichiers WOFF et
+  WOFF2 distincts, un CSS conforme avec les deux graisses, des références exactes et `font-display: swap` ;
+- le correctif du `DataCloneError`, pour ce scénario.
+
+Défaut relevé à cette occasion : la navigation au clavier entre A et B (flèches) ne fonctionnait qu'après un clic sur
+le nom de la police, pas après un clic ailleurs dans la carte. Corrigé au lot 4D (finitions UX/UI avant gel
+fonctionnel, voir plus bas), à revérifier sur macOS.
+
 ## Contrastes préexistants des thèmes conservés
 
 Mesurés au lot 1 sur les tokens servis (`src/lib/theme/palette.js`) avec des seuils plus stricts que ceux d'origine :
@@ -258,4 +270,136 @@ Contrôles du correctif, dans un dossier de destination de test isolé :
   « Reconvertir » vers la même destination écrit dans un nouveau dossier « Inter (2) », le premier reste intact
   (empreintes identiques) ; non-régression identique à Chrome.
 
-À vérifier sur macOS : export « Cette position » depuis A puis B et conversion réelle, fichiers produits.
+Validé ensuite par l'utilisateur sur macOS (Apple Silicon, commit `56cc6e9`, voir « Validations faites par
+l'utilisateur sur macOS ») : permutation A/B ; conversion réelle d'Inter opsz 14 wght 350 et opsz 14 wght 650 (quatre
+fichiers distincts, CSS conforme) ; correctif du `DataCloneError` pour ce scénario.
+
+Restent à vérifier sur macOS : colonne active au clavier après un clic ailleurs que sur le nom de la police (défaut
+relevé, corrigé dans les finitions), mode Comparer avec deux polices statiques et avec une statique et une variable,
+export de la colonne active depuis B, « Reconvertir » vers la même destination, fenêtre de 900 × 640 réglages dépliés
+et repliés, Mac Intel. Windows (WebView2) et un bureau Linux réel : tous les points ci-dessus.
+
+## Lot 4D : finitions UX/UI avant gel fonctionnel
+
+Direction artistique validée par l'utilisateur : sobriété d'Apple au repos, dynamisme de Figma dans l'interaction.
+Logo, palettes, typographie, dimensions et architecture des écrans conservés ; moteur Python et menus natifs inchangés.
+
+Validé par l'utilisateur le 26 novembre 2026, sur les captures, les journaux de contrôle et le diff (pas encore en
+natif sur macOS) : focus clavier (anneau, halo, couleurs d'accent), six thèmes clairs et sombres (Burgundy clair
+conservé en l'état), boutons, champs et curseurs, fonds identiques des cartes A/B, distinction sélection et focus,
+option font-display, compatibilité WebKit sur la base des contrôles disponibles. Aucune nouvelle retouche graphique.
+
+Arbitrages validés par l'utilisateur (première passe) : liseré olive à 28 % du bouton Lemon clair ; choix retenus avec
+liseré de 1 px, fond de sélection, coche et couleur d'accent ; curseurs personnalisés au clavier natif ; option CSS et
+font-display figées au lancement ; suppression de `color-mix()` et génération centralisée des tokens. Champs de
+saisie : filet ≥ 3:1 quand la bordure les identifie (appliqué dans la seconde passe, ci-dessous).
+
+### Design à plat (première passe)
+
+- boutons principaux sur l'aplat d'accent sans contour lourd (le filet olive de Lemon clair devient un liseré à 28 %),
+  appui par un aplat légèrement plus foncé au lieu d'une ombre intérieure ; boutons secondaires sur un fond neutre
+  subtil, sans contour ; boutons discrets (icônes, « Reconvertir ») sans fond ni contour au repos ;
+- choix à bascule (formats, styles, segments, instances, catégories) sur fond neutre sans contour ; choix retenus :
+  fond de sélection, texte d'accent, liseré d'accent d'un pixel, et coche pour les formats et les styles ;
+- sélecteurs (listes, dossier de destination) : filet fin et discret (`controlLine`, environ 2:1), la valeur et le
+  chevron ou l'icône les identifient ; menus, bulles d'aide et notifications cernés du filet clair ; interrupteur
+  éteint sur un rail neutre sans contour ; zone de dépôt en pointillé d'un pixel ;
+- épaisseurs régulières : plus aucun filet de 1,5 px (rendu irrégulier sur écran standard), 1 px partout et 2 px pour
+  les sélections fortes (thème choisi, colonne active) ;
+- curseurs : apparence propre au lieu du contrôle natif de chaque système (rail neutre, partie parcourue en accent,
+  pastille claire), identique sous WebKit (macOS, Linux) et Chromium (WebView2), clavier natif.
+
+Tokens dérivés (`src/lib/theme/palette.js`, `tokens.css` régénéré) : `fill`, `fillHover`, `fillActive`, `track`,
+`controlLine`, `accentEdgeSoft`, `thumb`, en couleurs calculées (pas de `color-mix()`, absent de WebKit avant
+Safari 16.2 alors que l'application accepte macOS 13.0).
+
+### Focus clavier, champs, curseurs et cartes A/B (seconde passe)
+
+- Focus clavier centralisé (`src/app.css`, couche de base) : écart de 2 px à la couleur du fond où le composant est
+  posé, bande de 2 px à l'accent vif du thème (`focusRing` : Lemon #D5F855, or #DDB66E, bleu électrique #3B82F6, blush
+  #F3D5D8, rose #F472B6, lavande #C4B5FD), filet extérieur de 1 px (`focusEdge`) et halo doux (`focusHalo`). En
+  sombre, filet et bande sont de la même couleur (anneau de 3 px). En clair, quand la bande ne se détache pas assez
+  des fonds, le filet prend la couleur de focus contrastée du thème (olive pour Lemon, encre dorée pour Champagne,
+  bordeaux, framboise, violet) : l'indicateur ne repose jamais sur le halo seul. Navy clair : bleu électrique ≥ 3:1,
+  anneau plein.
+- Dessiné en ombres portées : il suit le rayon du composant, ne déplace rien, apparaît sans transition ; chaque
+  composant compose sa propre ombre (`--sh-own` : filet, sélection) avec celle du focus (`--sh-focus`), déclarées sur
+  chaque élément pour ne pas se transmettre aux enfants. Contour transparent conservé pour le mode de contraste
+  élevé de Windows. Éléments atteints au clavier dans une zone qui défile : arrêt à 12 px du bord. Cas particuliers :
+  champ entier pour la saisie, rail de l'interrupteur, pastille du curseur, carte A/B, zone de code des Résultats
+  (anneau intérieur, la zone étant rognée par sa carte). Onglets : rayon complet pour un anneau régulier.
+- Champs de saisie (jeu personnalisé, texte d'aperçu, taille, recherche) : filet `fieldLine` ≥ 3:1 contre leur fond,
+  calculé par thème (le plus discret de la rampe filet discret → contour fort → texte secondaire).
+- Curseurs : pastille blanche cernée de `fieldLine` en clair ; en sombre, pastille claire détachée de la partie
+  parcourue par un liseré à la couleur de la surface (`thumbRing`) ; halo neutre au survol ; anneau du système au
+  focus.
+- Comparer : les cartes A et B gardent le fond de l'aperçu (plus de teinte sur la carte active) ; sélection = filet de
+  2 px, pastille et « active » ; anneau de focus seulement à l'arrivée au clavier (Tab, flèches, Début, Fin), jamais
+  après un clic. L'heuristique `:focus-visible` diffère selon les moteurs (WebKitGTK ne l'applique pas aux flèches
+  après un clic, ou l'applique au clic qui suit un usage du clavier) : l'interface suit elle-même l'origine du focus.
+
+### Option font-display
+
+Sélecteur « Affichage au chargement » sous « Générer le CSS @font-face », visible seulement si le CSS est généré ;
+swap (par défaut, recommandé), auto, block, fallback, optional, avec une aide en français, anglais et espagnol.
+Enregistrée avec les options existantes (réglages antérieurs ou valeur inconnue : swap). La valeur et l'option CSS
+sont figées au lancement : toutes les règles @font-face de la conversion utilisent la même valeur, et le CSS
+enregistré, affiché et copié est identique. Polices et moteur Python inchangés. Validée par l'utilisateur.
+
+Constat (préexistant, non modifié) : formats, styles et jeu de caractères sont lus police par police pendant la
+conversion et restent modifiables à l'écran ; un changement en cours s'applique aux polices suivantes. Retenu pour le
+lot 4E (instantané de toutes les options au lancement, contrôles désactivés pendant la conversion) ; voir
+`audit-transfonter.md` et `ROADMAP.md`.
+
+### Contrôles réalisés dans Chrome (profil de test isolé, interface servie par Vite)
+
+Première passe :
+
+- Comparer (10 sur 10) : clic dans l'aperçu, la légende ou la marge d'une carte puis flèches, Début, Fin ; sélection de
+  texte dans l'aperçu toujours possible ; Tab jusqu'aux colonnes ; carte active sur 36 combinaisons ;
+- états des contrôles (12 sur 12, Lemon clair et sombre) : repos, survol, appui, sélection, désactivé ; aucune ombre
+  intérieure ; aucune épaisseur fractionnaire ; 900 × 640 sans défilement horizontal parasite ;
+- contours visibles, Lemon clair, avant → après : Conversion 27 → 14 (dont sombres ≥ 2,5:1 : 20 → 0), Google Fonts
+  18 → 9 (14 → 0), Aperçu 20 → 9 (17 → 0), Comparer 24 → 16 (21 → 1, la carte active), Résultats 15 → 7 (9 → 0) ;
+- font-display (15 sur 15) : réglages antérieurs et valeur inconnue → swap ; choix enregistré et repris ; sélecteur
+  masqué sans CSS ; clavier ; aide en trois langues ; conversions réelles (Inter variable et Playfair Display Bold,
+  WOFF2 et WOFF) avec les cinq valeurs : deux @font-face par CSS, la valeur dans chacune, CSS enregistré = affiché =
+  copié ; polices identiques d'une valeur à l'autre (hors date du fichier) ; valeur changée pendant la conversion
+  sans effet ; CSS désactivé : aucun fichier CSS, mêmes quatre polices ;
+- axe (WCAG 2.1 A et AA) : 140 analyses (cinq écrans, six thèmes clairs et sombres, trois fonds de l'aperçu, Lemon
+  à 900 × 640, Réglages et À propos) : aucune violation nouvelle. Non relancé à la seconde passe (couleurs de texte et
+  contenus inchangés ; les contrastes nouveaux sont mesurés ci-dessous).
+
+Seconde passe (11 sur 11) :
+
+- contrastes des tokens servis : filet extérieur du focus ≥ 3:1 contre les sept fonds de chaque thème (12 jeux,
+  minimum 3,33) et contre les fonds Clair et Sombre de l'aperçu (3,68 et 5,22) ; curseurs : pastille ≥ 3:1 (3,08),
+  partie parcourue ≥ 3:1 (3,21) ; champs de saisie ≥ 3:1 dans le DOM, 12 jeux (3,08) ;
+- parcours au Tab, Lemon clair et sombre, cinq écrans à 1280 × 840 et 900 × 640, Réglages à 760 × 800 et
+  520 × 560 : 592 arrêts, anneau présent sur chacun (y compris champ, interrupteur, curseur, carte A/B, zone de code),
+  jamais rogné, sans transition, aucune boîte déplacée ; anglais et espagnol à 900 × 640 (Conversion, Aperçu,
+  Comparer) : 168 arrêts, même résultat ;
+- anneau mesuré sur les pixels (six thèmes, clair et sombre ; choix, bouton principal, liste, navigation, champ :
+  60 mesures) : bande et filet de même épaisseur sur les quatre côtés au pixel réel près, anneau à 5 px du composant ;
+- cartes A/B (36 combinaisons : six thèmes, clair et sombre, trois fonds) : même fond, en style calculé et en pixels ;
+  sélection au clic sans anneau, anneau ajouté au clavier ;
+- mouvements réduits : focus sans transition ni animation.
+
+### Contrôles réalisés sous Linux natif (WebKitGTK, mode développement, souris et clavier par XTEST)
+
+- Première passe (5 sur 5) : font-display optional écrit sur le disque et affiché à l'identique ; CSS désactivé :
+  nouveau dossier « (2) » sans CSS, mêmes polices ; clic réel dans une carte puis flèches ; curseurs sans apparence
+  native.
+- Seconde passe (3 sur 3) : Tab réel jusqu'aux formats, à la liste et au bouton principal : anneau du système ; champ
+  de saisie au clavier ; Comparer : cartes au même fond, clic réel = sélection sans anneau, flèche réelle = anneau.
+
+### Restent à vérifier
+
+Recette native macOS du lot 4D attendue avant toute autorisation du lot 4E ou du lot 5.
+
+- macOS (WKWebView, Apple Silicon et Intel) : anneau de focus sur tous les composants en Lemon clair et sombre et dans
+  un autre thème ; clic dans une carte A ou B puis flèches, Tab jusqu'aux colonnes ; rendu des curseurs, des champs et
+  des boutons ; Réglages ; option font-display et conversion réelle ; macOS 13.0–13.1 si disponible (WebKit sans
+  `color-mix()`).
+- Windows (WebView2) : mêmes points, plus le mode de contraste élevé (contour de focus du système).
+- Un bureau Linux réel : mêmes points.

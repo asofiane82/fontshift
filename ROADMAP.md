@@ -10,7 +10,9 @@ Chaque lot est validé avant son commit. Les points de la recette finale sont da
 | 3B | Google Fonts, Résultats, Réglages, Aperçu avancé, finitions du convertisseur ; composants `Tabs` et `EmptyState`, champ `.field` | validé, commit `97120f7` |
 | 4A | Menus natifs, raccourcis clavier, actions centralisées (`src/lib/actions.svelte.ts`, `src-tauri/src/menu.rs`), Réglages ouverts par le côté natif | validé, commit `5c9de6c` ; testé sous Linux et validé par l'utilisateur sur macOS (Apple Silicon) ; Windows à vérifier |
 | 4B | Aperçu avancé en espace de travail typographique : polices statiques et variables, trois modes d'aperçu, réglages d'aperçu repliables à 900 × 640, CSS détaillé (`src/lib/state/workspace.svelte.ts`) | validé, commit `a3b6218` ; testé sous Linux (Chrome, WebKitGTK) et validé par l'utilisateur sur macOS (Apple Silicon) ; Windows à vérifier |
-| 4C | Aperçu avancé : mode Comparer (A/B), dernière évolution fonctionnelle de la version 1.6.0 ; correctif de l'export « Cette position » | validé, commit du lot 4C ; testé sous Linux (Chrome, WebKitGTK) ; recette macOS à faire avant le lot 5 |
+| 4C | Aperçu avancé : mode Comparer (A/B), dernière évolution fonctionnelle de la version 1.6.0 ; correctif de l'export « Cette position » | validé, commit `56cc6e9` ; testé sous Linux (Chrome, WebKitGTK) et validé en partie par l'utilisateur sur macOS (permutation, conversion de deux positions, correctif) ; Windows à vérifier |
+| 4D | Dernières finitions UX/UI avant gel fonctionnel : design à plat (boutons, choix, champs, curseurs), focus clavier signature du système, cartes du mode Comparer (clic et clavier, fond identique), option `font-display` du CSS ; audit des options de Transfonter (lecture seule) | validé (captures, journaux et diff), commit du lot 4D ; testé sous Linux (Chrome, WebKitGTK) ; recette native macOS à faire avant le lot 4E ou le lot 5 |
+| 4E | Lot technique (retenu sur le principe, non commencé) : préfixe des URL du CSS, réinitialisation des options de conversion hors destination, instantané de toutes les options au lancement, contrôles concernés désactivés pendant la conversion, CSS des variables à axe `ital` | à autoriser après la recette native macOS du lot 4D |
 
 ## Traité au lot 3B
 
@@ -43,6 +45,48 @@ Chaque lot est validé avant son commit. Les points de la recette finale sont da
   session réactive étant un objet observé par Svelte (proxy). `jobsFor` (`src/lib/state/session.svelte.ts`) transmet
   désormais une copie simple (`$state.snapshot`), aux valeurs exactes ; moteur Python et `engine.convert` inchangés.
 
+## Traité au lot 4D
+
+- Design à plat sur les six thèmes clairs et sombres : bouton principal sur l'aplat d'accent sans contour lourd,
+  secondaire sur fond neutre, discret sans contour ; choix retenus par un fond, un texte d'accent, un liseré d'un
+  pixel et une coche ; filets fins des sélecteurs ; épaisseurs régulières (1 ou 2 px) ; curseurs dessinés par
+  l'application ; suppression de `color-mix()`. Tokens dérivés ajoutés à
+  `src/lib/theme/palette.js` (`fill`, `fillHover`, `fillActive`, `track`, `controlLine`, `accentEdgeSoft`, `thumb`).
+- Focus clavier, signature du système : écart de 2 px, bande à l'accent vif du thème, filet extérieur contrasté
+  (≥ 3:1) et halo doux, dessinés en ombres (rayon suivi, aucun déplacement, aucune transition) ; mêmes règles pour
+  tous les composants, six thèmes clairs et sombres. Tokens `focusRing`, `focusEdge`, `focusHalo`.
+- Champs de saisie : filet `fieldLine` ≥ 3:1 ; curseurs : pastille détachée (`thumbRing`) ≥ 3:1.
+- Mode Comparer : clic n'importe où dans une carte pour la choisir et naviguer ensuite aux flèches (défaut relevé sur
+  macOS) ; cartes A et B au fond identique ; sélection (filet de 2 px à l'accent, lisible sur les trois fonds)
+  distincte du focus clavier (anneau, montré seulement à l'arrivée au clavier).
+- Option `font-display` (swap par défaut, auto, block, fallback, optional) sous « Générer le CSS @font-face », écrite
+  dans toutes les règles de la conversion ; moteur et polices inchangés.
+
+## Audit des options de Transfonter
+
+Rapport validé par l'utilisateur, conservé comme référence : `audit-transfonter.md` (lecture seule ; capacités
+actuelles de l'interface et du moteur, références au code, complexité, risques, intérêt pour un développeur web).
+
+### Lot 4E (retenu sur le principe, non commencé, à autoriser après la recette native macOS du lot 4D)
+
+Interface seule, sans modification du moteur :
+
+- préfixe personnalisable des URL du CSS (`./`, `../fonts/`, `/assets/fonts/`), défaut `./` rétrocompatible, appliqué
+  au nom réellement écrit (fichiers renommés compris), mémorisé et figé au lancement ;
+- réinitialisation des options de conversion, hors destination ;
+- instantané de toutes les options au lancement d'une conversion (formats, styles, jeu de caractères, texte
+  personnalisé, en plus du CSS et de font-display déjà figés) ;
+- désactivation des contrôles concernés pendant la conversion ;
+- vérification du CSS des polices variables à axe `ital` (aujourd'hui `font-style: normal` seul), et correction si les
+  métadonnées existantes suffisent.
+
+### Version 1.7.0 (reporté)
+
+- Page HTML de démonstration des fichiers convertis.
+- À étudier avant décision (moteur) : suppression du hinting, `unicode-range` exact avec plusieurs subsets par
+  famille, correction des métriques verticales (option explicite).
+- Base64 et `local()` : non recommandés par défaut.
+
 ## Avant publication
 
 - Fermeture ou sortie pendant une conversion (fenêtre, Cmd+Q, Ctrl+Q, Quitter) : demander une confirmation avant
@@ -59,6 +103,9 @@ Chaque lot est validé avant son commit. Les points de la recette finale sont da
   petite plage (`ital`, `slnt` fractionnaire), deux positions différentes peuvent porter le même nom ; l'application
   native n'écrase aucun fichier (suffixe « (2) »), mais les fichiers et leurs noms internes se confondent. À traiter :
   précision des noms, ou nom distinct.
+- Nom accessible et texte visible (WCAG 2.5.3, relevé par axe, préexistant) : le bouton d'une famille ajoutée dans
+  Google Fonts s'annonce « Retirer Inter » mais affiche « Ajoutée » ; le sélecteur de police de l'Aperçu avancé
+  affiche l'échantillon « Aa » qui n'est pas dans son nom accessible.
 - Retirer la dépendance `@fontsource-variable/jetbrains-mono` (`package.json` et `package-lock.json`) : la police n'est plus chargée depuis le lot 3A, le code et les données techniques utilisent IBM Plex Mono embarquée dans `src/assets/fonts/`. Changement de dépendance à valider au moment du lot 6.
 
 ## Règles conservées pour les lots suivants
@@ -66,6 +113,8 @@ Chaque lot est validé avant son commit. Les points de la recette finale sont da
 - Ordre de tabulation : il suit l'ordre du document, dans l'ordre d'usage (sources, réglages, aperçu, puis barre d'action), et reste intuitif dans les deux dispositions. Aucun `tabindex` positif ; seuls 0 et -1 sont utilisés (onglets à tabulation itinérante, éléments internes).
 - Onglets : composant `Tabs` (soulignés) ou fonction `tabKeys` (`src/lib/tabs.ts`) pour tous les onglets ; flèches gauche et droite, Début et Fin, panneau relié par `aria-controls` et `aria-labelledby`.
 - Transitions de 150 ms, coupées par `prefers-reduced-motion`.
+- Design à plat : ni ombre intérieure ni relief ; filets de 1 px (2 px pour une sélection forte), jamais fractionnaires ; contrôles secondaires et choix sur les fonds neutres (`fill`, `fillHover`, `fillActive`) ; aucune `color-mix()` dans les couleurs de l'interface (WebKit de macOS 13.0) : nuances calculées dans `palette.js`.
+- Focus clavier : jamais de `outline` visible ni d'ombre propre écrasée ; un composant qui a sa propre ombre la déclare dans `--sh-own` et applique `box-shadow: var(--sh-own), var(--sh-focus)` (classe `sh` ou classe de composant) ; anneau intérieur (`focus-inset`) pour une zone qui défile dans un conteneur rogné ; fond d'un nouveau conteneur : fixer `--focus-gap` s'il n'utilise pas une classe de fond connue.
 - Menu latéral : libellés à 14 px (`text-body`).
 - Actions de l'application (écrans, ajout de polices, conversion, Réglages) : un seul point d'entrée, `actions` ; dans
   l'application, les raccourcis sont ceux des menus natifs, jamais globaux au système ; le gestionnaire clavier de

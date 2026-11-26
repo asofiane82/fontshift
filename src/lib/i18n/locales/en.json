@@ -86,6 +86,15 @@
     },
     "optCss": "Generate @font-face CSS",
     "optCssInfo": "Creates a ready-to-use fontshift-fonts.css file.",
+    "optDisplay": "Display while loading",
+    "optDisplayInfo": "font-display value written in every @font-face rule: what the browser shows until the font has loaded. swap suits most websites.",
+    "display": {
+      "swap": "Fallback text right away, then the font (recommended)",
+      "auto": "The browser's default behavior",
+      "block": "Invisible text for a short time, then the font",
+      "fallback": "Very short wait, then fallback text if the font is late",
+      "optional": "Font used only if it arrives right away"
+    },
     "optDest": "Destination",
     "destPath": "~/Desktop/Fontshift",
     "optDestInfo": "Folder where converted files are saved. Each conversion creates its own subfolder named after the font (e.g. Fontshift/Montserrat).",

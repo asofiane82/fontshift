@@ -131,7 +131,7 @@
                     type="button"
                     onclick={() => reveal(o.path)}
                     title={t('res.reveal', { name: o.name })}
-                    class="inline-flex min-h-8 items-center gap-2 rounded-chip bg-sunken px-2.5 text-small whitespace-nowrap shadow-[inset_0_0_0_1px_var(--ftn-border-strong)] transition-shadow duration-150 ease-standard tabular-nums hover:shadow-[inset_0_0_0_1px_var(--ftn-text-secondary)]"
+                    class="inline-flex min-h-8 items-center gap-2 rounded-chip bg-fill px-2.5 text-small whitespace-nowrap transition-colors duration-150 ease-standard tabular-nums hover:bg-fill-hover active:bg-fill-active"
                   >
                     <span class="font-semibold text-accent-text">{o.format.toUpperCase()}</span>
                     {#if !whole}<span class="text-fg">{o.styleName || t('conv.static')}</span>{/if}
@@ -167,7 +167,7 @@
           <span role="status" class="sr-only">{copied ? t('res.copied') : ''}</span>
         </div>
         <!-- Lignes longues repliées (retrait suspendu) : tout reste lisible ; la copie prend le code d'origine, sans retours ajoutés. -->
-        <div role="tabpanel" id="code-{id}-panel" aria-labelledby="code-{id}-tab-{tab}" tabindex="0" class="max-h-[560px] overflow-auto py-3">
+        <div role="tabpanel" id="code-{id}-panel" aria-labelledby="code-{id}-tab-{tab}" tabindex="0" class="max-h-[560px] overflow-auto rounded-b-[13px] py-3 focus-inset">
           <pre data-selectable class="m-0 font-mono text-[13px] leading-[1.6] text-code-text">{#each lines as ln, i (i)}{@const ind = indentOf(ln)}<span class="flex gap-4 pr-4"><span aria-hidden="true" class="w-[34px] shrink-0 text-right text-fg-subtle tabular-nums select-none">{i + 1}</span><code class="min-w-0 flex-1 font-[inherit] whitespace-pre-wrap [overflow-wrap:anywhere]" style:padding-left="{ind}ch" style:text-indent="-{ind}ch">{#each ln as p, j (j)}<span class={COLORS[p.k]}>{p.text}</span>{/each}</code></span>{/each}</pre>
         </div>
       </section>
