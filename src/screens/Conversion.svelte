@@ -14,6 +14,7 @@
   import { engine } from '../lib/engine/client.svelte';
   import type { Format } from '../lib/engine/types';
   import { filesFromBrowser, isTauri, pickFolder, FONT_EXTENSIONS } from '../lib/platform';
+  import { fontUrl, normalizeUrlPrefix, type UrlPrefixError } from '../lib/css';
 
   const id = $props.id();
   let htmlDrag = $state(false);
@@ -90,6 +91,47 @@
     if (c.error === 'mergeMixed') return t('merge.errMixed');
     return t('merge.errOther');
   }
+
+  // Pendant une conversion, les options et les actions qui la modifieraient sont désactivées (paramètres figés au lancement).
+  const running = $derived(session.phase === 'running');
+
+  // Chemin CSS des polices : saisie libre, validée à la frappe, enregistrée à la validation (Entrée ou sortie du champ).
+  // Une valeur refusée n'est jamais enregistrée : le champ reprend la valeur en vigueur et l'explique.
+  let prefixDraft = $state(session.urlPrefix);
+  let prefixErr = $state<UrlPrefixError | null>(null);
+  let prefixKept = $state(false);
+  $effect(() => {
+    prefixDraft = session.urlPrefix; // réinitialisation des options, réglages chargés
+    prefixErr = null;
+    prefixKept = false;
+  });
+  function prefixInput(v: string) {
+    prefixDraft = v;
+    const r = normalizeUrlPrefix(v);
+    prefixErr = 'error' in r ? r.error : null;
+    prefixKept = false;
+  }
+  function prefixCommit() {
+    const r = normalizeUrlPrefix(prefixDraft);
+    if ('value' in r) {
+      session.urlPrefix = r.value;
+      session.saveOptions();
+      prefixDraft = r.value;
+      prefixErr = null;
+      prefixKept = false;
+    } else {
+      prefixErr = r.error;
+      prefixKept = true;
+      prefixDraft = session.urlPrefix;
+    }
+  }
+  // Aperçu discret : première police de la liste, premier format choisi.
+  const prefixSample = $derived.by(() => {
+    const r = normalizeUrlPrefix(prefixDraft);
+    const first = session.ready[0];
+    const stem = first ? first.fileName.replace(/\.[^.]+$/, '') : t('conv.cssPathSampleName');
+    return fontUrl('value' in r ? r.value : session.urlPrefix, `${stem}.${session.chosenFormats[0] ?? 'woff2'}`);
+  });
 
   // font-display : le mot-clé CSS comme libellé, son effet en aide.
   const displayOptions = $derived(FONT_DISPLAYS.map((k) => ({ id: k, label: k, hint: t('conv.display.' + k) })));
@@ -205,7 +247,7 @@
               <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line py-1.5 pr-1.5 pl-4">
                 <span class="text-small text-fg-muted">{t('conv.listSummary', { count, size: fmt.size(session.totalSize) })}</span>
                 {#if session.phase !== 'done'}
-                  <Button variant="ghost" size="sm" icon="trash" onclick={() => session.clear()}>{t('conv.clearAll')}</Button>
+                  <Button variant="ghost" size="sm" icon="trash" disabled={running} onclick={() => session.clear()}>{t('conv.clearAll')}</Button>
                 {/if}
               </div>
               <ul class="m-0 list-none p-0">
@@ -239,7 +281,7 @@
                     {:else if run?.state === 'running'}
                       <span class="flex shrink-0 flex-col items-end gap-1.5">
                         <span class="text-small whitespace-nowrap text-fg-muted tabular-nums">{t('conv.converting', { pct: fmt.pct(run.progress).replace('+', '') })}</span>
-                        <span class="h-[3px] w-24 overflow-hidden rounded-full bg-line"><span class="bg-action-flat block h-full transition-[width] duration-150" style:width="{run.progress * 100}%"></span></span>
+                        <span class="h-[3px] w-24 overflow-hidden rounded-full bg-line"><span class="bg-progress block h-full transition-[width] duration-150" style:width="{run.progress * 100}%"></span></span>
                       </span>
                     {:else if run?.state === 'done'}
                       <span title={t('conv.converted')} class="inline-flex shrink-0 items-center gap-[5px] rounded-md bg-success-soft px-2 py-[3px] text-small font-semibold whitespace-nowrap text-success tabular-nums">
@@ -343,7 +385,7 @@
             <div role="group" aria-labelledby="sty-{id}" class="-mt-1 grid gap-1.5 {withItalic ? 'grid-cols-2' : 'grid-cols-2 @min-[420px]/opts:grid-cols-3'}">
               {#snippet chip(key: string, label: string, sub: string, wide = false)}
                 {@const on = session.styles.includes(key)}
-                <button type="button" aria-pressed={on} onclick={() => session.toggleStyle(key)} class="choice min-h-9 gap-1.5 px-2 text-left {wide ? 'col-span-full' : ''}">
+                <button type="button" aria-pressed={on} disabled={running} onclick={() => session.toggleStyle(key)} class="choice min-h-9 gap-1.5 px-2 text-left {wide ? 'col-span-full' : ''}">
                   <span class="flex size-4 shrink-0 items-center justify-center">{#if on}<Icon name="check" size={15} />{/if}</span>
                   <span class="min-w-0 flex-1 truncate text-small font-semibold">{label}</span>
                   <span class="shrink-0 text-caption whitespace-nowrap text-fg-muted tabular-nums">{sub}</span>
@@ -372,7 +414,7 @@
           <div role="group" aria-label={t('conv.formatsTitle')} class="-mt-1 grid grid-cols-3 gap-1.5">
             {#each formats as f (f.id)}
               {@const on = session.formats[f.id]}
-              <button type="button" aria-pressed={on} onclick={() => session.toggleFormat(f.id)} class="choice min-h-10 justify-center gap-1.5 px-2 text-body font-semibold whitespace-nowrap">
+              <button type="button" aria-pressed={on} disabled={running} onclick={() => session.toggleFormat(f.id)} class="choice min-h-10 justify-center gap-1.5 px-2 text-body font-semibold whitespace-nowrap">
                 {#if on}<Icon name="check" size={15} />{/if}
                 {f.label}
               </button>
@@ -402,6 +444,7 @@
                 options={subsetOptions}
                 labelledby="sub-{id}"
                 menuWidth="w-full"
+                disabled={running}
                 onchange={(v) => {
                   session.subset = v;
                   session.saveOptions();
@@ -414,9 +457,10 @@
                 <input
                   type="text"
                   bind:value={session.customText}
+                  disabled={running}
                   onchange={() => session.saveOptions()}
                   placeholder={t('conv.customPlaceholder')}
-                  class="min-h-10 rounded-control border border-field-line bg-elevated px-3 font-mono text-body text-fg transition-colors duration-150 placeholder:font-sans placeholder:text-fg-subtle hover:border-fg-muted"
+                  class="min-h-10 rounded-control border border-field-line bg-elevated px-3 font-mono text-body text-fg transition-colors duration-150 placeholder:font-sans placeholder:text-fg-subtle enabled:hover:border-fg-muted disabled:cursor-not-allowed disabled:opacity-50"
                 />
               </label>
             {/if}
@@ -425,6 +469,7 @@
               <Toggle
                 checked={session.css}
                 labelledby="css-{id}"
+                disabled={running}
                 onchange={(v) => {
                   session.css = v;
                   session.saveOptions();
@@ -443,11 +488,40 @@
                   options={displayOptions}
                   labelledby="disp-{id}"
                   menuWidth="w-full"
+                  disabled={running}
                   onchange={(v) => {
                     session.fontDisplay = v;
                     session.saveOptions();
                   }}
                 />
+              </div>
+              <div class="flex flex-col gap-1.5">
+                <div class="flex items-center gap-2">
+                  <label for="cssp-{id}" class="min-w-0 flex-1 text-body text-fg-muted">{t('conv.optCssPath')}</label>
+                  <InfoTip topic={t('conv.optCssPath')} text={t('conv.optCssPathInfo')} />
+                </div>
+                <input
+                  id="cssp-{id}"
+                  type="text"
+                  value={prefixDraft}
+                  disabled={running}
+                  spellcheck="false"
+                  autocomplete="off"
+                  placeholder="./"
+                  aria-invalid={prefixErr && !prefixKept ? 'true' : undefined}
+                  aria-describedby="csspm-{id}"
+                  oninput={(e) => prefixInput((e.currentTarget as HTMLInputElement).value)}
+                  onchange={prefixCommit}
+                  onkeydown={(e) => e.key === 'Enter' && prefixCommit()}
+                  class="min-h-10 rounded-control border bg-elevated px-3 font-mono text-body text-fg transition-colors duration-150 placeholder:text-fg-subtle disabled:cursor-not-allowed disabled:opacity-50 {prefixErr && !prefixKept ? 'border-error' : 'border-field-line enabled:hover:border-fg-muted'}"
+                />
+                <p id="csspm-{id}" aria-live="polite" class="m-0 text-caption [overflow-wrap:anywhere] {prefixErr ? 'text-error' : 'text-fg-muted'}">
+                  {#if prefixErr}
+                    {t('conv.cssPathErr.' + prefixErr)}{#if prefixKept}{' '}{t('conv.cssPathKept', { value: session.urlPrefix })}{/if}
+                  {:else}
+                    {t('conv.cssPathExample')} <span class="font-mono">{prefixSample}</span>
+                  {/if}
+                </p>
               </div>
             {/if}
             <div class="flex flex-col gap-1.5">
@@ -458,9 +532,10 @@
               <button
                 type="button"
                 aria-labelledby="dest-{id} destv-{id}"
+                disabled={running}
                 onclick={chooseDest}
                 title={session.nextFolder ? `${session.displayDest}/${session.nextFolder} — ${t('conv.destChoose')}` : t('conv.destChoose')}
-                class="flex min-h-10 w-full items-center gap-2 rounded-control border border-control-line bg-elevated px-3 text-left text-body text-fg transition-colors duration-150 hover:border-line-strong"
+                class="flex min-h-10 w-full items-center gap-2 rounded-control border border-control-line bg-elevated px-3 text-left text-body text-fg transition-colors duration-150 enabled:hover:border-line-strong disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Icon name="folder" size={17} class="text-fg-muted" />
                 <span id="destv-{id}" class="flex min-w-0 flex-1">
@@ -472,6 +547,11 @@
                   {/if}
                 </span>
               </button>
+            </div>
+            <div class="-mb-1 flex justify-end">
+              <Button variant="ghost" size="sm" icon="replay" class="-mr-2" disabled={running || session.optionsAreDefault} title={t('conv.resetOptionsHint')} onclick={() => session.resetOptions()}>
+                {t('conv.resetOptions')}
+              </Button>
             </div>
           </div>
         </section>
@@ -540,7 +620,7 @@
         <div role="status" class="flex min-w-[220px] flex-1 flex-col gap-2">
           <span class="text-body font-medium text-fg tabular-nums">{t('conv.running', { done: fmt.num(Math.min(session.progress.total, session.progress.done + 1)), total: fmt.num(session.progress.total) })}</span>
           <span class="h-1 overflow-hidden rounded-full bg-line">
-            <span class="bg-action-flat block h-full transition-[width] duration-200 ease-standard" style:width="{(session.progress.done / Math.max(1, session.progress.total)) * 100}%"></span>
+            <span class="bg-progress block h-full transition-[width] duration-200 ease-standard" style:width="{(session.progress.done / Math.max(1, session.progress.total)) * 100}%"></span>
           </span>
         </div>
         <Button onclick={() => session.cancel()}>{t('conv.cancel')}</Button>

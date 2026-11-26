@@ -3,12 +3,33 @@
 import { engine } from '../engine/client.svelte';
 import type { ConvertOptions, ConvertResult, FaceInfo, Format, MergeResult, NamedInstance, OutputFile } from '../engine/types';
 import { defaultOutputDir, homeDir, prepareOutputDir, readPath, writeOutput, type PickedFile } from '../platform';
-import { buildCss } from '../css';
+import { buildCss, DEFAULT_URL_PREFIX, normalizeUrlPrefix } from '../css';
 
 export type Subset = 'full' | 'latin' | 'latinExt' | 'custom';
 /** Stratégie d'affichage pendant le chargement, écrite dans chaque règle @font-face du CSS généré. */
 export type FontDisplay = 'swap' | 'auto' | 'block' | 'fallback' | 'optional';
 export const FONT_DISPLAYS: readonly FontDisplay[] = ['swap', 'auto', 'block', 'fallback', 'optional'];
+/** Valeurs par défaut des options de conversion (celles que rétablit « Réinitialiser les options » ; la destination n'en fait pas partie). */
+export const DEFAULT_OPTIONS = {
+  formats: { woff2: true, woff: true, ttf: false, otf: false, eot: false } as Record<Format, boolean>,
+  styles: ['variable'] as StyleKey[],
+  subset: 'full' as Subset,
+  customText: '',
+  css: true,
+  fontDisplay: 'swap' as FontDisplay,
+  urlPrefix: DEFAULT_URL_PREFIX,
+};
+/** Paramètres d'une conversion, figés au lancement : objet simple (aucun proxy Svelte), sérialisable. */
+export interface RunSettings {
+  formats: Format[];
+  styles: StyleKey[];
+  subset: Subset;
+  customText: string;
+  css: boolean;
+  fontDisplay: FontDisplay;
+  urlPrefix: string;
+  dest: string;
+}
 export type ExportSpec = { kind: 'auto' } | { kind: 'keep' } | { kind: 'all' } | { kind: 'instance'; instance: NamedInstance };
 
 export interface RunState {
@@ -40,6 +61,8 @@ export interface FontItem {
 
 export interface SavedOutput extends Omit<OutputFile, 'data'> {
   path: string;
+  /** Fichier variable dont la police d'origine a un axe ital (0 à 1) : règles @font-face droite et italique. */
+  italAxis?: boolean;
   sourceId: string;
   sourceName: string;
   sourceSize: number;
@@ -65,8 +88,9 @@ export interface RunResults {
   dest: string;
   cssPath?: string;
   css?: string;
-  /** font-display écrit dans le CSS de cette conversion. */
+  /** font-display et chemin des polices écrits dans le CSS de cette conversion. */
   fontDisplay: FontDisplay;
+  urlPrefix: string;
   finishedAt: number;
 }
 
@@ -190,12 +214,13 @@ class Session {
   items = $state<FontItem[]>([]);
   selectedId = $state<string | null>(null);
 
-  formats = $state<Record<Format, boolean>>({ woff2: true, woff: true, ttf: false, otf: false, eot: false });
-  styles = $state<StyleKey[]>(['variable']);
-  subset = $state<Subset>('full');
-  customText = $state('');
-  css = $state(true);
-  fontDisplay = $state<FontDisplay>('swap');
+  formats = $state<Record<Format, boolean>>({ ...DEFAULT_OPTIONS.formats });
+  styles = $state<StyleKey[]>([...DEFAULT_OPTIONS.styles]);
+  subset = $state<Subset>(DEFAULT_OPTIONS.subset);
+  customText = $state(DEFAULT_OPTIONS.customText);
+  css = $state(DEFAULT_OPTIONS.css);
+  fontDisplay = $state<FontDisplay>(DEFAULT_OPTIONS.fontDisplay);
+  urlPrefix = $state(DEFAULT_OPTIONS.urlPrefix);
   dest = $state('');
   home = $state('');
 
@@ -219,18 +244,47 @@ class Session {
     if (typeof o.customText === 'string') this.customText = o.customText;
     if (typeof o.css === 'boolean') this.css = o.css;
     if (FONT_DISPLAYS.includes(o.fontDisplay)) this.fontDisplay = o.fontDisplay; // réglages antérieurs : swap
+    if (typeof o.urlPrefix === 'string') {
+      const p = normalizeUrlPrefix(o.urlPrefix); // réglages antérieurs ou valeur refusée : ./
+      if ('value' in p) this.urlPrefix = p.value;
+    }
     if (o.dest) this.dest = o.dest;
     void homeDir().then((h) => (this.home = h));
     if (!this.dest) void defaultOutputDir().then((d) => (this.dest = d));
   }
 
   saveOptions() {
-    const { formats, styles, subset, customText, css, fontDisplay, dest } = this;
+    const { formats, styles, subset, customText, css, fontDisplay, urlPrefix, dest } = this;
     try {
-      localStorage.setItem(OPTIONS_KEY, JSON.stringify({ formats, styles, subset, customText, css, fontDisplay, dest }));
+      localStorage.setItem(OPTIONS_KEY, JSON.stringify({ formats, styles, subset, customText, css, fontDisplay, urlPrefix, dest }));
     } catch {
       /* options gardées pour la session */
     }
+  }
+
+  /** Options de conversion aux valeurs par défaut (la destination n'est pas une option réinitialisable). */
+  get optionsAreDefault() {
+    const d = DEFAULT_OPTIONS;
+    return (
+      (Object.keys(d.formats) as Format[]).every((f) => !!this.formats[f] === d.formats[f]) &&
+      this.styles.length === d.styles.length && this.styles.every((k) => d.styles.includes(k)) &&
+      this.subset === d.subset && this.customText === d.customText && this.css === d.css &&
+      this.fontDisplay === d.fontDisplay && this.urlPrefix === d.urlPrefix
+    );
+  }
+
+  /** Rétablit les options de conversion par défaut ; polices, positions, destination, résultats, thème et langue restent. */
+  resetOptions() {
+    if (this.phase === 'running') return;
+    const d = DEFAULT_OPTIONS;
+    this.formats = { ...d.formats };
+    this.styles = [...d.styles];
+    this.subset = d.subset;
+    this.customText = d.customText;
+    this.css = d.css;
+    this.fontDisplay = d.fontDisplay;
+    this.urlPrefix = d.urlPrefix;
+    this.saveOptions();
   }
 
   get selected() {
@@ -275,6 +329,7 @@ class Session {
 
   /** Ajoute ou retire un style ; au moins un reste choisi. */
   toggleStyle(k: StyleKey) {
+    if (this.phase === 'running') return;
     const next = this.styles.includes(k) ? this.styles.filter((x) => x !== k) : [...this.styles, k];
     if (!next.length) return;
     this.styles = next;
@@ -296,6 +351,7 @@ class Session {
   }
 
   toggleFormat(f: Format) {
+    if (this.phase === 'running') return;
     const next = { ...this.formats, [f]: !this.formats[f] };
     if (!Object.values(next).some(Boolean)) return;
     this.formats = next;
@@ -489,30 +545,31 @@ class Session {
   }
 
   /** Une ou deux conversions par police : le fichier variable et/ou les styles statiques choisis. */
-  private jobsFor(item: FontItem): ConvertOptions[] {
-    const spec = item.exportSpec;
+  /** Travaux du moteur pour une police, à partir des paramètres figés au lancement (objets simples, sans proxy). */
+  private jobsFor(item: FontItem, settings: RunSettings): ConvertOptions[] {
+    // Copie simple de la spécification (position : axes et valeurs exactes) : l'objet rangé dans la session est observé
+    // par Svelte (proxy) et le navigateur refuse de le transmettre au moteur (DataCloneError à postMessage).
+    const spec = $state.snapshot(item.exportSpec) as ExportSpec;
     const base: ConvertOptions = {
-      formats: this.chosenFormats,
+      formats: [...settings.formats],
       variable: 'keep',
-      subset: this.subset,
-      customText: this.customText,
+      subset: settings.subset,
+      customText: settings.customText,
       stem: item.fileName.replace(/\.[^.]+$/, '').replace(/ · .*$/, ''),
     };
     if (spec.kind === 'all') return [{ ...base, variable: 'static' }];
-    // Copie simple de la position (axes et valeurs exactes) : l'objet rangé dans la session est observé par Svelte
-    // (proxy) et le navigateur refuse de le transmettre au moteur (DataCloneError à postMessage).
-    if (spec.kind === 'instance') return [{ ...base, instances: [$state.snapshot(spec.instance)] }];
+    if (spec.kind === 'instance') return [{ ...base, instances: [spec.instance] }];
     if (spec.kind !== 'auto' || !item.info?.variable) return [base];
 
     const cap = capability(item.info);
     const instances = WEIGHTS.flatMap((w) =>
       [false, true]
-        .filter((it) => this.styles.includes(styleKey(w.value, it)))
+        .filter((it) => settings.styles.includes(styleKey(w.value, it)))
         .filter((it) => w.value >= cap.min && w.value <= cap.max && (it ? cap.italic : cap.upright))
         .map((it) => ({ name: styleName(w.value, it), coords: cap.coords(w.value, it) })),
     );
     const jobs: ConvertOptions[] = [];
-    if (this.styles.includes('variable')) jobs.push(base);
+    if (settings.styles.includes('variable')) jobs.push(base);
     if (instances.length) jobs.push({ ...base, variable: 'static', instances });
     return jobs.length ? jobs : [base]; // aucun style choisi n'existe dans cette police : fichier variable
   }
@@ -522,56 +579,91 @@ class Session {
     const queue = this.ready;
     if (!queue.length) return;
     this.saveOptions();
-    // Options du CSS figées au lancement : le CSS écrit, affiché et copié est celui de cette conversion.
-    const withCss = this.css;
-    const fontDisplay = this.fontDisplay;
+    // Instantané de tous les paramètres au lancement : chaque police de la conversion utilise ces valeurs, même si
+    // l'écran change ensuite (contrôles désactivés pendant la conversion). Objets simples, transmissibles au moteur.
+    const settings: RunSettings = {
+      formats: [...this.chosenFormats],
+      styles: [...this.styles],
+      subset: this.subset,
+      customText: this.customText,
+      css: this.css,
+      fontDisplay: this.fontDisplay,
+      urlPrefix: this.urlPrefix,
+      dest: this.dest,
+    };
     this.cancelled = false;
     this.phase = 'running';
     this.toast = null;
-    // Unités de travail : une police seule, ou les graisses d'une famille fusionnées en police variable.
-    const units: FontItem[][] = [];
+    try {
+      await this.run(queue, settings);
+    } finally {
+      // Réussite, erreur ou interruption : jamais de conversion « en cours » orpheline (contrôles réactivés).
+      this.stopAnimation();
+      if (this.phase === 'running') {
+        for (const i of this.items) if (i.run && i.run.state !== 'done' && i.run.state !== 'failed') i.run = undefined;
+        this.phase = 'idle';
+        this.toast = { kind: 'error', count: 0, failed: 1 };
+      }
+    }
+  }
+
+  private async run(queue: FontItem[], settings: RunSettings) {
+    // Unités de travail, figées au lancement : une police seule, ou les graisses d'une famille fusionnées en police
+    // variable ; travaux du moteur calculés ici (positions et instances comprises), pas pendant la conversion.
+    const plan: { ids: string[]; family: string | null; key: string | null; jobs: ConvertOptions[]; ital: boolean }[] = [];
     const taken = new Set<string>();
     for (const item of queue) {
       if (taken.has(item.id)) continue;
       const group = this.mergeOf(item.id);
       const unit = group ? queue.filter((i) => group.ids.includes(i.id)) : [item];
       unit.forEach((i) => taken.add(i.id));
-      units.push(unit);
+      const merged = !!group && unit.length > 1;
+      plan.push({
+        ids: unit.map((i) => i.id),
+        family: merged ? group.family : null,
+        key: merged ? group.key : null,
+        jobs: merged
+          ? [{ formats: [...settings.formats], variable: 'keep', subset: settings.subset, customText: settings.customText }]
+          : this.jobsFor(item, settings),
+        // Axe ital (0 à 1) dans la police d'origine : deux règles @font-face (droite et italique) pour le fichier variable.
+        ital: !merged && !!item.info?.axes?.some((a) => a.tag === 'ital' && a.min <= 0 && a.max >= 1),
+      });
     }
-    this.progress = { done: 0, total: units.length };
+    this.progress = { done: 0, total: plan.length };
     for (const item of queue) item.run = { state: 'waiting', progress: 0 };
     // Chaque conversion range ses fichiers dans un sous-dossier au nom des polices (« Montserrat », « Roboto + Bitter »…).
-    let dest = this.dest;
+    let dest = settings.dest;
     try {
-      dest = await prepareOutputDir(this.dest, folderName(queue));
+      dest = await prepareOutputDir(settings.dest, folderName(queue));
     } catch {
       /* dossier de destination tel quel */
     }
-    const results: RunResults = { outputs: [], sources: [], warnings: [], failures: [], dest, fontDisplay, finishedAt: 0 };
+    const results: RunResults = { outputs: [], sources: [], warnings: [], failures: [], dest, fontDisplay: settings.fontDisplay, urlPrefix: settings.urlPrefix, finishedAt: 0 };
 
-    for (const unit of units) {
+    for (const step of plan) {
       if (this.cancelled) break;
-      const lives = unit.map((u) => this.items.find((i) => i.id === u.id)).filter((i): i is FontItem => !!i);
+      const lives = step.ids.map((id) => this.items.find((i) => i.id === id)).filter((i): i is FontItem => !!i);
       if (!lives.length) continue;
       const lead = lives[0];
-      const group = lives.length > 1 ? this.mergeOf(lead.id) : null;
+      const merged = step.key !== null && lives.length > 1;
       for (const l of lives) l.run = { state: 'running', progress: 0 };
-      this.animate(lives);
+      this.animate(lives, settings.formats.length);
       try {
         const outputs: NonNullable<ConvertResult['outputs']> = [];
         const warnings: NonNullable<ConvertResult['warnings']> = [];
-        let bytes = lead.bytes, name = lead.fileName, jobs = this.jobsFor(lead);
+        let bytes = lead.bytes, name = lead.fileName, jobs = step.jobs;
         let source: ResultSource = { id: lead.id, name: lead.fileName, family: lead.info?.family ?? lead.fileName, size: lead.size, previewFamily: lead.previewFamily, variable: !!lead.info?.variable };
-        if (group) {
-          const merged = await engine.merge(lives.map((l) => ({ bytes: l.bytes, name: l.fileName })), { family: group.family, build: true });
+        if (merged) {
+          const family = step.family ?? '';
+          const res = await engine.merge(lives.map((l) => ({ bytes: l.bytes, name: l.fileName })), { family, build: true });
           if (this.cancelled) break;
-          if (!merged.ok || !merged.font || !merged.stem) throw new Error('conv.errorMerge');
-          warnings.push(...(merged.warnings ?? []));
-          bytes = merged.font;
-          name = merged.stem + '.ttf';
-          jobs = [{ formats: this.chosenFormats, variable: 'keep', subset: this.subset, customText: this.customText, stem: merged.stem }];
+          if (!res.ok || !res.font || !res.stem) throw new Error('conv.errorMerge');
+          warnings.push(...(res.warnings ?? []));
+          bytes = res.font;
+          name = res.stem + '.ttf';
+          jobs = step.jobs.map((j) => ({ ...j, stem: res.stem }));
           const regular = lives.find((l) => l.info?.weight === 400) ?? lead;
-          source = { id: group.key, name: lives.map((l) => l.fileName).join(', '), family: group.family, size: lives.reduce((a, l) => a + l.size, 0), previewFamily: regular.previewFamily, variable: true, mergedFrom: lives.map((l) => l.fileName) };
+          source = { id: step.key!, name: lives.map((l) => l.fileName).join(', '), family, size: lives.reduce((a, l) => a + l.size, 0), previewFamily: regular.previewFamily, variable: true, mergedFrom: lives.map((l) => l.fileName) };
         }
         for (const job of jobs) {
           const res = await engine.convert(bytes, name, job);
@@ -590,14 +682,14 @@ class Session {
             throw new Error('conv.errorWrite');
           }
           const { data: _data, ...meta } = out;
-          saved.push({ ...meta, name: path.split(/[\\/]/).pop() || out.name, path, sourceId: source.id, sourceName: source.name, sourceSize: source.size, previewFamily: source.previewFamily });
+          saved.push({ ...meta, name: path.split(/[\\/]/).pop() || out.name, path, sourceId: source.id, sourceName: source.name, sourceSize: source.size, previewFamily: source.previewFamily, italAxis: step.ital && out.variable });
         }
         results.outputs.push(...saved);
         results.warnings.push(...warnings);
         results.sources.push(source);
         const whole = saved.filter((o) => isComparable(o, source));
         const primary = whole.find((o) => o.format === 'woff2') ?? whole[0];
-        for (const l of lives) l.run = { state: 'done', progress: 1, outputs: saved, gain: primary ? primary.size / source.size - 1 : undefined, files: saved.length, merged: !!group };
+        for (const l of lives) l.run = { state: 'done', progress: 1, outputs: saved, gain: primary ? primary.size / source.size - 1 : undefined, files: saved.length, merged };
       } catch (err) {
         if (this.cancelled || (err as Error).message === 'cancelled') break;
         const key = (err as Error).message.startsWith('conv.') ? (err as Error).message : 'conv.errorConvert';
@@ -606,7 +698,7 @@ class Session {
       } finally {
         this.stopAnimation();
       }
-      this.progress = { done: this.progress.done + 1, total: units.length };
+      this.progress = { done: this.progress.done + 1, total: plan.length };
     }
 
     if (this.cancelled) {
@@ -616,16 +708,16 @@ class Session {
       return;
     }
 
-    if (withCss && results.outputs.length) {
-      const css = buildCss(results.outputs, fontDisplay);
+    if (results.outputs.length) {
+      const css = buildCss(results.outputs, settings.fontDisplay, settings.urlPrefix);
       results.css = css;
-      try {
-        results.cssPath = await writeOutput(dest, 'fontshift-fonts.css', new TextEncoder().encode(css));
-      } catch {
-        results.failures.push({ name: 'fontshift-fonts.css', error: 'conv.errorWrite' });
+      if (settings.css) {
+        try {
+          results.cssPath = await writeOutput(dest, 'fontshift-fonts.css', new TextEncoder().encode(css));
+        } catch {
+          results.failures.push({ name: 'fontshift-fonts.css', error: 'conv.errorWrite' });
+        }
       }
-    } else if (results.outputs.length) {
-      results.css = buildCss(results.outputs, fontDisplay);
     }
     results.finishedAt = Date.now();
     this.results = results;
@@ -635,10 +727,10 @@ class Session {
   }
 
   /** Progression estimée pendant qu'une police (ou un groupe fusionné) est traitée par le moteur. */
-  private animate(items: FontItem[]) {
+  private animate(items: FontItem[], formats: number) {
     const t0 = Date.now();
     const size = items.reduce((a, i) => a + i.size, 0);
-    const expected = 900 * items.length + (size / 1000) * 6 * Math.max(1, this.chosenFormats.length);
+    const expected = 900 * items.length + (size / 1000) * 6 * Math.max(1, formats);
     const ids = items.map((i) => i.id);
     this.ticker = setInterval(() => {
       const x = (Date.now() - t0) / expected;

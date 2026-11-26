@@ -122,13 +122,18 @@ AJUSTEMENTS = {
         'light': {'borderStrong': '#8C93A2', 'accent': '#2563EB', 'accentHover': '#1D4ED8', 'focus': '#2563EB'},
         'dark': {'borderStrong': '#636C7F'},
     },
+    # Lot 4E : sélection Burgundy clair en blush (navigation active lisible sur la barre latérale) ; accents sombres de
+    # Burgundy et Plum plus vifs (#FF9EB0, #C49AFF), nuances dérivées recalculées avec les formules de build().
     'burgundy': {
-        'light': {'sidebar': '#F9EFEE', 'background': '#FFFCFC', 'surface': '#FFFEFE', 'surfaceSunken': '#FAF5F4', 'border': '#E2D5D4', 'borderStrong': '#A38C8B', 'tabbar': '#F9EFEE', 'tabActive': '#FFFEFE'},
-        'dark': {'borderStrong': '#796460'},
+        'light': {'sidebar': '#F9EFEE', 'background': '#FFFCFC', 'surface': '#FFFEFE', 'surfaceSunken': '#FAF5F4', 'border': '#E2D5D4', 'borderStrong': '#A38C8B', 'tabbar': '#F9EFEE', 'tabActive': '#FFFEFE',
+                  'tint': '#F3D5D8', 'tintStrong': '#F3CACF', 'tintSoft': '#F8E5E7', 'badge': '#F3D5D8'},
+        'dark': {'borderStrong': '#796460', 'accent': '#FF9EB0', 'accentHover': '#FEB9C4', 'ornament': '#FF9EB0', 'focus': '#FF9EB0',
+                 'tint': '#502E2F', 'tintStrong': '#6E4145', 'tintSoft': '#3D2121', 'badge': '#502E2F'},
     },
     'plum': {
         'light': {'borderStrong': '#918BA0'},
-        'dark': {'borderStrong': '#696679'},
+        'dark': {'borderStrong': '#696679', 'accent': '#C49AFF', 'accentHover': '#CFB1FC', 'ornament': '#C49AFF', 'focus': '#C49AFF',
+                 'tint': '#3A3051', 'tintStrong': '#52426F', 'tintSoft': '#2B253E', 'badge': '#3A3051'},
     },
 }
 

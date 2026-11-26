@@ -16,6 +16,7 @@
     optionLead,
     display,
     triggerClass = '',
+    disabled = false,
   }: {
     value: T;
     options: Option[];
@@ -29,6 +30,7 @@
     /** Affichage de la valeur dans le bouton (par défaut, son libellé sur une ligne). */
     display?: Snippet<[Option]>;
     triggerClass?: string;
+    disabled?: boolean;
   } = $props();
 
   let open = $state(false);
@@ -70,9 +72,10 @@
     aria-haspopup="listbox"
     aria-expanded={open}
     aria-labelledby="{labelledby} val-{id}"
+    {disabled}
     onclick={() => (open ? close() : show())}
     onkeydown={(e) => (e.key === 'ArrowDown' || e.key === 'ArrowUp') && (e.preventDefault(), show())}
-    class="flex min-h-10 w-full items-center gap-2 rounded-control border bg-elevated pr-2.5 pl-3 text-left text-body text-fg transition-[border-color] duration-150 ease-standard {open ? 'border-focus ring-sel' : 'border-control-line hover:border-line-strong'} {triggerClass}"
+    class="flex min-h-10 w-full items-center gap-2 rounded-control border bg-elevated pr-2.5 pl-3 text-left text-body text-fg transition-[border-color] duration-150 ease-standard {open ? 'border-focus ring-sel' : 'border-control-line enabled:hover:border-line-strong'} disabled:cursor-not-allowed disabled:opacity-50 {triggerClass}"
   >
     {@render lead?.()}
     <span id="val-{id}" class="min-w-0 flex-1 {display ? '' : 'truncate'}">{#if display && current}{@render display(current)}{:else}{current?.label}{/if}</span>

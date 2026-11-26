@@ -95,6 +95,18 @@
       "fallback": "Très courte attente, puis texte de secours si la police tarde",
       "optional": "Police utilisée seulement si elle arrive tout de suite"
     },
+    "optCssPath": "Chemin CSS des polices",
+    "optCssPathInfo": "Début des adresses url() du CSS : chemin relatif à la feuille de style (./, fonts/, ../fonts/) ou depuis la racine du site (/assets/fonts/). L'emplacement des fichiers sur le disque ne change pas.",
+    "cssPathExample": "Exemple :",
+    "cssPathSampleName": "police",
+    "cssPathErr": {
+      "protocol": "Les adresses complètes et les protocoles (https:, data:…) ne sont pas acceptés : indiquez un chemin relatif ou commençant par /.",
+      "chars": "Caractères non acceptés dans un chemin : guillemets doubles, accent grave, ?, #, <, >, accolades, ;, *, caractères de contrôle, % isolé.",
+      "format": "Chemin trop long (200 caractères au plus)."
+    },
+    "cssPathKept": "Valeur conservée : {value}",
+    "resetOptions": "Réinitialiser les options",
+    "resetOptionsHint": "Formats, styles, jeu de caractères, CSS, affichage au chargement et chemin CSS reprennent leurs valeurs par défaut. Polices, positions ajoutées et destination ne changent pas.",
     "optDest": "Destination",
     "destPath": "~/Bureau/Fontshift",
     "optDestInfo": "Dossier où les fichiers convertis sont enregistrés. Chaque conversion crée son propre sous-dossier au nom de la police (ex. Fontshift/Montserrat).",

@@ -16,7 +16,7 @@
   import { highlight } from '../lib/css';
   import { tabKeys } from '../lib/tabs';
   import { prefs } from '../lib/prefs.svelte';
-  import { tokens, rgba } from '../lib/theme/palette.js';
+  import { tokens, rgba, contrast } from '../lib/theme/palette.js';
   import type { Axis, FaceInfo } from '../lib/engine/types';
   import { workspace, CASCADE, LIMITS, PARAGRAPH_GAP, fontDeclarations, presentationDeclarations, styleOf, type Column, type PreviewBg, type PreviewMode } from '../lib/state/workspace.svelte';
 
@@ -161,12 +161,19 @@
   // fond sombre. Les cartes A et B gardent le fond de l'aperçu : la sélection ne change pas la présentation.
   const STAGE_INK: Record<PreviewBg, string> = { theme: '', light: '#0C0F14', dark: '#F4F6FB' };
   const STAGE_GAP: Record<PreviewBg, string> = { theme: 'var(--ftn-surface)', light: '#FFFFFF', dark: '#0C0F14' };
+  // Filet de la carte active : aplat d'accent du thème (Lemon électrique compris) sur 2 px ; si l'aplat se détache mal
+  // du fond (Lemon clair), 2 px d'aplat bordés d'un filet extérieur d'un pixel à l'accent contrasté (olive).
+  function selection(k: Record<string, string>, ground: string) {
+    const band = k.accentFill;
+    return contrast(band, ground) >= 3 ? `inset 0 0 0 2px ${band}` : `inset 0 0 0 1px ${k.accent}, inset 0 0 0 3px ${band}`;
+  }
   const stageVars = $derived.by(() => {
     if (bg === 'theme') {
-      return '--st-accent: var(--ftn-accent); --st-text: var(--ftn-accent-text); --st-fill: var(--ftn-accent-fill); --st-on: var(--ftn-accent-foreground); --st-edge: var(--ftn-accent-edge-soft); --st-rest: var(--ftn-border); --focus-gap: var(--ftn-surface);';
+      const t = tokens(prefs.theme, prefs.dark) as Record<string, string>;
+      return `--st-sel: ${selection(t, t.surface)}; --st-text: var(--ftn-accent-text); --st-fill: var(--ftn-accent-fill); --st-on: var(--ftn-accent-foreground); --st-edge: var(--ftn-accent-edge-soft); --st-rest: var(--ftn-border); --focus-gap: var(--ftn-surface);`;
     }
     const k = tokens(prefs.theme, bg === 'dark') as Record<string, string>;
-    return `--st-accent: ${k.accent}; --st-text: ${k.accentText}; --st-fill: ${k.accentFill}; --st-on: ${k.accentForeground}; --st-edge: ${k.accentEdgeSoft}; --st-rest: ${rgba(STAGE_INK[bg], 0.16)}; --focus-gap: ${STAGE_GAP[bg]}; --ftn-focus-ring: ${k.focusRing}; --ftn-focus-edge: ${k.focusEdge}; --ftn-focus-halo: ${k.focusHalo};`;
+    return `--st-sel: ${selection(k, STAGE_GAP[bg])}; --st-text: ${k.accentText}; --st-fill: ${k.accentFill}; --st-on: ${k.accentForeground}; --st-edge: ${k.accentEdgeSoft}; --st-rest: ${rgba(STAGE_INK[bg], 0.16)}; --focus-gap: ${STAGE_GAP[bg]}; --ftn-focus-ring: ${k.focusRing}; --ftn-focus-edge: ${k.focusEdge}; --ftn-focus-halo: ${k.focusHalo};`;
   });
   // Colonne choisie à la souris (n'importe où dans sa carte) ou au clavier : elle devient active et reçoit le focus,
   // pour que les flèches passent ensuite d'une colonne à l'autre.
@@ -442,7 +449,7 @@
                           onclick={() => pickColumn(c)}
                           class="sh flex min-w-0 cursor-pointer flex-col gap-3 rounded-control p-3 {on && colKeys && colFocus
                             ? '[--sh-focus:var(--focus-shadow)]'
-                            : ''} {on ? '[--sh-own:inset_0_0_0_2px_var(--st-accent)]' : '[--sh-own:inset_0_0_0_1px_var(--st-rest)]'}"
+                            : ''} {on ? '[--sh-own:var(--st-sel)]' : '[--sh-own:inset_0_0_0_1px_var(--st-rest)]'}"
                         >
                           <button
                             type="button"

@@ -289,6 +289,12 @@ natif sur macOS) : focus clavier (anneau, halo, couleurs d'accent), six thèmes 
 conservé en l'état), boutons, champs et curseurs, fonds identiques des cartes A/B, distinction sélection et focus,
 option font-display, compatibilité WebKit sur la base des contrôles disponibles. Aucune nouvelle retouche graphique.
 
+Recette native macOS du lot 4D faite par l'utilisateur sur Apple Silicon, après synchronisation du dépôt (HEAD
+`80841e6`, 29 commits, `main` en avance de 8 commits sur `origin/main`, arbre de travail propre, `git fsck --full
+--strict` sans erreur) : globalement concluante, avec cinq remarques chromatiques (carte active du Comparer et barres
+de progression en Lemon clair, navigation active en Burgundy clair, accents de Burgundy sombre et de Plum sombre),
+traitées au lot 4E.
+
 Arbitrages validés par l'utilisateur (première passe) : liseré olive à 28 % du bouton Lemon clair ; choix retenus avec
 liseré de 1 px, fond de sélection, coche et couleur d'accent ; curseurs personnalisés au clavier natif ; option CSS et
 font-display figées au lancement ; suppression de `color-mix()` et génération centralisée des tokens. Champs de
@@ -349,7 +355,7 @@ enregistré, affiché et copié est identique. Polices et moteur Python inchang�
 Constat (préexistant, non modifié) : formats, styles et jeu de caractères sont lus police par police pendant la
 conversion et restent modifiables à l'écran ; un changement en cours s'applique aux polices suivantes. Retenu pour le
 lot 4E (instantané de toutes les options au lancement, contrôles désactivés pendant la conversion) ; voir
-`audit-transfonter.md` et `ROADMAP.md`.
+`audit-transfonter.md` et `ROADMAP.md`. Corrigé au lot 4E (ci-dessous).
 
 ### Contrôles réalisés dans Chrome (profil de test isolé, interface servie par Vite)
 
@@ -395,11 +401,181 @@ Seconde passe (11 sur 11) :
 
 ### Restent à vérifier
 
-Recette native macOS du lot 4D attendue avant toute autorisation du lot 4E ou du lot 5.
+Recette native macOS du lot 4D faite sur Apple Silicon (globalement concluante, voir plus haut). Restent :
 
-- macOS (WKWebView, Apple Silicon et Intel) : anneau de focus sur tous les composants en Lemon clair et sombre et dans
+- macOS (WKWebView, Intel ; Apple Silicon pour les points non couverts par la recette) : anneau de focus sur tous les composants en Lemon clair et sombre et dans
   un autre thème ; clic dans une carte A ou B puis flèches, Tab jusqu'aux colonnes ; rendu des curseurs, des champs et
   des boutons ; Réglages ; option font-display et conversion réelle ; macOS 13.0–13.1 si disponible (WebKit sans
   `color-mix()`).
 - Windows (WebView2) : mêmes points, plus le mode de contraste élevé (contour de focus du système).
 - Un bureau Linux réel : mêmes points.
+
+## Lot 4E : dernière intervention fonctionnelle avant le gel de la version 1.6.0
+
+Lot autorisé après la recette native macOS du lot 4D. Moteur Python, dépendances, version, menus natifs, logo et
+typographie inchangés.
+
+Validé par l'utilisateur le 26 novembre 2026, sur les captures, le diff et les journaux de contrôle (pas encore en
+natif sur macOS) : carte active du Comparer et progression en Lemon clair, sélection blush de Burgundy clair
+(navigation, formats et styles), Burgundy sombre #FF9EB0, Plum sombre #C49AFF, chemin CSS personnalisable,
+réinitialisation des options, instantané des paramètres et du plan de conversion, désactivation des contrôles pendant
+la conversion, références CSS des fichiers homonymes. Principe des deux règles @font-face et du descripteur
+`font-variation-settings: "ital" 1` validé, sous réserve de la recette Safari (ci-dessous). Correctif EOT autorisé
+ensuite et réalisé (ci-dessous). Aucune nouvelle retouche graphique.
+
+### Retouches chromatiques (remarques de la recette macOS du lot 4D)
+
+Dans les tokens centralisés (`src/lib/theme/palette.js`, `design/brand/source/themes_build.py`, `tokens.css`
+régénéré) ; autres thèmes et modes inchangés (comparaison des tokens servis, 12 jeux).
+
+- Lemon clair, carte active du Comparer : aplat Lemon #D5F855 de 2 px, bordé d'un filet olive d'un pixel vers
+  l'extérieur (contraste) ; l'olive ne domine plus. Règle générale : filet de 2 px à l'aplat d'accent quand il se
+  détache du fond (≥ 3:1), sinon aplat bordé du filet contrasté (`Variables.svelte`, `--st-sel`). Focus clavier
+  inchangé (écart, anneau, filet, halo à l'extérieur de la carte), distinct de la sélection.
+- Lemon clair, barres de progression (liste et pied) : aplat Lemon pur ; filet de tête olive d'un pixel
+  (`progressEdge`, transparent dans les autres thèmes), qui marque l'avancement sans liseré autour de la barre.
+- Burgundy clair : élément actif de la navigation en blush #F3D5D8 (avant #FBF2F1, contraste avec la barre latérale
+  1,02 → 1,21:1) ; texte principal sur l'élément actif 11,89:1, secondaire 5,51:1. La teinte de sélection étant
+  commune, choix retenus (formats, styles) et police sélectionnée de la liste prennent la même teinte.
+- Burgundy sombre : accent #FF9EB0 (avant #F3D5D8), survol #FEB9C4, teintes de sélection recalculées ; texte du
+  bouton principal 10,07:1, accent sur la surface 8,86:1.
+- Plum sombre : accent #C49AFF (avant #C4B5FD), survol #CFB1FC ; texte du bouton principal 8,79:1, accent sur la
+  surface 7,70:1.
+- Focus : en sombre, l'anneau prend l'accent du mode (identique à l'accent du trio pour les quatre autres thèmes,
+  plus vif pour Burgundy et Plum) ; contraste minimal de l'anneau contre les fonds : 8,08:1 et 7,01:1. Formules,
+  épaisseurs, écart et halo inchangés.
+
+### Chemin CSS des polices
+
+- Champ « Chemin CSS des polices » sous « Affichage au chargement », visible seulement si le CSS est généré ; aide et
+  libellés en français, anglais et espagnol ; aperçu discret d'une adresse générée (« Exemple : ./police.woff2 », avec
+  la première police de la liste et le premier format choisi).
+- Défaut `./` (CSS identique octet pour octet à celui de `80841e6`) ; champ vide → `./`. Chemins relatifs (`./`,
+  `fonts/`, `../fonts/`) ou depuis la racine du site (`/assets/fonts/`) ; « \ » → « / », barres doublées réduites,
+  barre finale ajoutée.
+- Refusés, avec un motif affiché pendant la saisie (`aria-invalid`, bordure d'erreur) : protocoles et adresses
+  complètes (`https:`, `data:`, `javascript:`, `file:`, `//…`, `C:\…`), caractères de contrôle, guillemets doubles,
+  accent grave, `? # < > { } ; *`, `url(`, `%` qui n'introduit pas un octet encodé, plus de 200 caractères. Une
+  valeur refusée n'est jamais enregistrée : à la validation, le champ reprend la valeur en vigueur et l'indique.
+- Adresse = chemin + nom réellement écrit (fichiers renommés « (2) » compris), entre guillemets échappés ; `%`, `#` et
+  `?` du nom encodés ; espaces, parenthèses et lettres accentuées conservés. EOT inchangé (`src` seul, puis
+  `?#iefix`). CSS enregistré, affiché et copié identique.
+- Valeur mémorisée avec les options ; réglages antérieurs (sans chemin) ou valeur invalide enregistrée → `./` ;
+  figée au lancement de la conversion.
+- Règles regroupées par police d'origine : deux fichiers homonymes renommés « (2) » à l'écriture gardent chacun leur
+  règle (auparavant, une seule règle citait le second fichier).
+
+### Réinitialiser les options
+
+Bouton discret « Réinitialiser les options » (composant `Button` existant, style discret) sous Destination : formats
+(WOFF2 et WOFF), styles (Variable), jeu de caractères (complet), texte personnalisé, génération du CSS, font-display
+(swap) et chemin (`./`) reprennent leurs valeurs par défaut, enregistrées. Polices chargées, positions ajoutées,
+destination, thème, apparence, langue et résultats précédents inchangés. Désactivé quand les options sont déjà par
+défaut et pendant une conversion.
+
+### Paramètres figés au lancement
+
+Corrige le constat du lot 4D. Au lancement, un instantané simple et sérialisable (formats, styles, jeu de
+caractères, texte personnalisé, CSS, font-display, chemin, destination) et le plan complet des travaux du moteur
+(positions et instances comprises, fusions) sont calculés une fois ; chaque police de la conversion les utilise.
+Pendant la conversion, styles, formats, listes, texte personnalisé, interrupteur CSS, chemin, destination,
+réinitialisation, « Tout supprimer » et le retrait d'une police sont désactivés (les actions de la session refusent
+aussi toute modification) ; Annuler, la navigation entre les écrans et l'aperçu restent disponibles. Après une
+réussite, une erreur (police en échec ou erreur inattendue) ou une annulation, la conversion n'est jamais laissée « en
+cours » : contrôles réactivés. Messages au moteur sans proxy Svelte.
+
+### Polices variables à axe ital
+
+Métadonnées suffisantes côté interface (axes lus par le moteur à l'ouverture ; le fichier variable produit garde ses
+axes) : aucune modification du moteur. Pour un fichier variable dont la police d'origine a un axe `ital` couvrant 0
+à 1, deux règles sur les mêmes fichiers : droite (`font-style: normal` explicite) et italique (`font-style: italic`,
+`font-variation-settings: "ital" 1`), plages de graisse et de largeur conservées. Fusions, axe `slnt` (oblique en
+plage), italiques statiques et autres polices : règles inchangées.
+
+Rendu mesuré au pixel (police de test à axe ital dont l'italique est plus étroit de 15 %, `<em>` et `<i>` comparés à
+« ital 1 » posé à la main) :
+
+| CSS | Chrome 153 | WebKitGTK (application) |
+|---|---|---|
+| une règle (avant) | dessin droit incliné par simulation | axe ital et inclinaison simulée cumulés |
+| deux règles sans `font-variation-settings` | texte droit | vraie variation |
+| deux règles avec `"ital" 1` (retenu) | vraie variation, identique au pixel | vraie variation, identique au pixel |
+
+### Contrôles réalisés dans Chrome (profil de test isolé, interface servie par Vite ; référence `80841e6` servie à part)
+
+56 sur 56 :
+
+- normalisation (38 chemins acceptés ou refusés avec le bon motif), adresses de noms particuliers, EOT, échappements ;
+- champ (12) : défaut, aperçu, visibilité, saisie normalisée et enregistrée, refus avec explication, champ vidé,
+  mémorisation, réglages antérieurs et invalides ;
+- conversions (15) : défaut et cinq formats (EOT compris) identiques octet pour octet à `80841e6` (CSS et polices) ;
+  `../fonts/`, `/assets/fonts/`, `fonts/`, `./` avec cinq formats et un nom avec espaces, parenthèses, é, % et # :
+  une adresse par fichier écrit, CSS enregistré = affiché = copié ; sites servis en HTTP : toutes les adresses
+  répondent, les règles se chargent (sauf la règle EOT seule, avant le correctif EOT ci-dessous) ;
+- fiabilité (14) : contrôles désactivés pendant la conversion ; options, chemin, destination et positions modifiés en
+  cours de route sans effet (mêmes fichiers et même CSS qu'avec les paramètres du lancement) ; position exportée ;
+  réactivation après réussite, échec d'une police, erreur inattendue et annulation ; réinitialisation ;
+- axe ital (6) : deux règles, non-régression slnt, italique statique, polices produites identiques, nombre de règles
+  des Résultats, rendu réel ;
+- mise en page (6) : 1280 × 840 et 900 × 640, français, anglais, espagnol, avec et sans message d'erreur ;
+- axe (WCAG 2.1 A et AA) : Conversion (avec et sans erreur de chemin) et Comparer, Lemon clair, Burgundy clair et
+  sombre, Plum sombre, avant et après : aucune violation ;
+- contrastes : 124 contrôles de `themes_build.py` réussis, tokens identiques à `palette.js`.
+
+### Contrôles réalisés sous Linux natif (WebKitGTK, application de développement)
+
+8 sur 8 : chemin saisi au clavier et aperçu ; adresse complète refusée ; contrôles désactivés pendant la
+conversion ; CSS écrit sur le disque = CSS des résultats = CSS affiché, valeurs du lancement ; fichiers renommés
+« (2) » cités sous leur nom réel, chacun dans sa règle ; nom avec caractères particuliers ; rendu de l'axe ital avec
+le CSS et le WOFF2 écrits par l'application.
+
+### Correctif EOT des polices variables (générateur CSS seul)
+
+Défaut préexistant (code de `80841e6`) : avec EOT et une police variable, le moteur produit un EOT statique (instance
+par défaut, « Famille-Regular.eot »), décrit jusqu'ici par une règle à part, sans autre format. Dans Chrome, cette
+règle masquait la police variable à sa graisse (400) : règle choisie, chargement impossible, police de secours.
+WebKitGTK retombait sur la police variable.
+
+Correction dans `faceRules` (`src/lib/css.ts`) : l'EOT statique est rangé dans la règle de la police variable de même
+origine, en tête (`src` seul, puis `?#iefix`), comme pour une police statique ; les navigateurs actuels l'ignorent et
+chargent les formats modernes, plages de graisse et de largeur conservées. Inchangés : polices statiques (EOT
+compris), conversion en EOT seul (aucune police variable : l'EOT garde sa règle), chemins CSS, noms réellement écrits.
+Police à axe ital : l'EOT (instance droite) reste dans la règle droite.
+
+Particularité : dans la règle, l'EOT statique figure parmi les sources d'une règle qui porte les plages de la police
+variable. Seul Internet Explorer lit l'EOT ; il ne comprend pas les plages (syntaxe de CSS Fonts 4) et le traite en
+graisse normale, comme l'ancienne règle à part. Les solutions qui gardent une règle séparée reposent sur un
+départage non spécifié entre règles de plages différentes, ou retirent la ligne `src` destinée au mode de
+compatibilité d'IE 9.
+
+Contrôles (Chrome, 19 sur 19 ; Linux natif, 4 sur 4) :
+
+- WOFF2 + WOFF, WOFF2 seul, WOFF seul, EOT seul : CSS identique octet pour octet à `80841e6` ; polices identiques ;
+- WOFF2 + WOFF + EOT et cinq formats : plus aucune règle EOT seule ; EOT de chaque police variable en tête de sa
+  règle ; règle de la police statique identique à `80841e6` ; chaque fichier écrit cité une fois sous son nom réel ;
+  CSS enregistré = affiché = copié ; chemin `../fonts/` appliqué à toutes les adresses, EOT compris ;
+- rendu servi en HTTP, Inter variable 300, 400 et 700 et Playfair Display variable 400 et 700, comparé au pixel à
+  une référence sans EOT : identique dans Chrome et dans WebKitGTK (CSS corrigé et CSS écrit par l'application),
+  aucune police en erreur ni de secours ; témoin `80841e6` dans Chrome : graisse 400 en police de secours ;
+- application sous Linux : conversion réelle WOFF2 + WOFF + EOT avec `../fonts/`, CSS écrit = résultats = affiché.
+
+### Axe ital et Safari
+
+`font-variation-settings` dans `@font-face` : pris en charge par Chromium depuis la version 140 et par Firefox depuis
+la version 62 ; non pris en charge par Safari d'après les données de compatibilité (la propriété du même nom,
+appliquée aux éléments, l'est). WebKitGTK ignore aussi le descripteur mais règle de lui-même l'axe ital d'une règle
+italique ; WebKitGTK n'est pas Safari : le comportement de Safari reste à constater. Avec un Chromium antérieur à 140,
+un texte en italique resterait droit. Firefox non vérifié ici (non installé).
+
+Fichiers de recette fournis hors du dépôt (page HTML autonome, police de test « Recette Ital » sous licence OFL,
+axes wght 400–700 et ital 0–1, CSS produit par Fontshift) : droit, `<em>`, `<i>` et vraie variation `ital 1` sur
+l'élément, aux graisses 400, 550 et 700, largeurs mesurées et superpositions. Résultats sous Linux : Chrome 153 et
+WebKitGTK, vraie variation aux trois graisses. Aucun mécanisme de compatibilité supplémentaire sans autorisation.
+
+### Restent à vérifier
+
+- macOS (WKWebView, Apple Silicon et Intel) : retouches chromatiques (carte active et progression Lemon clair,
+  navigation Burgundy clair, accents Burgundy et Plum sombres) ; champ du chemin, réinitialisation, contrôles
+  désactivés pendant une conversion réelle ; fichiers renommés ; EOT d'une police variable.
+- Safari et Chrome sur macOS : page de recette de l'axe ital (fichiers fournis à part).
+- Windows (WebView2) et un bureau Linux réel : mêmes points.

@@ -109,6 +109,12 @@
   color: var(--ftn-accent-foreground);
   box-shadow: var(--sh-own), var(--sh-focus);
 }
+/* Barre de progression : aplat d'accent pur (Lemon électrique en clair comme en sombre), sans liseré ; filet de tête
+   d'un pixel (--ftn-progress-edge, olive pour Lemon clair, transparent ailleurs) qui marque l'avancement. */
+@utility bg-progress {
+  background: var(--ftn-accent-fill);
+  box-shadow: inset -1px 0 0 var(--ftn-progress-edge);
+}
 @utility shadow-pop {
   box-shadow: var(--ftn-shadow);
 }
@@ -397,6 +403,10 @@
     transition:
       background-color 150ms var(--ease-standard),
       color 150ms var(--ease-standard);
+  }
+  .choice:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
   }
   .choice:where(:not(:disabled)):hover {
     color: var(--ftn-text-primary);

@@ -10,6 +10,8 @@
  * des actions (boutons, interrupteurs, choix actif). Ils sont identiques, sauf pour Lemon en clair : aplat Lemon
  * #D5F855 cerné d'un filet olive (`accentEdge`), traits et textes d'accent en olive #526718 (le Lemon sur fond
  * clair donne 1,1:1). Lemon reprend les tokens du site fontshift.app.
+ * Lot 4E : Burgundy clair, sélection en blush (navigation active visible sur la barre latérale) ; Burgundy et Plum
+ * sombres, accent plus vif (#FF9EB0, #C49AFF) et nuances dérivées recalculées.
  * Nuances dérivées et contrastes (WCAG) calculés par design/brand/source/themes_build.py (ajustements validés compris) :
  * textes ≥ 4,5:1, contours des éléments cliquables (borderStrong) ≥ 3:1.
  * scripts/build-tokens.mjs en dérive src/styles/tokens.css (propriétés --ftn-*).
@@ -79,16 +81,16 @@ var BASE = {
     light: {
       sidebar: '#F9EFEE', background: '#FFFCFC', surface: '#FFFEFE', surfaceSunken: '#FAF5F4', surfaceElevated: '#FFFFFF', border: '#E2D5D4',
       borderStrong: '#A38C8B', textPrimary: '#3A1412', textSecondary: '#684E4B', textTertiary: '#7C6563', ornament: '#7F1D1D',
-      specimen: '#3A1412', badge: '#FBF2F1', disabled: '#B1A09E', success: '#05704E', warning: '#965200', error: '#B42318', tabbar: '#F9EFEE',
-      tabActive: '#FFFEFE', accent: '#7F1D1D', accentHover: '#6F080F', accentOn: '#FFFDF7', tint: '#FBF2F1', tintStrong: '#F8E7E8',
-      tintSoft: '#FDF7F6', focus: '#7F1D1D'
+      specimen: '#3A1412', badge: '#F3D5D8', disabled: '#B1A09E', success: '#05704E', warning: '#965200', error: '#B42318', tabbar: '#F9EFEE',
+      tabActive: '#FFFEFE', accent: '#7F1D1D', accentHover: '#6F080F', accentOn: '#FFFDF7', tint: '#F3D5D8', tintStrong: '#F3CACF',
+      tintSoft: '#F8E5E7', focus: '#7F1D1D'
     },
     dark: {
       sidebar: '#190605', background: '#210D0B', surface: '#2A1513', surfaceSunken: '#1B0807', surfaceElevated: '#331D1B', border: '#3F2624',
-      borderStrong: '#796460', textPrimary: '#FFFDF7', textSecondary: '#C1BAB5', textTertiary: '#A29894', ornament: '#F3D5D8',
-      specimen: '#FFFDF7', badge: '#4E3836', disabled: '#756865', success: '#6FE3B5', warning: '#F7C27A', error: '#FFA897', tabbar: '#190605',
-      tabActive: '#331D1B', accent: '#F3D5D8', accentHover: '#FEE8EA', accentOn: '#190605', tint: '#4E3836', tintStrong: '#6A5252',
-      tintSoft: '#3C2625', focus: '#F3D5D8'
+      borderStrong: '#796460', textPrimary: '#FFFDF7', textSecondary: '#C1BAB5', textTertiary: '#A29894', ornament: '#FF9EB0',
+      specimen: '#FFFDF7', badge: '#502E2F', disabled: '#756865', success: '#6FE3B5', warning: '#F7C27A', error: '#FFA897', tabbar: '#190605',
+      tabActive: '#331D1B', accent: '#FF9EB0', accentHover: '#FEB9C4', accentOn: '#190605', tint: '#502E2F', tintStrong: '#6E4145',
+      tintSoft: '#3D2121', focus: '#FF9EB0'
     }
   },
   rose: {
@@ -121,10 +123,10 @@ var BASE = {
     },
     dark: {
       sidebar: '#0D091A', background: '#141122', surface: '#1C192B', surfaceSunken: '#0F0B1C', surfaceElevated: '#242134', border: '#2E2A40',
-      borderStrong: '#696679', textPrimary: '#FAF7FF', textSecondary: '#BAB7C1', textTertiary: '#9996A2', ornament: '#C4B5FD',
-      specimen: '#FAF7FF', badge: '#3A3551', disabled: '#6B6876', success: '#6FE3B5', warning: '#F7C27A', error: '#FFA897', tabbar: '#0D091A',
-      tabActive: '#242134', accent: '#C4B5FD', accentHover: '#D3C9FE', accentOn: '#0D091A', tint: '#3A3551', tintStrong: '#524B6E',
-      tintSoft: '#2B273E', focus: '#C4B5FD'
+      borderStrong: '#696679', textPrimary: '#FAF7FF', textSecondary: '#BAB7C1', textTertiary: '#9996A2', ornament: '#C49AFF',
+      specimen: '#FAF7FF', badge: '#3A3051', disabled: '#6B6876', success: '#6FE3B5', warning: '#F7C27A', error: '#FFA897', tabbar: '#0D091A',
+      tabActive: '#242134', accent: '#C49AFF', accentHover: '#CFB1FC', accentOn: '#0D091A', tint: '#3A3051', tintStrong: '#52426F',
+      tintSoft: '#2B253E', focus: '#C49AFF'
     }
   }
 };
@@ -151,7 +153,7 @@ function tokens(theme, dark) {
   var ramp = [0.6, 0.7, 0.8, 0.9, 1].map(function (p) { return mixHex(b.borderStrong, b.border, p); })
     .concat([0.25, 0.5, 0.75, 1].map(function (p) { return mixHex(b.textSecondary, b.borderStrong, p); }));
   var fieldLine = firstContrasting(ramp, grounds, 3);
-  var ring = P.trio.accent;
+  var ring = dark ? b.accentFill || b.accent : P.trio.accent; // en sombre, l'accent du mode (identique au trio, sauf Burgundy et Plum, plus vifs)
   var ringEdge = [b.surface, b.background, b.surfaceSunken, b.sidebar].every(function (g) { return contrast(ring, g) >= 3; }) ? ring : b.focus;
   var k = {
     background: b.background,
@@ -193,6 +195,8 @@ function tokens(theme, dark) {
     thumbRing: dark ? '0 0 0 2px ' + b.surface : '0 0 0 1px ' + fieldLine,
     // Focus clavier, signature du thème : bande à l'accent vif du trio (Lemon, or, bleu électrique, blush, rose,
     // lavande), filet extérieur contrasté (≥ 3:1) quand la bande ne se détache pas assez des fonds, halo doux.
+    // Barres de progression : aplat d'accent ; filet de tête contrasté seulement quand l'aplat se détache mal (Lemon clair).
+    progressEdge: b.accentEdge || 'transparent',
     focusRing: ring,
     focusEdge: ringEdge,
     focusHalo: rgba(ring, dark ? 0.36 : 0.5),

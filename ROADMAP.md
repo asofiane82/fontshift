@@ -11,8 +11,8 @@ Chaque lot est validé avant son commit. Les points de la recette finale sont da
 | 4A | Menus natifs, raccourcis clavier, actions centralisées (`src/lib/actions.svelte.ts`, `src-tauri/src/menu.rs`), Réglages ouverts par le côté natif | validé, commit `5c9de6c` ; testé sous Linux et validé par l'utilisateur sur macOS (Apple Silicon) ; Windows à vérifier |
 | 4B | Aperçu avancé en espace de travail typographique : polices statiques et variables, trois modes d'aperçu, réglages d'aperçu repliables à 900 × 640, CSS détaillé (`src/lib/state/workspace.svelte.ts`) | validé, commit `a3b6218` ; testé sous Linux (Chrome, WebKitGTK) et validé par l'utilisateur sur macOS (Apple Silicon) ; Windows à vérifier |
 | 4C | Aperçu avancé : mode Comparer (A/B), dernière évolution fonctionnelle de la version 1.6.0 ; correctif de l'export « Cette position » | validé, commit `56cc6e9` ; testé sous Linux (Chrome, WebKitGTK) et validé en partie par l'utilisateur sur macOS (permutation, conversion de deux positions, correctif) ; Windows à vérifier |
-| 4D | Dernières finitions UX/UI avant gel fonctionnel : design à plat (boutons, choix, champs, curseurs), focus clavier signature du système, cartes du mode Comparer (clic et clavier, fond identique), option `font-display` du CSS ; audit des options de Transfonter (lecture seule) | validé (captures, journaux et diff), commit du lot 4D ; testé sous Linux (Chrome, WebKitGTK) ; recette native macOS à faire avant le lot 4E ou le lot 5 |
-| 4E | Lot technique (retenu sur le principe, non commencé) : préfixe des URL du CSS, réinitialisation des options de conversion hors destination, instantané de toutes les options au lancement, contrôles concernés désactivés pendant la conversion, CSS des variables à axe `ital` | à autoriser après la recette native macOS du lot 4D |
+| 4D | Dernières finitions UX/UI avant gel fonctionnel : design à plat (boutons, choix, champs, curseurs), focus clavier signature du système, cartes du mode Comparer (clic et clavier, fond identique), option `font-display` du CSS ; audit des options de Transfonter (lecture seule) | validé (captures, journaux et diff), commit `80841e6` ; testé sous Linux (Chrome, WebKitGTK) ; recette native macOS (Apple Silicon) globalement concluante, cinq remarques chromatiques traitées au lot 4E ; Windows à vérifier |
+| 4E | Dernière intervention fonctionnelle avant le gel de la 1.6.0 : retouches chromatiques (Lemon clair, Burgundy clair, Burgundy et Plum sombres), chemin CSS des polices, réinitialisation des options, paramètres figés au lancement et contrôles désactivés pendant la conversion, CSS des variables à axe `ital` | validé (captures, diff et journaux), correctif EOT des polices variables ajouté, commit du lot 4E ; testé sous Linux (Chrome, WebKitGTK) ; recette native macOS et recette Safari et Chrome de l'axe ital à faire ; Windows à vérifier |
 
 ## Traité au lot 3B
 
@@ -62,12 +62,39 @@ Chaque lot est validé avant son commit. Les points de la recette finale sont da
 - Option `font-display` (swap par défaut, auto, block, fallback, optional) sous « Générer le CSS @font-face », écrite
   dans toutes les règles de la conversion ; moteur et polices inchangés.
 
+## Traité au lot 4E
+
+- Retouches chromatiques issues de la recette macOS du lot 4D, dans les tokens centralisés : Lemon clair, carte
+  active du Comparer à l'aplat Lemon (filet olive d'appoint) et barres de progression en Lemon pur (filet de tête
+  olive, token `progressEdge`) ; Burgundy clair, sélection en blush (#F3D5D8) pour une navigation active lisible ;
+  Burgundy sombre (#FF9EB0) et Plum sombre (#C49AFF), accents plus vifs, nuances dérivées recalculées. Focus
+  inchangé dans ses règles.
+- Champ « Chemin CSS des polices » (`./` par défaut, rétrocompatible), validé, normalisé et échappé, appliqué au nom
+  réellement écrit, mémorisé et figé au lancement (`src/lib/css.ts`, `normalizeUrlPrefix`, `fontUrl`).
+- « Réinitialiser les options » : options de conversion par défaut (`DEFAULT_OPTIONS`), hors polices, positions,
+  destination, préférences et résultats.
+- Instantané sérialisable de tous les paramètres et plan des travaux calculés au lancement (`RunSettings`) ;
+  contrôles concernés désactivés pendant la conversion, réactivés après réussite, erreur ou annulation.
+- Polices variables à axe `ital` : règles droite et italique sur les mêmes fichiers, l'italique avec
+  `font-variation-settings: "ital" 1` (vraie variation mesurée au pixel dans Chrome et WebKitGTK).
+- Correctif d'un défaut préexistant : l'EOT statique d'une police variable n'a plus de règle à part (qui masquait la
+  police variable à la graisse 400 dans Chrome) ; il est rangé en tête de la règle de la police variable. Polices
+  statiques, conversion en EOT seul, chemins CSS et noms réels inchangés.
+
+### Points ouverts après le lot 4E
+
+- Axe ital et Safari : le descripteur `font-variation-settings` de `@font-face` n'est pas pris en charge par Safari
+  d'après les données de compatibilité (Chromium 140 et suivants, Firefox 62 et suivants le sont). Recette Safari et
+  Chrome macOS à faire avec la page fournie ; aucun mécanisme de compatibilité supplémentaire sans autorisation.
+- EOT d'une police variable : rangé dans la règle de la police variable, parmi des sources dont les plages ne le
+  décrivent pas ; sans effet (Internet Explorer, seul lecteur d'EOT, ignore les plages). Documenté dans `RECETTE.md`.
+
 ## Audit des options de Transfonter
 
 Rapport validé par l'utilisateur, conservé comme référence : `audit-transfonter.md` (lecture seule ; capacités
 actuelles de l'interface et du moteur, références au code, complexité, risques, intérêt pour un développeur web).
 
-### Lot 4E (retenu sur le principe, non commencé, à autoriser après la recette native macOS du lot 4D)
+### Lot 4E (autorisé après la recette native macOS du lot 4D ; réalisé, voir « Traité au lot 4E »)
 
 Interface seule, sans modification du moteur :
 
@@ -80,12 +107,14 @@ Interface seule, sans modification du moteur :
 - vérification du CSS des polices variables à axe `ital` (aujourd'hui `font-style: normal` seul), et correction si les
   métadonnées existantes suffisent.
 
-### Version 1.7.0 (reporté)
+### Version 1.7.0 (reporté, à ne pas développer avant)
 
-- Page HTML de démonstration des fichiers convertis.
-- À étudier avant décision (moteur) : suppression du hinting, `unicode-range` exact avec plusieurs subsets par
-  famille, correction des métriques verticales (option explicite).
-- Base64 et `local()` : non recommandés par défaut.
+- Kit webfont et page HTML de démonstration des fichiers convertis.
+- Préréglages personnalisés des options de conversion.
+- Plusieurs subsets par famille et `unicode-range` exact.
+- Suppression facultative du hinting (moteur, à étudier avant décision).
+- Étude des métriques verticales (moteur, option explicite).
+- Autres options de l'audit (`audit-transfonter.md`) ; Base64 et `local()` : non recommandés par défaut.
 
 ## Avant publication
 
@@ -115,6 +144,7 @@ Interface seule, sans modification du moteur :
 - Transitions de 150 ms, coupées par `prefers-reduced-motion`.
 - Design à plat : ni ombre intérieure ni relief ; filets de 1 px (2 px pour une sélection forte), jamais fractionnaires ; contrôles secondaires et choix sur les fonds neutres (`fill`, `fillHover`, `fillActive`) ; aucune `color-mix()` dans les couleurs de l'interface (WebKit de macOS 13.0) : nuances calculées dans `palette.js`.
 - Focus clavier : jamais de `outline` visible ni d'ombre propre écrasée ; un composant qui a sa propre ombre la déclare dans `--sh-own` et applique `box-shadow: var(--sh-own), var(--sh-focus)` (classe `sh` ou classe de composant) ; anneau intérieur (`focus-inset`) pour une zone qui défile dans un conteneur rogné ; fond d'un nouveau conteneur : fixer `--focus-gap` s'il n'utilise pas une classe de fond connue.
+- Conversion : toute option nouvelle est lue dans l'instantané `RunSettings` pris au lancement (jamais dans la session pendant la conversion), ajoutée à `DEFAULT_OPTIONS` si elle est réinitialisable, et désactivée à l'écran pendant la conversion.
 - Menu latéral : libellés à 14 px (`text-body`).
 - Actions de l'application (écrans, ajout de polices, conversion, Réglages) : un seul point d'entrée, `actions` ; dans
   l'application, les raccourcis sont ceux des menus natifs, jamais globaux au système ; le gestionnaire clavier de

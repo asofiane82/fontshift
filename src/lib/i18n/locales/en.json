@@ -95,6 +95,18 @@
       "fallback": "Very short wait, then fallback text if the font is late",
       "optional": "Font used only if it arrives right away"
     },
+    "optCssPath": "Font path in the CSS",
+    "optCssPathInfo": "Start of the url() addresses in the CSS: a path relative to the stylesheet (./, fonts/, ../fonts/) or from the site root (/assets/fonts/). Where the files are saved on disk doesn't change.",
+    "cssPathExample": "Example:",
+    "cssPathSampleName": "font",
+    "cssPathErr": {
+      "protocol": "Full addresses and protocols (https:, data:…) aren't accepted: enter a relative path or one starting with /.",
+      "chars": "Characters not accepted in a path: double quotes, backtick, ?, #, <, >, curly braces, ;, *, control characters, lone %.",
+      "format": "Path too long (200 characters at most)."
+    },
+    "cssPathKept": "Kept value: {value}",
+    "resetOptions": "Reset options",
+    "resetOptionsHint": "Formats, styles, character set, CSS, display while loading and font path go back to their defaults. Fonts, added positions and destination don't change.",
     "optDest": "Destination",
     "destPath": "~/Desktop/Fontshift",
     "optDestInfo": "Folder where converted files are saved. Each conversion creates its own subfolder named after the font (e.g. Fontshift/Montserrat).",

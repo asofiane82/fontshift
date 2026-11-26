@@ -95,6 +95,18 @@
       "fallback": "Espera muy breve y luego texto de respaldo si la fuente tarda",
       "optional": "Fuente usada solo si llega de inmediato"
     },
+    "optCssPath": "Ruta de las fuentes en el CSS",
+    "optCssPathInfo": "Inicio de las direcciones url() del CSS: ruta relativa a la hoja de estilo (./, fonts/, ../fonts/) o desde la raíz del sitio (/assets/fonts/). La ubicación de los archivos en el disco no cambia.",
+    "cssPathExample": "Ejemplo:",
+    "cssPathSampleName": "fuente",
+    "cssPathErr": {
+      "protocol": "No se aceptan direcciones completas ni protocolos (https:, data:…): indica una ruta relativa o que empiece por /.",
+      "chars": "Caracteres no aceptados en una ruta: comillas dobles, acento grave, ?, #, <, >, llaves, ;, *, caracteres de control, % suelto.",
+      "format": "Ruta demasiado larga (200 caracteres como máximo)."
+    },
+    "cssPathKept": "Valor conservado: {value}",
+    "resetOptions": "Restablecer las opciones",
+    "resetOptionsHint": "Formatos, estilos, juego de caracteres, CSS, visualización durante la carga y ruta de las fuentes vuelven a sus valores predeterminados. Las fuentes, las posiciones añadidas y el destino no cambian.",
     "optDest": "Destino",
     "destPath": "~/Escritorio/Fontshift",
     "optDestInfo": "Carpeta donde se guardan los archivos convertidos. Cada conversión crea su propia subcarpeta con el nombre de la fuente (p. ej. Fontshift/Montserrat).",
