@@ -9,6 +9,7 @@ use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::Manager;
 
 mod menu;
+mod updates;
 
 /// Lit un fichier de police déposé ou choisi par l'utilisateur et renvoie ses octets bruts.
 #[tauri::command]
@@ -129,44 +130,6 @@ fn system_locales() -> Vec<String> {
     sys_locale::get_locales().collect()
 }
 
-/// Mises à jour automatiques. En veille tant qu'aucune adresse n'est renseignée dans
-/// `plugins.updater.endpoints` (tauri.conf.json) : `updater()` renvoie alors une erreur.
-mod updates {
-    use tauri::AppHandle;
-    use tauri_plugin_updater::UpdaterExt;
-
-    #[derive(serde::Serialize)]
-    pub struct Available {
-        version: String,
-    }
-
-    #[tauri::command]
-    pub fn update_enabled(app: AppHandle) -> bool {
-        app.updater().is_ok()
-    }
-
-    #[tauri::command]
-    pub async fn update_check(app: AppHandle) -> Result<Option<Available>, String> {
-        let update = app.updater().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
-        Ok(update.map(|u| Available { version: u.version }))
-    }
-
-    /// Télécharge, vérifie la signature, installe puis relance l'application.
-    /// Sous Windows, l'installeur ferme l'application et la relance lui-même.
-    #[tauri::command]
-    pub async fn update_install(app: AppHandle) -> Result<(), String> {
-        let update = app
-            .updater()
-            .map_err(|e| e.to_string())?
-            .check()
-            .await
-            .map_err(|e| e.to_string())?
-            .ok_or_else(|| "aucune mise à jour disponible".to_string())?;
-        update.download_and_install(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
-        app.restart()
-    }
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -175,16 +138,31 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(menu::MenuState::default())
+        .setup(|app| {
+            app.manage(updates::Updates::new(app.handle()));
+            Ok(())
+        })
         .on_menu_event(menu::on_menu_event)
+        // Page (re)chargée : les conversions réservées par son code précédent sont libérées.
+        .on_page_load(|webview, payload| {
+            if payload.event() == tauri::webview::PageLoadEvent::Started {
+                updates::window_gone(webview.app_handle(), webview.label());
+            }
+        })
         .on_window_event(|window, event| {
-            if window.label() == menu::MAIN && matches!(event, tauri::WindowEvent::Destroyed) {
-                let app = window.app_handle().clone();
-                tauri::async_runtime::spawn(async move { menu::main_closed(&app) });
+            if matches!(event, tauri::WindowEvent::Destroyed) {
+                // Fenêtre fermée : ses conversions réservées sont libérées.
+                updates::window_gone(window.app_handle(), window.label());
+                if window.label() == menu::MAIN {
+                    let app = window.app_handle().clone();
+                    tauri::async_runtime::spawn(async move { menu::main_closed(&app) });
+                }
             }
         })
         .invoke_handler(tauri::generate_handler![
             read_file, write_file, prepare_output_dir, default_output_dir, home_dir, system_locales,
-            updates::update_enabled, updates::update_check, updates::update_install,
+            updates::updater_state, updates::updater_check, updates::updater_install, updates::updater_apply,
+            updates::updater_restart, updates::updater_dismiss, updates::conversion_begin, updates::conversion_end,
             menu::menu_set, menu::menu_state, menu::open_settings_window
         ])
         .run(tauri::generate_context!())

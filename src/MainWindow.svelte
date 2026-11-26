@@ -15,7 +15,8 @@
 
   // Le moteur démarre dès l'ouverture : il est prêt quand les premières polices arrivent.
   engine.start();
-  // Vérification silencieuse des mises à jour (rien ne se passe si aucune adresse n'est configurée).
+  // Mises à jour : vérification silencieuse peu après l'ouverture, une fois par session. Conversion, installation et
+  // redémarrage s'excluent : chaque conversion est réservée auprès du côté natif avant de démarrer (session.start).
   void updates.init(true);
 
   // Glisser-déposer natif sur toute la fenêtre : les polices rejoignent la conversion.

@@ -340,6 +340,28 @@
     }
   }
 
+  /* Progression de taille inconnue (téléchargement d'une mise à jour) : segment qui parcourt le rail. Mouvements
+     réduits : rail plein atténué, immobile. */
+  .progress-indeterminate {
+    width: 35%;
+    animation: progress-slide 1.4s var(--ease-standard) infinite;
+  }
+  @keyframes progress-slide {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(290%);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .progress-indeterminate {
+      width: 100%;
+      opacity: 0.45;
+      transform: none;
+    }
+  }
+
   /* Champ de saisie (recherche, texte d'aperçu, taille) : même hauteur et rayon que les contrôles ; sa bordure
      l'identifie, d'où un filet fin ≥ 3:1 (--ftn-field-line), renforcé au survol. Le focus clavier est porté par le
      champ entier. */
@@ -429,8 +451,8 @@
   }
 
   /* Curseur : apparence propre, identique sous WebKit (macOS, Linux) et Chromium (WebView2), au lieu du contrôle
-     natif de chaque système ; clavier natif (flèches, Début, Fin). Rail fin neutre, partie parcourue en accent
-     (--range-fill, posé par l'écran), pastille claire détachée par --ftn-thumb-ring (≥ 3:1) ; au survol, halo neutre ;
+     natif de chaque système ; clavier natif (flèches, Début, Fin). Rail fin neutre, partie parcourue à l'aplat d'accent
+     (--ftn-range-fill ; longueur --range-fill, posée par l'écran), pastille claire détachée par --ftn-thumb-ring (≥ 3:1) ; au survol, halo neutre ;
      au focus clavier, l'anneau du système autour de la pastille. */
   .range {
     --range-fill: 50%;
@@ -447,7 +469,7 @@
   .range::-webkit-slider-runnable-track {
     height: 4px;
     border-radius: 9999px;
-    background: linear-gradient(to right, var(--ftn-accent) var(--range-fill), var(--ftn-track) var(--range-fill));
+    background: linear-gradient(to right, var(--ftn-range-fill) var(--range-fill), var(--ftn-track) var(--range-fill));
   }
   .range::-webkit-slider-thumb {
     -webkit-appearance: none;
@@ -477,7 +499,7 @@
   .range::-moz-range-progress {
     height: 4px;
     border-radius: 9999px;
-    background: var(--ftn-accent);
+    background: var(--ftn-range-fill);
   }
   .range::-moz-range-thumb {
     width: 18px;

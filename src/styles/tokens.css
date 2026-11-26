@@ -34,6 +34,7 @@
   --ftn-thumb: #F4F6FB;
   --ftn-field-line: #647181;
   --ftn-thumb-ring: 0 0 0 2px #151A22;
+  --ftn-range-fill: #D5F855;
   --ftn-progress-edge: transparent;
   --ftn-focus-ring: #D5F855;
   --ftn-focus-edge: #D5F855;
@@ -104,6 +105,7 @@
   --ftn-thumb: #FFFFFF;
   --ftn-field-line: #818B80;
   --ftn-thumb-ring: 0 0 0 1px #818B80;
+  --ftn-range-fill: #D5F855;
   --ftn-progress-edge: #526718;
   --ftn-focus-ring: #D5F855;
   --ftn-focus-edge: #526718;
@@ -174,6 +176,7 @@
   --ftn-thumb: #FCF8EF;
   --ftn-field-line: #7F7D76;
   --ftn-thumb-ring: 0 0 0 2px #1E1C17;
+  --ftn-range-fill: #DDB66E;
   --ftn-progress-edge: transparent;
   --ftn-focus-ring: #DDB66E;
   --ftn-focus-edge: #DDB66E;
@@ -244,6 +247,7 @@
   --ftn-thumb: #FFFFFF;
   --ftn-field-line: #8F8D89;
   --ftn-thumb-ring: 0 0 0 1px #8F8D89;
+  --ftn-range-fill: #B5863A;
   --ftn-progress-edge: transparent;
   --ftn-focus-ring: #DDB66E;
   --ftn-focus-edge: #7C570C;
@@ -314,6 +318,7 @@
   --ftn-thumb: #FFFFFF;
   --ftn-field-line: #798190;
   --ftn-thumb-ring: 0 0 0 2px #171F33;
+  --ftn-range-fill: #3B82F6;
   --ftn-progress-edge: transparent;
   --ftn-focus-ring: #3B82F6;
   --ftn-focus-edge: #3B82F6;
@@ -384,6 +389,7 @@
   --ftn-thumb: #FFFFFF;
   --ftn-field-line: #8C93A2;
   --ftn-thumb-ring: 0 0 0 1px #8C93A2;
+  --ftn-range-fill: #2563EB;
   --ftn-progress-edge: transparent;
   --ftn-focus-ring: #3B82F6;
   --ftn-focus-edge: #3B82F6;
@@ -454,6 +460,7 @@
   --ftn-thumb: #FFFDF7;
   --ftn-field-line: #8B7A75;
   --ftn-thumb-ring: 0 0 0 2px #2A1513;
+  --ftn-range-fill: #FF9EB0;
   --ftn-progress-edge: transparent;
   --ftn-focus-ring: #FF9EB0;
   --ftn-focus-edge: #FF9EB0;
@@ -524,6 +531,7 @@
   --ftn-thumb: #FFFFFF;
   --ftn-field-line: #A38C8B;
   --ftn-thumb-ring: 0 0 0 1px #A38C8B;
+  --ftn-range-fill: #7F1D1D;
   --ftn-progress-edge: transparent;
   --ftn-focus-ring: #F3D5D8;
   --ftn-focus-edge: #7F1D1D;
@@ -594,6 +602,7 @@
   --ftn-thumb: #FFF7FB;
   --ftn-field-line: #8A777D;
   --ftn-thumb-ring: 0 0 0 2px #29151C;
+  --ftn-range-fill: #F472B6;
   --ftn-progress-edge: transparent;
   --ftn-focus-ring: #F472B6;
   --ftn-focus-edge: #F472B6;
@@ -664,6 +673,7 @@
   --ftn-thumb: #FFFFFF;
   --ftn-field-line: #9E8890;
   --ftn-thumb-ring: 0 0 0 1px #9E8890;
+  --ftn-range-fill: #C71F72;
   --ftn-progress-edge: transparent;
   --ftn-focus-ring: #F472B6;
   --ftn-focus-edge: #B70266;
@@ -734,6 +744,7 @@
   --ftn-thumb: #FAF7FF;
   --ftn-field-line: #7D7A8B;
   --ftn-thumb-ring: 0 0 0 2px #1C192B;
+  --ftn-range-fill: #C49AFF;
   --ftn-progress-edge: transparent;
   --ftn-focus-ring: #C49AFF;
   --ftn-focus-edge: #C49AFF;
@@ -804,6 +815,7 @@
   --ftn-thumb: #FFFFFF;
   --ftn-field-line: #918BA0;
   --ftn-thumb-ring: 0 0 0 1px #918BA0;
+  --ftn-range-fill: #6D28D9;
   --ftn-progress-edge: transparent;
   --ftn-focus-ring: #C4B5FD;
   --ftn-focus-edge: #6D28D9;

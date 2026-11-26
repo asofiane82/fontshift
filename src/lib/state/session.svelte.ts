@@ -1,6 +1,7 @@
 // Session de conversion : file des polices, options, exécution et résultats.
 // L'état vit ici, hors des composants : changer de langue ou d'écran n'interrompt rien.
 import { engine } from '../engine/client.svelte';
+import { updates } from './updates.svelte';
 import type { ConvertOptions, ConvertResult, FaceInfo, Format, MergeResult, NamedInstance, OutputFile } from '../engine/types';
 import { defaultOutputDir, homeDir, prepareOutputDir, readPath, writeOutput, type PickedFile } from '../platform';
 import { buildCss, DEFAULT_URL_PREFIX, normalizeUrlPrefix } from '../css';
@@ -231,9 +232,11 @@ class Session {
   progress = $state({ done: 0, total: 0 });
   results = $state<RunResults | null>(null);
   unseen = $state(false);
-  toast = $state<{ kind: 'done' | 'error' | 'cancelled' | 'added'; count: number; failed?: number } | null>(null);
+  toast = $state<{ kind: 'done' | 'error' | 'cancelled' | 'added' | 'updating'; count: number; failed?: number } | null>(null);
 
   private cancelled = false;
+  /** Réservation demandée au côté natif : un second lancement attend la réponse au lieu d'en demander une autre. */
+  private reserving = false;
   private ticker: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
@@ -575,9 +578,23 @@ class Session {
   }
 
   async start() {
-    if (this.phase === 'running') return;
+    if (this.phase === 'running' || this.reserving || !this.ready.length) return;
+    // Réservation auprès du côté natif, sous le même verrou que l'installation et le redémarrage d'une mise à jour :
+    // refusée pendant une installation ou après l'engagement du redémarrage ; accordée, elle les bloque jusqu'à la fin.
+    this.reserving = true;
+    let reservation;
+    try {
+      reservation = await updates.beginConversion();
+    } finally {
+      this.reserving = false;
+    }
+    if (reservation.refused) {
+      this.toast = { kind: 'updating', count: 0 };
+      return;
+    }
+    // Polices retirées pendant la réservation (quelques millisecondes) : rien à convertir, réservation rendue.
     const queue = this.ready;
-    if (!queue.length) return;
+    if (!queue.length) return void updates.endConversion(reservation.token);
     this.saveOptions();
     // Instantané de tous les paramètres au lancement : chaque police de la conversion utilise ces valeurs, même si
     // l'écran change ensuite (contrôles désactivés pendant la conversion). Objets simples, transmissibles au moteur.
@@ -604,6 +621,8 @@ class Session {
         this.phase = 'idle';
         this.toast = { kind: 'error', count: 0, failed: 1 };
       }
+      // Conversion terminée, en erreur ou interrompue : installation et redémarrage de nouveau possibles.
+      void updates.endConversion(reservation.token);
     }
   }
 

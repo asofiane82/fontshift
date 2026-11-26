@@ -193,6 +193,8 @@ function tokens(theme, dark) {
     // Curseur : en clair, pastille blanche cernée d'un filet ≥ 3:1 ; en sombre, pastille claire détachée de la partie
     // parcourue (accent clair) par un liseré à la couleur de la surface.
     thumbRing: dark ? '0 0 0 2px ' + b.surface : '0 0 0 1px ' + fieldLine,
+    // Partie parcourue des curseurs : aplat d'accent (Lemon électrique en Lemon clair, accent du mode ailleurs : identique).
+    rangeFill: b.accentFill || b.accent,
     // Focus clavier, signature du thème : bande à l'accent vif du trio (Lemon, or, bleu électrique, blush, rose,
     // lavande), filet extérieur contrasté (≥ 3:1) quand la bande ne se détache pas assez des fonds, halo doux.
     // Barres de progression : aplat d'accent ; filet de tête contrasté seulement quand l'aplat se détache mal (Lemon clair).

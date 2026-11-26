@@ -47,6 +47,11 @@ jobs:
         if: matrix.platform == 'ubuntu-22.04'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
       - run: npm ci
+      # Installeurs d'une compilation précédente (restaurés avec le cache) : jamais repris dans ce lot, ni leurs
+      # signatures dans le manifeste des mises à jour.
+      - name: Nettoyer les installeurs précédents
+        shell: bash
+        run: rm -rf src-tauri/target/release/bundle src-tauri/target/*/release/bundle
       # Signature et notarisation macOS facultatives : les secrets APPLE_* du dépôt ne sont transmis
       # que s'ils existent. Sans eux, l'application reçoit une signature ad hoc (signingIdentity « - »).
       # Mises à jour automatiques : les fichiers de mise à jour signés ne sont produits que si la clé
@@ -62,8 +67,12 @@ jobs:
               { echo "$v<<__FIN__"; printenv "$v"; echo "__FIN__"; } >> "$GITHUB_ENV"
             done
             echo "UPDATER_ARGS=--config src-tauri/tauri.updater.conf.json" >> "$GITHUB_ENV"
+          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            # Publication officielle (étiquette v*) : la signature des mises à jour est obligatoire.
+            echo "::error::Publication officielle sans clé de mise à jour (TAURI_SIGNING_PRIVATE_KEY) : compilation refusée."
+            exit 1
           else
-            echo "Pas de clé de mise à jour : installeurs sans fichiers de mise à jour."
+            echo "Pas de clé de mise à jour : installeurs sans fichiers de mise à jour (lancement manuel)."
           fi
       - name: Signature macOS (si configurée)
         if: matrix.platform == 'macos-latest'
@@ -113,9 +122,12 @@ jobs:
           path: livrables/
 
   # Lot prêt à déposer sur un site : installeurs sous des noms fixes + version.json
-  # (la page de téléchargement lit version.json pour afficher la version et les tailles)
-  # + latest.json et archives macOS pour les mises à jour automatiques, quand une adresse
-  # est configurée dans tauri.conf.json et que la clé de mise à jour existe.
+  # (la page de téléchargement lit version.json pour afficher la version et les tailles).
+  # Mises à jour automatiques (artefact « fontshift-mises-a-jour », arborescence de
+  # https://fontshift.app/updates/) : <version>/<installeurs signés> puis latest.json.
+  # Lot complet exigé : toutes les cibles, toutes les signatures, notes de version trilingues
+  # (notes-de-version/<version>.txt) ; sinon l'exécution échoue, rien n'est produit.
+  # Publication (manuelle, voir MISES-A-JOUR.md) : <version>/ d'abord, latest.json en dernier.
   telechargements:
     needs: build
     runs-on: ubuntu-latest
@@ -148,7 +160,6 @@ jobs:
           copy fontshift-linux               '*.AppImage'    Fontshift-Linux.AppImage
           copy fontshift-linux               '*.deb'         Fontshift-Linux.deb
           copy fontshift-linux               '*.rpm'         Fontshift-Linux.rpm
-          node scripts/latest-json.mjs telechargements signatures
           VERSION=$(node -p "require('./package.json').version")
           node -e '
             const fs = require("fs");
@@ -161,4 +172,28 @@ jobs:
         with:
           name: fontshift-telechargements
           path: telechargements/
+          if-no-files-found: error
+      # Manifeste fabriqué et validé à partir des installeurs signés (signature de la clé configurée, version signée,
+      # adresses versionnées, fichiers présents). Publication officielle (étiquette v*) ou signatures présentes :
+      # lot complet obligatoire, sinon échec. Lancement manuel sans clé : aucune mise à jour, signalé.
+      - name: Mises à jour (manifeste et fichiers)
+        id: majs
+        shell: bash
+        run: |
+          set -e
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_TYPE" != "tag" ] && ! ls signatures/*.sig >/dev/null 2>&1; then
+            echo "::notice::Aucune signature de mise à jour (lancement manuel sans clé) : pas de manifeste."
+            exit 0
+          fi
+          node scripts/updater-manifest.mjs generate --dir telechargements --sigs signatures \
+            --notes-file "notes-de-version/$VERSION.txt" --publish mises-a-jour/updates
+          node scripts/updater-manifest.mjs validate mises-a-jour/updates/latest.json
+          echo "produit=1" >> "$GITHUB_OUTPUT"
+          ls -laR mises-a-jour
+      - if: steps.majs.outputs.produit == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fontshift-mises-a-jour
+          path: mises-a-jour/
           if-no-files-found: error

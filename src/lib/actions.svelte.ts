@@ -5,6 +5,7 @@ import { tick } from 'svelte';
 import { ui, type Route } from './state/ui.svelte';
 import { session } from './state/session.svelte';
 import { engine } from './engine/client.svelte';
+import { updates } from './state/updates.svelte';
 import { isMac, isTauri, openSettingsWindow, pickFontPaths } from './platform';
 import { t } from './i18n/index.svelte';
 
@@ -15,9 +16,10 @@ class Actions {
   /** Fenêtre de choix de fichiers ouverte : un second Cmd/Ctrl+O n'en ouvre pas une autre. */
   picking = $state(false);
 
-  /** Mêmes conditions que le bouton Convertir : écran prêt (ni en cours, ni terminé), polices prêtes, moteur sans erreur. */
+  /** Mêmes conditions que le bouton Convertir : écran prêt (ni en cours, ni terminé), polices prêtes, moteur sans erreur,
+   *  aucune installation de mise à jour en cours (refus garanti par le côté natif, voir session.start). */
   get canConvert() {
-    return session.phase === 'idle' && session.ready.length > 0 && engine.state !== 'error';
+    return session.phase === 'idle' && session.ready.length > 0 && engine.state !== 'error' && !updates.blocksConversion;
   }
 
   navigate(route: Route) {

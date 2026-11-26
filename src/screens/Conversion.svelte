@@ -161,6 +161,7 @@
     if (tt.kind === 'done') return null;
     if (tt.kind === 'error') return { title: t('toast.errorTitle'), body: t('conv.failedCount', { count: tt.failed ?? 0 }), tone: 'warning' as const };
     if (tt.kind === 'added') return { title: t('toast.addedTitle', { count: tt.count }), body: t('toast.addedBody'), tone: 'success' as const };
+    if (tt.kind === 'updating') return { title: t('upd.convBlockedTitle'), body: t('upd.convBlockedBody'), tone: 'warning' as const };
     return { title: t('conv.cancelled'), body: '', tone: 'neutral' as const };
   });
 

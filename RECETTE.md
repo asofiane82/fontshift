@@ -572,10 +572,189 @@ axes wght 400–700 et ital 0–1, CSS produit par Fontshift) : droit, `<em>`, `
 l'élément, aux graisses 400, 550 et 700, largeurs mesurées et superpositions. Résultats sous Linux : Chrome 153 et
 WebKitGTK, vraie variation aux trois graisses. Aucun mécanisme de compatibilité supplémentaire sans autorisation.
 
+Recette faite par l'utilisateur sur macOS avec cette page, dans Safari, Chrome et Firefox (versions des navigateurs
+non relevées), aux graisses 400, 550 et 700 : chasses identiques à la référence et superpositions visuellement
+uniformes dans les trois navigateurs.
+
+### Recette native macOS du lot 4E
+
+Faite par l'utilisateur après synchronisation (HEAD `d52e455`, 30 commits, `main` en avance de 9 commits sur
+`origin/main`, arbre de travail propre, intégrité Git vérifiée) : tous les tests de la recette native macOS validés.
+Lot 4E validé définitivement ; gel fonctionnel de la version 1.6.0 prononcé (seuls le lot 5, mises à jour
+automatiques, et les points « Avant publication » de `ROADMAP.md` restent ouverts).
+
 ### Restent à vérifier
 
-- macOS (WKWebView, Apple Silicon et Intel) : retouches chromatiques (carte active et progression Lemon clair,
-  navigation Burgundy clair, accents Burgundy et Plum sombres) ; champ du chemin, réinitialisation, contrôles
-  désactivés pendant une conversion réelle ; fichiers renommés ; EOT d'une police variable.
-- Safari et Chrome sur macOS : page de recette de l'axe ital (fichiers fournis à part).
-- Windows (WebView2) et un bureau Linux réel : mêmes points.
+- Windows (WebView2) et un bureau Linux réel : retouches chromatiques, champ du chemin, réinitialisation, contrôles
+  désactivés pendant une conversion réelle, fichiers renommés, EOT d'une police variable.
+
+## Lot 5 : mises à jour (validé, commit du lot 5)
+
+Autorisé après la recette native macOS du lot 4E. Détail de l'architecture, de la signature, du manifeste, de la
+transition depuis la 1.5.5 et du protocole de mise à jour réelle : `MISES-A-JOUR.md`.
+
+### Retouche chromatique : curseurs en Lemon clair
+
+Partie parcourue des curseurs à l'aplat Lemon #D5F855 (token `rangeFill`, `tokens.css` régénéré) ; identique à
+l'accent dans les onze autres combinaisons thème et mode (aucun changement). Pastille blanche et son filet (3,54:1)
+inchangés ; focus clavier inchangé. Contraste de la partie parcourue avec le rail : 4,53:1 (olive) → 1,16:1 (Lemon),
+comme les barres de progression validées au lot 4E. Validé.
+
+Contrôle d'identification indépendant du remplissage (Chrome, Aperçu avancé, curseurs au minimum, au milieu, au
+maximum, en couleur et en niveaux de gris) : le curseur reste identifiable sans la couleur de la partie parcourue :
+pastille blanche cerclée (filet 3,54:1 sur le panneau blanc, 2,93:1 contre la partie parcourue sur les 4 px du rail),
+rail visible (1,40:1, inchangé depuis le lot 4), valeur chiffrée affichée au-dessus de chaque curseur, bord du focus
+clavier 6,34:1 sur le panneau et 5,25:1 sur la partie parcourue.
+
+### État initial de l'updater (audit)
+
+- `tauri-plugin-updater` 2.14.1 déjà déclaré et initialisé (Rust) ; clé publique configurée (identifiant
+  `A8FB709CA44EBE03`, depuis la 1.5.0) ; adresse vide (programme en veille) ; installation Windows passive.
+- Commandes `update_enabled`, `update_check`, `update_install` : installation sans progression, nouvelle recherche
+  avant d'installer, redémarrage forcé aussitôt après, aucune garde de conversion ni de concurrence.
+- Interface : bandeau dans la barre latérale ; ligne des Réglages jamais affichée (état propre à chaque fenêtre, non
+  initialisé dans la fenêtre des Réglages) ; ni notes, ni date, ni progression, ni message d'erreur détaillé.
+- Publication : secret `TAURI_SIGNING_PRIVATE_KEY` présent (masqué dans les journaux) ; l'exécution du 25 novembre
+  2026 a produit des signatures de mise à jour (macOS, Windows NSIS et MSI, Linux AppImage, .deb et .rpm). Les
+  journaux montrent aussi des installeurs et signatures d'anciennes compilations restaurés par le cache. Notarisation
+  macOS acceptée. `latest.json` jamais produit (adresse vide).
+- Correspondance entre la clé privée de production et la clé publique configurée : non confirmée ici (contenu des
+  signatures inaccessible depuis cet environnement).
+
+### Contrôles
+
+Natifs, exécutés sous Linux (WebKitGTK, application de développement, programme de mise à jour réel de Tauri,
+serveur local de recette en HTTP, artefacts factices signés avec une clé de test ; mode essai : installation et
+redémarrage simulés après la signature vérifiée), 46 sur 46 :
+
+- vérification automatique : silencieuse sans connexion ; une seule requête, carte affichée quand une version est
+  publiée ; aucune nouvelle vérification dans la session (ouverture des Réglages comprise) ;
+- recherche manuelle : sans connexion, adresse en 404 ou 500, manifeste illisible, incomplet, version invalide,
+  plateforme absente : erreur explicite ; version publiée plus ancienne ou identique : à jour, aucune rétrogradation ;
+- nouvelle version : versions, date, nouveautés ; « Plus tard » retire la carte pour la session, détail conservé dans
+  les Réglages ; quatre recherches simultanées depuis les deux fenêtres : une seule requête ;
+- conversion réelle en cours : téléchargement et installation refusés, bouton désactivé, explication ; blocage levé
+  à la fin ;
+- téléchargement interrompu, artefact absent, signature d'un autre fichier, artefact altéré, artefact signé pour une
+  autre version (`requireSignedVersion`) : refusés, rien d'installé ; clé de production configurée et artefact signé
+  par la clé de test : refusé ;
+- réussite : progression réelle (taille connue) et indéterminée (taille inconnue), signature vérifiée, installation
+  simulée, deux demandes simultanées pour un seul téléchargement, « Redémarrer » proposé, aucune nouvelle recherche.
+
+Simulés (Chrome, côté natif remplacé par des états injectés), 51 sur 51 : seize états des Réglages et huit de la
+carte ; Windows (fermeture et relance annoncées) ; six thèmes en clair et en sombre ; français, anglais et espagnol
+aux tailles minimales (Réglages 520 × 560, fenêtre principale 900 × 640) ; axe (WCAG 2.1 A et AA) sans violation ;
+zone des nouveautés défilante atteinte au clavier.
+
+Autres : tests Rust (règles de l'état, classement des erreurs) 8 sur 8, `cargo clippy` et `cargo check --release`
+sans avertissement ; validateur du manifeste (clé de test) 17 sur 17 ; `npm run check` sans erreur.
+
+### Derniers contrôles avant le commit
+
+Architecture et interface validées sur le principe ; notes de version trilingues par version validées.
+
+**Conversion, installation et redémarrage : réservation atomique côté natif.** L'ancien mécanisme (conversion
+signalée au côté natif par un `$effect` asynchrone) laissait une fenêtre où une conversion démarrait sans que
+l'installation le sache. Désormais, chaque conversion est réservée avant son lancement (`conversion_begin`), sous le
+même verrou que le début de l'installation et l'engagement du redémarrage ; libérée à la fin, ou si la fenêtre est
+fermée ou rechargée. Tests Rust 11 sur 11 (dont un test à quatre fils, 20 000 opérations : jamais de conversion
+pendant l'installation ni après l'engagement du redémarrage). Natifs Linux (application de développement, programme
+réel, artefacts signés avec la clé de test, installation et redémarrage simulés pendant 2,5 s), 22 sur 22 :
+
+- conversion lancée pendant le téléchargement : accordée ; téléchargement terminé, installation non engagée ;
+  « Installer » refusé depuis les Réglages, bouton désactivé, explication ; fin de la conversion : fichiers écrits,
+  mise à jour en attente ;
+- courses au même instant depuis les deux fenêtres (conversion dans la principale, installation dans les Réglages) :
+  une seule des deux accordée à chaque tour, les deux issues observées ;
+- conversion pendant l'installation : bouton désactivé, appel direct refusé par le côté natif, avis « Conversion non
+  lancée », aucun fichier ; réservation directe refusée (`installing`) ;
+- redémarrage demandé pendant une conversion : refusé, conversion poursuivie ; conversion après l'engagement du
+  redémarrage : refusée ; quatre courses redémarrage contre conversion : une seule accordée, les deux issues
+  observées ;
+- fenêtre principale rechargée pendant une conversion : réservation libérée ;
+- relevé toutes les 5 ms dans la fenêtre principale et journal des évènements dans les Réglages : jamais de
+  conversion pendant `installing`.
+
+Session 1 du banc natif précédent rejouée sur le nouveau mécanisme : 39 sur 39. Incident non reproductible à la
+première exécution : le scénario « téléchargement interrompu » (le serveur de test coupe la connexion au tiers du
+fichier) n'a pas échoué aussitôt ; la coupure n'a été détectée par l'application que plusieurs contrôles plus tard,
+si bien que les cinq contrôles suivants (artefact absent, signature d'un autre fichier, artefact altéré) ont trouvé un
+téléchargement encore en cours et échoué en chaîne (31 sur 39, plus un contrôle de texte attendant une espace
+ordinaire devant « : »). Rejouée deux fois ensuite, sans changement de code : téléchargement interrompu refusé en
+2,1 s (« download »), 39 sur 39 les deux fois. Le chemin du téléchargement n'a pas changé dans ces derniers contrôles
+(seules la réservation et l'installation ont changé) ; cause attribuée au serveur de test (fermeture de la connexion
+coupée non transmise aussitôt), non démontrée. Journaux conservés dans la livraison du lot.
+
+**Manifeste.** Adresse permanente `https://fontshift.app/updates/latest.json`, installeurs sous
+`https://fontshift.app/updates/<version>/<nom fixe>`. Publication officielle : lot complet obligatoire (dix cibles,
+installeurs et signatures), notes trilingues obligatoires, `--targets` refusé ; recette : version, adresse et clé de
+test lues dans la configuration de recette, clé de production refusée. Intégration continue : étiquette sans clé de
+mise à jour refusée, artefact `fontshift-mises-a-jour`. Banc du manifeste (ligne de commande réelle, artefacts
+factices signés par la clé de test), 45 sur 45 : lot complet écrit et revalidé sur l'arborescence publiée ; signature
+absente, installeur absent, notes absentes ou introuvables, clé de test en publication, `--targets` en publication,
+clé de production ou adresse absente en recette : refusés sans rien écrire ; adresses non versionnées, d'une autre
+version, nom non fixe, HTTP, cible absente ou générique, signature vide ou d'un autre fichier, artefact altéré,
+version signée différente, date ou version invalides : refusés ; notes trilingues (section absente, ordre, section
+vide, texte avant) ; `verify` et `keyid`.
+
+**Recette réelle signée (Linux, AppImage), 23 sur 23.** Deux compilations de publication (A 1.6.0-recette.1,
+B 1.6.0-recette.2) signées avec la clé de test, compilées depuis une copie du dépôt (dépôt inchangé) avec une
+configuration de recette hors du dépôt ; lot de B fabriqué et validé par `updater-manifest.mjs --config --targets
+linux-x86_64-appimage` ; serveur HTTPS local (autorité de recette transmise par `SSL_CERT_FILE`) ; dossier personnel
+jetable. Rien de simulé :
+
+- A : vérification automatique en HTTPS, carte ; thème Burgundy & Blush, apparence sombre, espagnol choisis dans les
+  Réglages ; formats WOFF2, TTF, EOT (WOFF retiré), chemin CSS `../polices/` ; conversion réelle ;
+- artefact B altéré d'un octet : refusé (« signature »), AppImage A intacte ;
+- B intacte : téléchargement réel (90 Mo, progression), signature vérifiée, AppImage remplacée à son emplacement
+  (`~/Applications/Fontshift.AppImage`, empreinte de B), A toujours en cours, « Reiniciar ahora » proposé ;
+- redémarrage réel : ancien processus terminé, nouveau processus lancé depuis le même fichier, exécutable identique
+  à celui de B (empreinte SHA-256, dossier d'extraction à l'empreinte MD5 de B) ; écran : espagnol, Burgundy sombre,
+  formats et chemin CSS conservés ;
+- B relancée : version 1.6.0-recette.2, préférences et options enregistrées identiques avant et après, interface
+  conforme, aucune carte, « Fontshift está actualizado (versión 1.6.0-recette.2). », même dossier de données
+  (identifiant inchangé).
+
+Limite constatée pendant la recette : la carte « À propos » affichait la version de `package.json` (1.5.5), lue à
+la compilation de l'interface, alors que la configuration de recette ne remplace que la version native. Corrigé à la
+clôture (ci-dessous).
+
+Autres : `cargo clippy` et `npm run check` sans erreur.
+
+### Clôture du lot 5
+
+Derniers contrôles validés : réservation atomique, manifeste strict et adresses versionnées, mise à jour réelle signée
+Linux A → B, refus d'un artefact altéré, conservation des préférences ; curseurs Lemon clair (partie parcourue
+#D5F855, pastille blanche) définitivement validés.
+
+Dernière correction : version affichée dans Réglages › À propos. Dans l'application, c'est désormais la version réelle
+du côté natif (`current` de l'état des mises à jour, la même que « Version installée » du panneau des mises à jour,
+configurations de recette comprises) ; dans le navigateur, ou si le côté natif ne répond pas, celle de `package.json`.
+Rien n'est affiché le temps de la première réponse du côté natif, pour ne jamais montrer une autre version. C'est la
+seule version de l'application affichée dans l'interface. Contrôles ciblés :
+
+- Chrome (côté natif simulé, réponse retardée de 800 ms, version 1.6.0-recette.2) : « Version 1.6.0-recette.2 »,
+  aucune autre version apparue pendant le chargement ; côté natif en échec et navigateur seul : « Version 1.5.5 »
+  (repli). 3 sur 3.
+- Application native de développement (WebKitGTK) : « Version 1.5.5 », identique à la version native. En
+  développement, l'interface servie module par module par Vite laisse la ligne vide une à deux secondes à
+  l'ouverture des Réglages ; en compilation de publication (recette réelle), le panneau était rempli dès la première
+  lecture, une seconde après l'ouverture.
+- AppImages de recette non recompilées pour cette correction d'affichage : à vérifier pendant la recette macOS
+  (version de recette attendue dans « À propos »).
+
+`npm run check` sans erreur. `scripts/latest-json.mjs` conservé comme garde contre l'ancienne commande. Clé de test,
+autorité et certificats de la recette Linux supprimés ; compilations de recette supprimées.
+
+### Restant avant publication
+
+- macOS Apple Silicon : recette réelle dans un compte utilisateur dédié (protocole dans `MISES-A-JOUR.md`), version de
+  recette attendue dans « À propos ».
+- macOS Intel, Windows (NSIS et MSI) et bureau Linux réel (session graphique, `.deb` et `.rpm` avec pkexec) :
+  déroulés natifs de mise à jour non exécutés.
+- Correspondance de la clé de production : commandes `keyid` et `verify` sur un artefact signé par une exécution
+  « Publication » (`MISES-A-JOUR.md`).
+- Notes de version définitives `notes-de-version/1.6.0.txt` (FR, EN, ES) : reportées au lot 6, obligatoires avant
+  l'étiquette ; `latest.json` de la 1.6.0 à publier avec elle.
+- Refus d'une adresse HTTP par une compilation de publication : comportement du greffon vérifié dans son code, non
+  exécuté.

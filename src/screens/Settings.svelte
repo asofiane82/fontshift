@@ -14,6 +14,7 @@
   import { isMac, isTauri, listenAll, setWindowTitle } from '../lib/platform';
   import { updates } from '../lib/state/updates.svelte';
   import { tabKeys } from '../lib/tabs';
+  import UpdatePanel from '../components/UpdatePanel.svelte';
 
   const id = $props.id();
   // Onglet demandé à l'ouverture (« À propos » depuis le menu) ; un nouvel appel, fenêtre ouverte, arrive par événement.
@@ -24,8 +25,10 @@
     return () => off();
   });
   let resetDone = $state(false);
-  const version = __APP_VERSION__;
-  void updates.init(true); // vérification silencieuse : l’onglet À propos affiche directement l’état
+  // Version réelle (côté natif) ; navigateur : version de package.json (voir updates.appVersion).
+  const version = $derived(updates.appVersion);
+  // État des mises à jour partagé avec la fenêtre principale (la vérification automatique a lieu là-bas).
+  void updates.init(false);
 
   $effect(() => {
     void setWindowTitle(t('app.windowSettings'));
@@ -209,35 +212,11 @@
             <span role="img" aria-label={t('set.iconAria')} class="block size-[104px] shrink-0 [&>svg]:size-full" style:filter={iconFilter}>{@html APP_ICON_SVG}</span>
             <div class="flex min-w-0 flex-[1_1_220px] flex-col gap-1.5">
               <span class="text-fg"><BrandLogo variant="wordmark" height={34} label={t('app.name')} /></span>
-              <span class="text-body text-fg-muted tabular-nums">{t('app.version', { version })}</span>
+              <span class="text-body text-fg-muted tabular-nums">{version ? t('app.version', { version }) : '\u00a0'}</span>
               <span class="text-body text-fg-muted">{t('set.platforms')}</span>
             </div>
           </div>
-          {#if updates.enabled}
-            <div class="bg-card flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-card border border-line px-6 py-4">
-              <p role="status" class="m-0 flex min-w-0 items-center gap-2 text-body text-fg-muted">
-                {#if updates.available}
-                  <Icon name="cloudDown" size={18} class="shrink-0 text-accent-text" />
-                  {updates.status === 'installError' ? t('upd.installError') : t('upd.availableLong', { version: updates.available })}
-                {:else if updates.status === 'upToDate'}
-                  <Icon name="checkCircle" size={18} class="shrink-0 text-success" />
-                  {t('upd.upToDate')}
-                {:else if updates.status === 'error'}
-                  <Icon name="alert" size={18} class="shrink-0" />
-                  {t('upd.error')}
-                {/if}
-              </p>
-              {#if updates.available}
-                <Button variant="primary" loading={updates.status === 'installing'} onclick={() => updates.install()}>
-                  {updates.status === 'installing' ? t('upd.installing') : t('upd.installRestart')}
-                </Button>
-              {:else}
-                <Button icon="replay" loading={updates.status === 'checking'} onclick={() => updates.check()}>
-                  {updates.status === 'checking' ? t('upd.checking') : t('upd.check')}
-                </Button>
-              {/if}
-            </div>
-          {/if}
+          <UpdatePanel />
           <p class="m-0 flex items-start gap-2.5 rounded-card border border-line bg-sunken px-4 py-3.5 text-small leading-normal text-fg-muted">
             <Icon name="shield" size={19} class="shrink-0 text-accent-text" />
             {t('set.local')}

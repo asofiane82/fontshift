@@ -161,19 +161,38 @@ export async function listenAll(name: string, cb: (payload: unknown) => void): P
   return () => ch.close();
 }
 
-/** Mises à jour : false tant qu'aucune adresse n'est configurée (ou hors de l'application). */
-export async function updatesEnabled(): Promise<boolean> {
-  if (!isTauri) return false;
-  return invoke<boolean>('update_enabled');
+/** État des mises à jour, tenu par le côté natif pour toute l'application (voir src-tauri/src/updates.rs). */
+export type UpdaterPhase = 'idle' | 'checking' | 'upToDate' | 'available' | 'downloading' | 'downloaded' | 'installing' | 'installed' | 'error';
+export type UpdaterError = 'offline' | 'unavailable' | 'invalid' | 'platform' | 'signature' | 'download' | 'install' | 'auth' | 'insecure' | 'unknown';
+export interface UpdaterSnapshot {
+  enabled: boolean;
+  phase: UpdaterPhase;
+  current: string;
+  version: string | null;
+  date: number | null;
+  notes: string | null;
+  downloaded: number;
+  total: number | null;
+  error: UpdaterError | null;
+  errorStage: 'check' | 'download' | 'install' | null;
+  manual: boolean;
+  dismissed: boolean;
+  busy: boolean;
+  os: 'macos' | 'windows' | 'linux';
+  simulated: boolean;
+}
+export type UpdaterCommand = 'updater_state' | 'updater_install' | 'updater_apply' | 'updater_restart' | 'updater_dismiss';
+
+/** Commande du programme de mise à jour ; hors de l'application, aucune (null). */
+export async function updaterCall(cmd: UpdaterCommand | 'updater_check' | 'conversion_end', args?: Record<string, unknown>): Promise<UpdaterSnapshot | null> {
+  if (!isTauri) return null;
+  return invoke<UpdaterSnapshot>(cmd, args);
 }
 
-/** Version disponible, ou null si l'application est à jour. */
-export async function checkUpdate(): Promise<string | null> {
-  const r = await invoke<{ version: string } | null>('update_check');
-  return r?.version ?? null;
-}
-
-/** Télécharge, vérifie, installe puis relance l'application. */
-export async function installUpdate(): Promise<void> {
-  await invoke('update_install');
+/** Réservation d'une conversion auprès du côté natif : jeton à rendre à la fin, ou refus (installation d'une mise à
+ *  jour en cours, redémarrage engagé). Hors de l'application : accordée sans jeton. */
+export type ConversionReservation = { token: number | null; refused: 'installing' | 'restarting' | null };
+export async function reserveConversion(): Promise<ConversionReservation> {
+  if (!isTauri) return { token: null, refused: null };
+  return invoke<ConversionReservation>('conversion_begin');
 }

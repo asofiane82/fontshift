@@ -12,7 +12,9 @@ Chaque lot est validé avant son commit. Les points de la recette finale sont da
 | 4B | Aperçu avancé en espace de travail typographique : polices statiques et variables, trois modes d'aperçu, réglages d'aperçu repliables à 900 × 640, CSS détaillé (`src/lib/state/workspace.svelte.ts`) | validé, commit `a3b6218` ; testé sous Linux (Chrome, WebKitGTK) et validé par l'utilisateur sur macOS (Apple Silicon) ; Windows à vérifier |
 | 4C | Aperçu avancé : mode Comparer (A/B), dernière évolution fonctionnelle de la version 1.6.0 ; correctif de l'export « Cette position » | validé, commit `56cc6e9` ; testé sous Linux (Chrome, WebKitGTK) et validé en partie par l'utilisateur sur macOS (permutation, conversion de deux positions, correctif) ; Windows à vérifier |
 | 4D | Dernières finitions UX/UI avant gel fonctionnel : design à plat (boutons, choix, champs, curseurs), focus clavier signature du système, cartes du mode Comparer (clic et clavier, fond identique), option `font-display` du CSS ; audit des options de Transfonter (lecture seule) | validé (captures, journaux et diff), commit `80841e6` ; testé sous Linux (Chrome, WebKitGTK) ; recette native macOS (Apple Silicon) globalement concluante, cinq remarques chromatiques traitées au lot 4E ; Windows à vérifier |
-| 4E | Dernière intervention fonctionnelle avant le gel de la 1.6.0 : retouches chromatiques (Lemon clair, Burgundy clair, Burgundy et Plum sombres), chemin CSS des polices, réinitialisation des options, paramètres figés au lancement et contrôles désactivés pendant la conversion, CSS des variables à axe `ital` | validé (captures, diff et journaux), correctif EOT des polices variables ajouté, commit du lot 4E ; testé sous Linux (Chrome, WebKitGTK) ; recette native macOS et recette Safari et Chrome de l'axe ital à faire ; Windows à vérifier |
+| 4E | Dernière intervention fonctionnelle avant le gel de la 1.6.0 : retouches chromatiques (Lemon clair, Burgundy clair, Burgundy et Plum sombres), chemin CSS des polices, réinitialisation des options, paramètres figés au lancement et contrôles désactivés pendant la conversion, CSS des variables à axe `ital` | validé, commit `d52e455` ; testé sous Linux (Chrome, WebKitGTK) ; recette native macOS validée par l'utilisateur ; axe ital vérifié dans Safari, Chrome et Firefox sur macOS ; Windows à vérifier |
+| — | Gel fonctionnel de la version 1.6.0 (après le lot 4E) | prononcé par l'utilisateur |
+| 5 | Mises à jour (Tauri 2 Updater, manifeste statique `https://fontshift.app/updates/latest.json`, installeurs sous `updates/<version>/`) : état central, vérification automatique et manuelle, progression, réservation atomique conversion / installation / redémarrage, manifeste complet fabriqué et validé ; curseurs Lemon clair | validé (réservation atomique, manifeste strict, mise à jour réelle signée Linux A → B, refus d'un artefact altéré, préférences conservées, curseurs), version native dans « À propos », commit du lot 5 ; macOS (compte dédié), macOS Intel, Windows et bureau Linux réel à vérifier |
 
 ## Traité au lot 3B
 
@@ -84,10 +86,37 @@ Chaque lot est validé avant son commit. Les points de la recette finale sont da
 ### Points ouverts après le lot 4E
 
 - Axe ital et Safari : le descripteur `font-variation-settings` de `@font-face` n'est pas pris en charge par Safari
-  d'après les données de compatibilité (Chromium 140 et suivants, Firefox 62 et suivants le sont). Recette Safari et
-  Chrome macOS à faire avec la page fournie ; aucun mécanisme de compatibilité supplémentaire sans autorisation.
+  d'après les données de compatibilité ; la recette faite par l'utilisateur sur macOS (Safari, Chrome, Firefox,
+  graisses 400, 550 et 700) montre la vraie variation dans les trois navigateurs. Clos.
 - EOT d'une police variable : rangé dans la règle de la police variable, parmi des sources dont les plages ne le
   décrivent pas ; sans effet (Internet Explorer, seul lecteur d'EOT, ignore les plages). Documenté dans `RECETTE.md`.
+
+## Lot 5 : mises à jour
+
+Validé, commit du lot 5 : voir `MISES-A-JOUR.md` et `RECETTE.md`.
+
+- État des mises à jour tenu par le côté natif (`src-tauri/src/updates.rs`) ; interface : carte de la barre latérale
+  et Réglages › À propos ; FR, EN, ES.
+- Conversion, installation et redémarrage : réservation atomique côté natif (`conversion_begin`, `conversion_end`),
+  sous le même verrou ; réservations libérées à la fermeture ou au rechargement d'une fenêtre.
+- `requireSignedVersion`, adresse HTTPS de production, aucune rétrogradation, aucune permission `updater:*`.
+- `scripts/updater-manifest.mjs` : adresses versionnées (`updates/<version>/<nom fixe>`), lot complet et notes
+  trilingues obligatoires en publication, mode recette (`--config`, `--targets`), `verify` ; artefact CI
+  `fontshift-mises-a-jour` ; étiquette sans clé de mise à jour refusée ; nettoyage des installeurs restaurés par le
+  cache avant chaque compilation.
+- Curseurs : partie parcourue en Lemon #D5F855 en Lemon clair (token `rangeFill`), pastille blanche, validés.
+- Réglages › À propos : version réelle du côté natif (repli sur `package.json` dans le navigateur).
+- `scripts/latest-json.mjs` conservé comme garde explicite contre l'ancienne commande.
+
+### Avant publication
+
+- Clé de production : `keyid` et `verify` sur un artefact signé par une exécution « Publication » (commandes dans
+  `MISES-A-JOUR.md`).
+- Recette réelle macOS Apple Silicon dans un compte utilisateur dédié (protocole dans `MISES-A-JOUR.md`), dont la
+  version de recette affichée dans « À propos ».
+- macOS Intel, Windows (NSIS, MSI) et bureau Linux réel (`.deb`, `.rpm`) : déroulés natifs à vérifier.
+- `notes-de-version/1.6.0.txt` (FR, EN, ES) : rédaction des notes définitives reportée au lot 6 ; `latest.json` de la
+  1.6.0 à publier avec elle.
 
 ## Audit des options de Transfonter
 
@@ -136,6 +165,8 @@ Interface seule, sans modification du moteur :
   Google Fonts s'annonce « Retirer Inter » mais affiche « Ajoutée » ; le sélecteur de police de l'Aperçu avancé
   affiche l'échantillon « Aa » qui n'est pas dans son nom accessible.
 - Retirer la dépendance `@fontsource-variable/jetbrains-mono` (`package.json` et `package-lock.json`) : la police n'est plus chargée depuis le lot 3A, le code et les données techniques utilisent IBM Plex Mono embarquée dans `src/assets/fonts/`. Changement de dépendance à valider au moment du lot 6.
+- Notes de version définitives de la 1.6.0 (`notes-de-version/1.6.0.txt`, français, anglais, espagnol, format décrit
+  dans `MISES-A-JOUR.md`) : obligatoires pour la publication avec mises à jour (reporté depuis le lot 5).
 
 ## Règles conservées pour les lots suivants
 
