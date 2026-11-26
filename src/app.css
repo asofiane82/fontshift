@@ -264,6 +264,40 @@
     }
   }
 
+  /* Champ de saisie (recherche, texte d'aperçu) : même hauteur, rayon et contour que les contrôles ; le focus
+     clavier reste le contour global, porté par le champ entier. */
+  .field {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    min-height: 2.5rem;
+    padding-inline: 0.75rem;
+    border-radius: var(--radius-control);
+    background: var(--ftn-surface-elevated);
+    color: var(--ftn-text-secondary);
+    box-shadow: inset 0 0 0 1px var(--ftn-border-strong);
+    transition: box-shadow 150ms var(--ease-standard);
+  }
+  .field:hover {
+    box-shadow: inset 0 0 0 1px var(--ftn-text-secondary);
+  }
+  .field:has(input:focus-visible) {
+    outline: 2px solid var(--ftn-focus);
+    outline-offset: 2px;
+  }
+  .field input {
+    min-width: 0;
+    flex: 1;
+    align-self: stretch;
+    background: transparent;
+    color: var(--ftn-text-primary);
+    font-size: var(--text-body);
+    outline: none;
+  }
+  .field input::placeholder {
+    color: var(--ftn-text-tertiary);
+  }
+
   /* Choix à bascule (formats, styles) : contour fort au repos, accent et sélection une fois choisi. */
   .choice {
     display: flex;
@@ -281,7 +315,8 @@
     color: var(--ftn-text-primary);
     box-shadow: inset 0 0 0 1px var(--ftn-text-secondary);
   }
-  .choice[aria-pressed='true'] {
+  .choice[aria-pressed='true'],
+  .choice[aria-checked='true'] {
     color: var(--ftn-text-primary);
     background: var(--ftn-selected);
     box-shadow: inset 0 0 0 1.5px var(--ftn-accent);

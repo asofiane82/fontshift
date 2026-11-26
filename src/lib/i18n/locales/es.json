@@ -135,7 +135,7 @@
   },
   "toast": {
     "doneTitle": "{count, plural, one {# fuente convertida} other {# fuentes convertidas}}",
-    "doneBody": "Ahorro del {pct} · {total}",
+    "doneBody": "Peso {pct} · {total}",
     "close": "Cerrar notificación",
     "resetDone": "Valores predeterminados restablecidos",
     "errorTitle": "Conversión terminada con errores",
@@ -171,16 +171,17 @@
     "selHint": "Se usan los archivos variables oficiales cuando existen.",
     "cta": "Descargar y convertir",
     "ctaPreview": "Descargar y previsualizar",
-    "nothing": "Nada seleccionado",
     "sample": "El veloz murciélago hindú comía feliz cardillo y kiwi",
     "loading": "Cargando el catálogo…",
-    "loadError": "Catálogo no disponible. Comprueba tu conexión.",
     "retry": "Reintentar",
     "downloading": "Descargando · {done} de {total}",
     "count": "{count, plural, one {# familia} other {# familias}}",
     "desktopOnly": "El catálogo de Google Fonts está disponible en la aplicación de escritorio.",
     "more": "Mostrar más",
-    "downloadError": "No se pudo descargar {name}"
+    "downloadError": "No se pudo descargar {name}",
+    "errorTitle": "Catálogo no disponible",
+    "errorBody": "Comprueba tu conexión e inténtalo de nuevo.",
+    "selectionAria": "Selección y descarga"
   },
   "vf": {
     "title": "Vista avanzada",
@@ -242,13 +243,16 @@
     "emptyTitle": "Aún no hay resultados",
     "emptyBody": "Inicia una conversión: aquí aparecerán los archivos generados y su código de integración.",
     "notes": "Observaciones",
-    "savedIn": "Guardados en {path}",
     "cssFile": "Hoja de estilos",
     "filesCount": "{count, plural, one {# archivo} other {# archivos}}",
     "fromMerged": "fusión de {count} archivos: {files}",
-    "gainLabel": "Ahorro de peso con el formato más ligero",
+    "gainLabel": "Variación de peso",
     "total": "{count, plural, one {# archivo} other {# archivos}} · {size} en total",
-    "createdTotal": "{count, plural, one {archivo creado} other {archivos creados}} · {size} en total"
+    "summary": "Resumen",
+    "gainHint": "Formato más ligero, frente a los originales",
+    "statTotal": "Peso total",
+    "statFolder": "Carpeta",
+    "reveal": "Mostrar {name} en su carpeta"
   },
   "set": {
     "title": "Ajustes",

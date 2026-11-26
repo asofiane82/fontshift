@@ -54,3 +54,23 @@ Le lot 1 a été vérifié dans un navigateur, où les fenêtres se synchronisen
   cache des icônes si l'ancienne icône persiste ;
 - planche des thèmes `design/brand/preview/fontshift-themes.png` à refaire avec `e2e/themes_board.py` : elle montre
   encore Emerald & Mint.
+
+## Écrans harmonisés au lot 3B
+
+Vérifiés dans un navigateur de test, sans réseau ni Tauri. À refaire dans l'application compilée :
+
+- Google Fonts : chargement réel du catalogue, aperçus servis par fonts.googleapis.com (la politique de sécurité
+  autorise ce domaine), téléchargement puis ajout à la conversion, échec de téléchargement et nouvel essai. Dans le
+  navigateur, le catalogue a été simulé en mémoire avec des familles installées localement ;
+- Résultats : « Ouvrir le dossier » et les pastilles de fichier, qui ouvrent l'emplacement du fichier dans le Finder,
+  l'Explorateur ou le gestionnaire de fichiers ;
+- À propos : vérification et installation d'une mise à jour, dont les états n'ont été vus qu'en simulation ;
+- fenêtre Réglages à sa taille minimale (520 × 560) avec la barre de titre native.
+
+## Faiblesses préexistantes relevées au lot 3B (non corrigées)
+
+- Liste de la conversion : la pastille de fin affiche « ✓ 0 % » sur fond de succès, la coche indiquant que la police
+  est convertie et non un gain. Le bilan de la barre d'action et l'écran Résultats restent neutres pour un écart nul.
+- Coloration du code (`src/lib/css.ts`) : une ligne vide est rendue par une espace. Sans effet sur la copie, qui
+  reprend le code d'origine.
+- Clé de traduction `res.cssFile` inutilisée dans les trois langues.

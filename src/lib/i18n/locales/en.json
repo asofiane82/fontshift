@@ -135,7 +135,7 @@
   },
   "toast": {
     "doneTitle": "{count, plural, one {# font converted} other {# fonts converted}}",
-    "doneBody": "Saved {pct} · {total}",
+    "doneBody": "Size {pct} · {total}",
     "close": "Dismiss notification",
     "resetDone": "Defaults restored",
     "errorTitle": "Conversion finished with errors",
@@ -171,16 +171,17 @@
     "selHint": "Official variable files are used whenever available.",
     "cta": "Download and convert",
     "ctaPreview": "Download and preview",
-    "nothing": "Nothing selected",
     "sample": "Sphinx of black quartz, judge my vow",
     "loading": "Loading the catalogue…",
-    "loadError": "Catalogue unavailable. Check your connection.",
     "retry": "Retry",
     "downloading": "Downloading · {done} of {total}",
     "count": "{count, plural, one {# family} other {# families}}",
     "desktopOnly": "The Google Fonts catalogue is available in the desktop app.",
     "more": "Show more",
-    "downloadError": "Could not download {name}"
+    "downloadError": "Could not download {name}",
+    "errorTitle": "Catalogue unavailable",
+    "errorBody": "Check your connection, then try again.",
+    "selectionAria": "Selection and download"
   },
   "vf": {
     "title": "Advanced preview",
@@ -242,13 +243,16 @@
     "emptyTitle": "No results yet",
     "emptyBody": "Run a conversion: the generated files and their embed code will appear here.",
     "notes": "Notes",
-    "savedIn": "Saved in {path}",
     "cssFile": "Stylesheet",
     "filesCount": "{count, plural, one {# file} other {# files}}",
     "fromMerged": "merged from {count} files: {files}",
-    "gainLabel": "Size saved with the lightest format",
+    "gainLabel": "Size change",
     "total": "{count, plural, one {# file} other {# files}} · {size} in total",
-    "createdTotal": "{count, plural, one {file created} other {files created}} · {size} in total"
+    "summary": "Summary",
+    "gainHint": "Lightest format, compared with the originals",
+    "statTotal": "Total size",
+    "statFolder": "Folder",
+    "reveal": "Show {name} in its folder"
   },
   "set": {
     "title": "Settings",

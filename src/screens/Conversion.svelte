@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from '../components/Icon.svelte';
   import Button from '../components/Button.svelte';
+  import Tabs from '../components/Tabs.svelte';
   import Select from '../components/Select.svelte';
   import Toggle from '../components/Toggle.svelte';
   import InfoTip from '../components/InfoTip.svelte';
@@ -124,26 +125,10 @@
   });
 
   const tabs = $derived([
-    ['preview', t('conv.tabPreview')],
-    ['details', t('conv.tabDetails')],
-    ['glyphs', t('conv.tabGlyphs')],
-  ] as const);
-
-  // Onglets de l'aperçu : flèches, Début et Fin (motif ARIA des onglets, activation immédiate).
-  function tabKeys(e: KeyboardEvent) {
-    const keys = tabs.map(([k]) => k);
-    const at = keys.indexOf(tab);
-    const next =
-      e.key === 'ArrowRight' ? (at + 1) % keys.length
-      : e.key === 'ArrowLeft' ? (at - 1 + keys.length) % keys.length
-      : e.key === 'Home' ? 0
-      : e.key === 'End' ? keys.length - 1
-      : -1;
-    if (next < 0) return;
-    e.preventDefault();
-    tab = keys[next];
-    document.getElementById(`tab-${id}-${keys[next]}`)?.focus();
-  }
+    { key: 'preview' as const, label: t('conv.tabPreview') },
+    { key: 'details' as const, label: t('conv.tabDetails') },
+    { key: 'glyphs' as const, label: t('conv.tabGlyphs') },
+  ]);
 
   // Barre d'action : résumé de ce qui sera produit, toujours visible sous la zone qui défile.
   const chosenFormats = $derived(formats.filter((f) => session.formats[f.id]).map((f) => f.label));
@@ -478,23 +463,7 @@
         <!-- Aperçu de la police choisie, sous la liste -->
         <section class="min-w-0 overflow-hidden rounded-card border border-line bg-sunken @min-[860px]:col-start-1 @min-[860px]:row-start-2">
           <div class="flex items-center gap-1 border-b border-line pt-1.5 pr-1.5 pl-2">
-            <div role="tablist" tabindex="-1" aria-label={t('conv.previewTabs')} onkeydown={tabKeys} class="flex min-w-0 flex-1 flex-wrap gap-0.5">
-              {#each tabs as [k, label] (k)}
-                <button
-                  type="button"
-                  role="tab"
-                  id="tab-{id}-{k}"
-                  aria-selected={tab === k}
-                  aria-controls="panel-{id}"
-                  tabindex={tab === k ? 0 : -1}
-                  onclick={() => (tab = k)}
-                  class="relative min-h-9 rounded-t-chip px-3 text-body whitespace-nowrap transition-colors duration-150 {tab === k ? 'font-semibold text-fg' : 'text-fg-muted hover:text-fg'}"
-                >
-                  {label}
-                  {#if tab === k}<span aria-hidden="true" class="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-accent"></span>{/if}
-                </button>
-              {/each}
-            </div>
+            <Tabs {tabs} bind:value={tab} id="prev-{id}" label={t('conv.previewTabs')} class="flex-1" />
             <button
               type="button"
               onclick={() => (expanded = !expanded)}
@@ -506,7 +475,7 @@
               <Icon name="expand" size={18} />
             </button>
           </div>
-          <div role="tabpanel" id="panel-{id}" aria-labelledby="tab-{id}-{tab}" class="flex items-center justify-center px-2.5 py-2 {expanded ? 'min-h-[440px]' : 'min-h-[240px]'}">
+          <div role="tabpanel" id="prev-{id}-panel" aria-labelledby="prev-{id}-tab-{tab}" class="flex items-center justify-center px-2.5 py-2 {expanded ? 'min-h-[440px]' : 'min-h-[240px]'}">
             {#if tab === 'preview'}
               <Specimen item={sel} />
             {:else if tab === 'details'}
@@ -544,7 +513,7 @@
   </div>
 
   <!-- Barre d'action ancrée : hors de la zone qui défile, elle ne recouvre jamais le contenu. -->
-  <footer aria-label={t('conv.actionsAria')} class="relative shrink-0 border-t border-line bg-app">
+  <footer aria-label={t('conv.actionsAria')} class="@container/bar relative shrink-0 border-t border-line bg-app">
     {#if toast}
       <div class="absolute right-page bottom-[calc(100%+12px)] z-50 max-w-[calc(100%-3rem)]">
         <Toast title={toast.title} body={toast.body} tone={toast.tone} onclose={() => (session.toast = null)} />
@@ -560,13 +529,15 @@
         </div>
         <Button onclick={() => session.cancel()}>{t('conv.cancel')}</Button>
       {:else if session.phase === 'done'}
+        <!-- Fenêtre étroite : le bilan peut passer sur deux lignes et les deux actions secondaires gardent leur icône seule
+             (libellé lu par les lecteurs d'écran, info-bulle au survol) : la barre tient sur une rangée. -->
         <div class="flex min-w-[200px] flex-1 flex-col">
-          <span class="truncate text-body font-semibold text-fg">{t('toast.doneTitle', { count: session.results?.sources.length ?? 0 })}</span>
-          {#if done}<span class="truncate text-small text-fg-muted tabular-nums">{done}</span>{/if}
+          <span class="text-body font-semibold text-fg">{t('toast.doneTitle', { count: session.results?.sources.length ?? 0 })}</span>
+          {#if done}<span class="text-small text-fg-muted tabular-nums">{done}</span>{/if}
         </div>
-        <div class="flex flex-wrap items-center justify-end gap-2">
-          <Button variant="ghost" icon="replay" title={t('conv.replayHint')} onclick={() => session.replay()}>{t('conv.replay')}</Button>
-          <Button icon="plus" title={t('conv.newHint')} onclick={() => session.newSession()}>{t('top.newSession')}</Button>
+        <div class="flex items-center justify-end gap-2">
+          <Button variant="ghost" icon="replay" title="{t('conv.replay')}. {t('conv.replayHint')}" labelClass="@max-[880px]/bar:sr-only" onclick={() => session.replay()}>{t('conv.replay')}</Button>
+          <Button icon="plus" title="{t('top.newSession')}. {t('conv.newHint')}" labelClass="@max-[880px]/bar:sr-only" onclick={() => session.newSession()}>{t('top.newSession')}</Button>
           <Button
             variant="primary"
             size="lg"

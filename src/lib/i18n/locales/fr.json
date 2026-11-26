@@ -135,7 +135,7 @@
   },
   "toast": {
     "doneTitle": "{count, plural, one {# police convertie} other {# polices converties}}",
-    "doneBody": "Gain de {pct} · {total}",
+    "doneBody": "Poids {pct} · {total}",
     "close": "Fermer la notification",
     "resetDone": "Réglages par défaut rétablis",
     "errorTitle": "Conversion terminée avec des erreurs",
@@ -171,16 +171,17 @@
     "selHint": "Les fichiers variables officiels sont utilisés quand ils existent.",
     "cta": "Télécharger et convertir",
     "ctaPreview": "Télécharger et prévisualiser",
-    "nothing": "Aucune sélection",
     "sample": "Portez ce vieux whisky au juge blond qui fume",
     "loading": "Chargement du catalogue…",
-    "loadError": "Catalogue indisponible. Vérifiez votre connexion.",
     "retry": "Réessayer",
     "downloading": "Téléchargement · {done} sur {total}",
     "count": "{count, plural, one {# famille} other {# familles}}",
     "desktopOnly": "Le catalogue Google Fonts est disponible dans l’application de bureau.",
     "more": "Afficher plus",
-    "downloadError": "Téléchargement impossible : {name}"
+    "downloadError": "Téléchargement impossible : {name}",
+    "errorTitle": "Catalogue indisponible",
+    "errorBody": "Vérifiez votre connexion, puis réessayez.",
+    "selectionAria": "Sélection et téléchargement"
   },
   "vf": {
     "title": "Aperçu avancé",
@@ -242,13 +243,16 @@
     "emptyTitle": "Aucun résultat pour l’instant",
     "emptyBody": "Lancez une conversion : les fichiers générés et leur code d’intégration apparaîtront ici.",
     "notes": "Remarques",
-    "savedIn": "Enregistrés dans {path}",
     "cssFile": "Feuille de style",
     "filesCount": "{count, plural, one {# fichier} other {# fichiers}}",
     "fromMerged": "fusion de {count} fichiers : {files}",
-    "gainLabel": "Gain de poids avec le format le plus léger",
+    "gainLabel": "Écart de poids",
     "total": "{count, plural, one {# fichier} other {# fichiers}} · {size} au total",
-    "createdTotal": "{count, plural, one {fichier créé} other {fichiers créés}} · {size} au total"
+    "summary": "Bilan",
+    "gainHint": "Format le plus léger, comparé aux originaux",
+    "statTotal": "Poids total",
+    "statFolder": "Dossier",
+    "reveal": "Afficher {name} dans le dossier"
   },
   "set": {
     "title": "Réglages",

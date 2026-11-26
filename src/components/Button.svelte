@@ -13,6 +13,8 @@
     iconEnd?: IconName;
     loading?: boolean;
     full?: boolean;
+    /** Classes du libellé : permet de le masquer visuellement (sr-only) sous une largeur, le nom accessible restant. */
+    labelClass?: string;
     children?: Snippet;
   };
 
@@ -23,6 +25,7 @@
     iconEnd,
     loading = false,
     full = false,
+    labelClass = '',
     disabled = false,
     type = 'button',
     class: klass = '',
@@ -39,6 +42,6 @@
   {:else if icon}
     <Icon name={icon} size={iconSize} stroke={1.6} />
   {/if}
-  {#if children}<span class="min-w-0 truncate">{@render children()}</span>{/if}
+  {#if children}<span class="min-w-0 truncate {labelClass}">{@render children()}</span>{/if}
   {#if iconEnd && !loading}<Icon name={iconEnd} size={iconSize} stroke={1.7} />{/if}
 </button>
