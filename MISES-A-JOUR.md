@@ -155,7 +155,7 @@ Configuration de recette (`recette-1.conf.json`, puis `recette-2.conf.json` avec
 }
 ```
 
-### Linux (exécuté au lot 5, AppImage)
+### Linux (exécuté au lot 5, AppImage : réussi)
 
 1. Copie du dépôt hors du dépôt ; clé de test (`npx tauri signer generate --ci -w <dossier de recette>/fontshift-recette.key`).
 2. Compilations A et B : `TAURI_SIGNING_PRIVATE_KEY=<chemin de la clé de test> TAURI_SIGNING_PRIVATE_KEY_PASSWORD=
@@ -169,7 +169,7 @@ Configuration de recette (`recette-1.conf.json`, puis `recette-2.conf.json` avec
    « Redémarrer maintenant » ; B vérifiée (version, préférences, options) ; voir `RECETTE.md`.
 6. Nettoyage : clé de test, autorité et certificats de recette, compilations et dossier personnel jetable supprimés.
 
-### macOS (à exécuter sur le Mac, dans un compte utilisateur dédié)
+### macOS (exécuté sur Apple Silicon le 28 novembre 2026, dans un compte utilisateur dédié : réussi)
 
 Compte dédié : les préférences de Fontshift (même identifiant) et le trousseau du compte principal ne sont pas
 touchés ; tout disparaît avec le compte.
@@ -233,6 +233,39 @@ Intel : mêmes étapes sur un Mac Intel (cibles `darwin-x86_64-app,darwin-x86_64
 `Fontshift-macOS-Intel.app.tar.gz`). Windows : même principe dans une session ou une machine virtuelle dédiée
 (`--bundles nsis`, cibles `windows-x86_64-nsis,windows-x86_64`, autorité importée dans le magasin de l'utilisateur de
 recette).
+
+## Recettes réelles réalisées
+
+Mises à jour réelles entre deux compilations de publication signées avec une clé de test distincte de la clé de
+production, sans aucune simulation (téléchargement, vérification de la signature, installation, redémarrage).
+
+| Date | Système | Format | Source | Résultat |
+|---|---|---|---|---|
+| 26 novembre 2026 | Linux x86_64 (environnement isolé, Xvfb) | AppImage | arbre de travail du lot 5, avant la correction de la version affichée dans « À propos » | 23 sur 23 |
+| 28 novembre 2026 | macOS Apple Silicon (compte standard dédié) | `.app.tar.gz` | commit `7c7916696164df5722071665d789465c5c510d0c` | 14 sur 14 |
+
+**Linux AppImage** (détail dans `RECETTE.md`) : manifeste de recette fabriqué et validé ; vérification automatique en
+HTTPS ; artefact altéré d'un octet refusé, A intacte ; téléchargement réel, AppImage remplacée à son emplacement ;
+redémarrage réel sur le binaire de B ; version, préférences (thème, apparence, langue), options et dossier de données
+conservés.
+
+**macOS Apple Silicon**, réalisée par l'utilisateur, aucune modification du code nécessaire :
+
+- deux compilations de publication distinctes, `1.6.0-recette.1` et `1.6.0-recette.2` ;
+- clé de signature temporaire distincte de la clé de production ;
+- manifeste fabriqué et validé cryptographiquement (`updater-manifest.mjs`) ;
+- serveur HTTPS local, certificat temporaire approuvé dans le trousseau du compte de recette ;
+- détection automatique de la mise à jour ;
+- versions natives et notes trilingues affichées correctement (dont la version de recette dans « À propos ») ;
+- téléchargement et installation réels, sans simulation ;
+- redémarrage sur la version B ;
+- recherche suivante : « Fontshift est à jour » ;
+- thème Burgundy & Blush, mode sombre, langue française, options de conversion et fichiers convertis conservés ;
+- serveur arrêté et certificat temporaire retiré à la fin.
+
+**Restent à réaliser** (même protocole) : macOS Intel (`.app.tar.gz` Intel), Windows NSIS (`.exe`, installation
+passive : fermeture puis relance par l'installeur), Windows MSI, Linux `.deb` et `.rpm` (installation par pkexec,
+mot de passe administrateur, sur un bureau réel).
 
 ## Essais en compilation de développement
 

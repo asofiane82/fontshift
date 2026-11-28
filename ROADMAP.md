@@ -14,7 +14,7 @@ Chaque lot est validé avant son commit. Les points de la recette finale sont da
 | 4D | Dernières finitions UX/UI avant gel fonctionnel : design à plat (boutons, choix, champs, curseurs), focus clavier signature du système, cartes du mode Comparer (clic et clavier, fond identique), option `font-display` du CSS ; audit des options de Transfonter (lecture seule) | validé (captures, journaux et diff), commit `80841e6` ; testé sous Linux (Chrome, WebKitGTK) ; recette native macOS (Apple Silicon) globalement concluante, cinq remarques chromatiques traitées au lot 4E ; Windows à vérifier |
 | 4E | Dernière intervention fonctionnelle avant le gel de la 1.6.0 : retouches chromatiques (Lemon clair, Burgundy clair, Burgundy et Plum sombres), chemin CSS des polices, réinitialisation des options, paramètres figés au lancement et contrôles désactivés pendant la conversion, CSS des variables à axe `ital` | validé, commit `d52e455` ; testé sous Linux (Chrome, WebKitGTK) ; recette native macOS validée par l'utilisateur ; axe ital vérifié dans Safari, Chrome et Firefox sur macOS ; Windows à vérifier |
 | — | Gel fonctionnel de la version 1.6.0 (après le lot 4E) | prononcé par l'utilisateur |
-| 5 | Mises à jour (Tauri 2 Updater, manifeste statique `https://fontshift.app/updates/latest.json`, installeurs sous `updates/<version>/`) : état central, vérification automatique et manuelle, progression, réservation atomique conversion / installation / redémarrage, manifeste complet fabriqué et validé ; curseurs Lemon clair | validé (réservation atomique, manifeste strict, mise à jour réelle signée Linux A → B, refus d'un artefact altéré, préférences conservées, curseurs), version native dans « À propos », commit du lot 5 ; macOS (compte dédié), macOS Intel, Windows et bureau Linux réel à vérifier |
+| 5 | Mises à jour (Tauri 2 Updater, manifeste statique `https://fontshift.app/updates/latest.json`, installeurs sous `updates/<version>/`) : état central, vérification automatique et manuelle, progression, réservation atomique conversion / installation / redémarrage, manifeste complet fabriqué et validé ; curseurs Lemon clair | validé, commit `7c79166` ; recettes natives réelles réussies : Linux AppImage (26 novembre 2026, 23 sur 23) et macOS Apple Silicon (28 novembre 2026, 14 sur 14) ; restent macOS Intel, Windows NSIS et MSI, Linux `.deb` et `.rpm` |
 
 ## Traité au lot 3B
 
@@ -93,7 +93,9 @@ Chaque lot est validé avant son commit. Les points de la recette finale sont da
 
 ## Lot 5 : mises à jour
 
-Validé, commit du lot 5 : voir `MISES-A-JOUR.md` et `RECETTE.md`.
+Validé, commit `7c79166` : voir `MISES-A-JOUR.md` et `RECETTE.md`. Recettes natives réelles de la mise à jour
+réussies sur Linux (AppImage, 23 sur 23) et sur macOS Apple Silicon (14 sur 14, compte dédié, aucune modification du
+code nécessaire).
 
 - État des mises à jour tenu par le côté natif (`src-tauri/src/updates.rs`) ; interface : carte de la barre latérale
   et Réglages › À propos ; FR, EN, ES.
@@ -112,9 +114,8 @@ Validé, commit du lot 5 : voir `MISES-A-JOUR.md` et `RECETTE.md`.
 
 - Clé de production : `keyid` et `verify` sur un artefact signé par une exécution « Publication » (commandes dans
   `MISES-A-JOUR.md`).
-- Recette réelle macOS Apple Silicon dans un compte utilisateur dédié (protocole dans `MISES-A-JOUR.md`), dont la
-  version de recette affichée dans « À propos ».
-- macOS Intel, Windows (NSIS, MSI) et bureau Linux réel (`.deb`, `.rpm`) : déroulés natifs à vérifier.
+- Mise à jour réelle à vérifier sur macOS Intel, Windows (NSIS, MSI) et un bureau Linux réel (`.deb`, `.rpm`),
+  avec le protocole de `MISES-A-JOUR.md` (Linux AppImage et macOS Apple Silicon : faits).
 - `notes-de-version/1.6.0.txt` (FR, EN, ES) : rédaction des notes définitives reportée au lot 6 ; `latest.json` de la
   1.6.0 à publier avec elle.
 

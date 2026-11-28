@@ -18,10 +18,11 @@ l'utilisateur a testé et validé :
 
 Restent à vérifier sur macOS : Mac Intel, migration depuis une installation 1.5.5, icônes du Dock et du Finder,
 barre de titre intégrée et tailles minimales des fenêtres, échec d'un téléchargement Google Fonts et nouvel essai,
-pastilles de fichier de l'écran Résultats, vérification et installation d'une mise à jour, « Rétablir les réglages par
-défaut » et changement de langue pendant une conversion, fenêtre principale fermée avec les Réglages ouverts
-(Fichier et Présentation désactivés) si ce cas n'a pas été couvert, Cmd+Q pendant une conversion. Windows et
-Linux de bureau restent entièrement à vérifier.
+pastilles de fichier de l'écran Résultats, « Rétablir les réglages par défaut » et changement de langue pendant une
+conversion, fenêtre principale fermée avec les Réglages ouverts (Fichier et Présentation désactivés) si ce cas n'a
+pas été couvert, Cmd+Q pendant une conversion. Windows et Linux de bureau restent entièrement à vérifier.
+(Vérification et installation d'une mise à jour : faites au lot 5 en recette native réelle sur macOS Apple Silicon et
+Linux AppImage.)
 
 Le 26 novembre 2026, sur Apple Silicon, avec une compilation de développement (commit `a3b6218`, lot 4B),
 l'utilisateur a testé et validé dans l'Aperçu avancé :
@@ -108,7 +109,8 @@ Vérifiés dans un navigateur de test, sans réseau ni Tauri. À refaire dans l'
   navigateur, le catalogue a été simulé en mémoire avec des familles installées localement ;
 - Résultats : « Ouvrir le dossier » et les pastilles de fichier, qui ouvrent l'emplacement du fichier dans le Finder,
   l'Explorateur ou le gestionnaire de fichiers ;
-- À propos : vérification et installation d'une mise à jour, dont les états n'ont été vus qu'en simulation ;
+- À propos : vérification et installation d'une mise à jour (faites au lot 5 en recette native réelle sur macOS
+  Apple Silicon et Linux AppImage ; restent macOS Intel, Windows et Linux `.deb` et `.rpm`) ;
 - fenêtre Réglages à sa taille minimale (520 × 560) avec la barre de titre native.
 
 ## Faiblesses préexistantes relevées au lot 3B (non corrigées)
@@ -588,7 +590,7 @@ automatiques, et les points « Avant publication » de `ROADMAP.md` restent ouve
 - Windows (WebView2) et un bureau Linux réel : retouches chromatiques, champ du chemin, réinitialisation, contrôles
   désactivés pendant une conversion réelle, fichiers renommés, EOT d'une police variable.
 
-## Lot 5 : mises à jour (validé, commit du lot 5)
+## Lot 5 : mises à jour (validé, commit `7c79166`)
 
 Autorisé après la recette native macOS du lot 4E. Détail de l'architecture, de la signature, du manifeste, de la
 transition depuis la 1.5.5 et du protocole de mise à jour réelle : `MISES-A-JOUR.md`.
@@ -740,21 +742,58 @@ seule version de l'application affichée dans l'interface. Contrôles ciblés :
   développement, l'interface servie module par module par Vite laisse la ligne vide une à deux secondes à
   l'ouverture des Réglages ; en compilation de publication (recette réelle), le panneau était rempli dès la première
   lecture, une seconde après l'ouverture.
-- AppImages de recette non recompilées pour cette correction d'affichage : à vérifier pendant la recette macOS
-  (version de recette attendue dans « À propos »).
+- AppImages de recette non recompilées pour cette correction d'affichage : vérifié pendant la recette native macOS
+  (versions de recette affichées correctement, ci-dessous).
 
 `npm run check` sans erreur. `scripts/latest-json.mjs` conservé comme garde contre l'ancienne commande. Clé de test,
 autorité et certificats de la recette Linux supprimés ; compilations de recette supprimées.
 
-### Restant avant publication
+### Recette native macOS Apple Silicon (28 novembre 2026)
 
-- macOS Apple Silicon : recette réelle dans un compte utilisateur dédié (protocole dans `MISES-A-JOUR.md`), version de
-  recette attendue dans « À propos ».
-- macOS Intel, Windows (NSIS et MSI) et bureau Linux réel (session graphique, `.deb` et `.rpm` avec pkexec) :
-  déroulés natifs de mise à jour non exécutés.
+Réalisée par l'utilisateur sur un compte macOS standard dédié, à partir du commit
+`7c7916696164df5722071665d789465c5c510d0c`, selon le protocole de `MISES-A-JOUR.md`. 14 sur 14, aucune
+modification du code nécessaire :
+
+- deux compilations de publication distinctes, `1.6.0-recette.1` et `1.6.0-recette.2` ;
+- clé de signature temporaire distincte de la clé de production ;
+- manifeste fabriqué et validé cryptographiquement ;
+- serveur HTTPS local avec certificat temporaire approuvé dans le trousseau personnel du compte de recette ;
+- détection automatique de la mise à jour ;
+- versions natives et notes trilingues affichées correctement (la correction de la version de « À propos » est ainsi
+  vérifiée en compilation de publication) ;
+- téléchargement et installation réels, sans simulation ;
+- redémarrage sur la version B ;
+- recherche suivante confirmant que Fontshift est à jour ;
+- thème Burgundy & Blush, mode sombre, langue française, options de conversion et fichiers convertis conservés ;
+- serveur arrêté et certificat temporaire retiré.
+
+### Bilan du lot 5
+
+**Validations acquises**
+
+- Réservation atomique conversion, installation et redémarrage : tests Rust 11 sur 11, natifs Linux 22 sur 22
+  (installation simulée), session 1 du banc natif rejouée 39 sur 39.
+- Manifeste strict et adresses versionnées : banc de la ligne de commande 45 sur 45.
+- Interface (états, thèmes, langues, tailles minimales, accessibilité) : simulée dans Chrome 51 sur 51 ; natifs Linux
+  (programme réel, installation simulée) 46 sur 46.
+- Mise à jour réelle signée, recette native, sans simulation :
+  - Linux AppImage, 26 novembre 2026 : 23 sur 23 (A → B, artefact altéré refusé, redémarrage réel, préférences et
+    options conservées) ;
+  - macOS Apple Silicon, 28 novembre 2026 : 14 sur 14.
+- Curseurs Lemon clair (partie parcourue #D5F855, pastille blanche) : validés.
+- Version de l'application dans « À propos » : lue côté natif, vérifiée en simulation et sur macOS en publication.
+
+**Tests natifs de mise à jour restant à réaliser** (protocole de `MISES-A-JOUR.md`)
+
+- macOS Intel (`.app.tar.gz` Intel).
+- Windows NSIS (`.exe`, installation passive : fermeture puis relance par l'installeur) et Windows MSI.
+- Linux `.deb` et `.rpm` sur un bureau réel (session graphique, installation par pkexec).
+
+**Prérequis de publication liés aux mises à jour**
+
 - Correspondance de la clé de production : commandes `keyid` et `verify` sur un artefact signé par une exécution
   « Publication » (`MISES-A-JOUR.md`).
 - Notes de version définitives `notes-de-version/1.6.0.txt` (FR, EN, ES) : reportées au lot 6, obligatoires avant
   l'étiquette ; `latest.json` de la 1.6.0 à publier avec elle.
 - Refus d'une adresse HTTP par une compilation de publication : comportement du greffon vérifié dans son code, non
-  exécuté.
+  exécuté (risque faible : l'adresse de production est en HTTPS).

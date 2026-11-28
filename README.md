@@ -44,10 +44,11 @@ en français, anglais et espagnol.
 - **Réglages** (fenêtre séparée) : thème, apparence (clair, sombre, système) et langue
   (système, français, anglais, espagnol), indépendants, enregistrés automatiquement,
   appliqués aussitôt à toutes les fenêtres. Changer de langue n'interrompt pas une conversion.
-- **Mises à jour automatiques** : voir plus bas. En veille tant qu'aucune adresse n'est configurée.
+- **Mises à jour** : vérification automatique au démarrage et recherche manuelle dans Réglages ›
+  À propos ; rien n'est installé ni redémarré sans l'accord de l'utilisateur (voir plus bas).
 
-Toute la conversion est locale : seuls le catalogue Google Fonts et, une fois configurée,
-la vérification des mises à jour utilisent le réseau.
+Toute la conversion est locale : seuls le catalogue Google Fonts et la vérification des mises à jour
+utilisent le réseau.
 
 ## Architecture
 
@@ -125,26 +126,25 @@ macOS 13 minimum (moteur WebAssembly dans WKWebView), Windows 10/11 (WebView2), 
 
 ## Publier et mettre à jour
 
-La compilation (GitHub Actions › Publication › Run workflow) produit les installeurs des quatre
-plateformes, puis le lot `fontshift-telechargements` : installeurs sous des noms fixes,
-`version.json` et, quand tout est configuré, `latest.json` et les archives macOS de mise à jour.
+La compilation (GitHub Actions › Publication) produit les installeurs des quatre plateformes, puis
+le lot `fontshift-telechargements` (installeurs sous des noms fixes et `version.json`) et, avec la
+clé de mise à jour, le lot `fontshift-mises-a-jour` (`updates/<version>/` et `updates/latest.json`).
 
-**Mises à jour automatiques.** Au lancement, Fontshift lit `latest.json` ; si une version plus récente
-existe, un bandeau discret s'affiche dans la barre latérale (et dans Réglages › À propos).
-L'application télécharge la mise à jour, vérifie sa signature, l'installe puis redémarre.
-macOS, Windows (installeur NSIS ou MSI) et Linux (AppImage, .deb et .rpm) sont pris en charge.
+**Mises à jour automatiques.** Fontshift lit `https://fontshift.app/updates/latest.json` peu après
+le démarrage (et à la demande dans Réglages › À propos) ; si une version plus récente existe, une
+carte discrète s'affiche dans la barre latérale. L'application télécharge la mise à jour, vérifie
+sa signature et l'installe ; le redémarrage reste au choix de l'utilisateur (sous Windows,
+l'installeur ferme puis relance Fontshift). macOS, Windows (NSIS ou MSI) et Linux (AppImage,
+.deb et .rpm) sont pris en charge. Architecture, fabrication du manifeste, ordre de publication,
+clé de signature et protocole de recette : `MISES-A-JOUR.md`.
 
-1. Adresse : renseigner l'URL complète de `latest.json` dans `src-tauri/tauri.conf.json` >
-   `plugins.updater.endpoints` (HTTPS obligatoire). Les installeurs doivent être déposés dans le
-   même dossier que `latest.json`. Tant que la liste est vide, aucune vérification n'a lieu
-   et rien n'apparaît dans l'interface.
-2. Clé de signature : secrets du dépôt `TAURI_SIGNING_PRIVATE_KEY` (contenu du fichier `.key`) et
-   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. La clé publique correspondante est dans `tauri.conf.json`.
-   Sans ces secrets, la compilation fonctionne mais ne produit pas de fichiers de mise à jour.
+1. Clé de signature : secrets du dépôt `TAURI_SIGNING_PRIVATE_KEY` et
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` ; la clé publique correspondante est dans `tauri.conf.json`.
+   Une étiquette `v*` sans ces secrets fait échouer la compilation.
    **Si la clé privée est perdue, les applications installées ne pourront plus être mises à jour.**
-3. À chaque version : augmenter le numéro (package.json, tauri.conf.json, Cargo.toml), lancer la
-   compilation, puis déposer tout le contenu du lot sur le site (installeurs, archives `.app.tar.gz`,
-   `latest.json`).
+2. À chaque version : augmenter le numéro (package.json, tauri.conf.json, Cargo.toml), rédiger
+   `notes-de-version/<version>.txt` (français, anglais, espagnol), compiler, puis déposer
+   `updates/<version>/` sur le site et `updates/latest.json` en dernier.
 
 **Signature macOS.** Avec les secrets `APPLE_CERTIFICATE` (certificat Developer ID Application en
 base64), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY` (« Developer ID Application: Nom (TEAMID) »),
