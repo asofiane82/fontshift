@@ -925,3 +925,54 @@ Incident non reproductible du téléchargement interrompu (lot 5) : surveillance
 `npm run check` sans erreur ; `cargo clippy` sans avertissement ; tests Rust 13 sur 13 (dont l'adresse du site selon
 la langue et la sortie sur un clic explicite seulement) ; banc du moteur CPython et Pyodide réussi ; `npm run build`
 réussi.
+
+## Lot 6B.1 : infrastructure de recette multiplateforme (prototype)
+
+Workflow `.github/workflows/recette.yml`, indépendant de « Publication » : `workflow_dispatch` seulement, jeton en
+lecture (`contents: read`), aucun secret référencé, runners standard, actions épinglées par empreinte de commit,
+concurrence limitée à une campagne, durées maximales par job. Banc partagé `e2e/recette/` (voir son `LISEZMOI.md`).
+- Compilation (ubuntu-22.04, comme « Publication ») : clé de test créée puis supprimée dans le job ; A et B signées ;
+  seuls les installeurs, leurs signatures et la configuration publique passent aux jobs suivants (garde contre toute
+  clé ou certificat privé avant chaque dépôt d'artefact).
+- Scénarios (ubuntu-24.04) : `.deb` voie pkexec (règle polkit de recette limitée au compte « recette » et à
+  `dpkg -i` du paquet de mise à jour), `.deb` voie sudo (règle sudoers limitée à la même commande), AppImage
+  (réutilisation du banc seulement). Autorité HTTPS propre à chaque job. Rapport réussi, échoué, partiel ou non
+  couvert ; résumé de la campagne.
+
+Exécution locale du prototype (machine Ubuntu 24.04 jetable, sans systemd : D-Bus système et polkitd lancés à la main ;
+compilations de publication A et B signées par une clé de test supprimée ensuite) :
+- `.deb`, voie pkexec : 19 réussis, 1 non couvert (dialogue de mot de passe réel) ; voie prouvée par le journal de la
+  règle polkit, sudo inutilisé ; `/usr/bin/fontshift` identique au binaire extrait de B ; paquet 1.6.0-recette.2.
+- `.deb`, voie sudo : 19 réussis, 1 non couvert (zenity ou kdialog) ; voie prouvée par le journal sudo de recette,
+  règle polkit inutilisée.
+- AppImage : 18 réussis (même parcours, aucune adaptation du banc).
+- Contrôles de chaque parcours : manifeste servi en HTTPS ; A installée par son installeur ; compilation de
+  publication sans simulation ; vérification automatique ; préférences choisies dans Réglages ; conversion réelle ;
+  artefact altéré refusé (A intacte) ; téléchargement réel suivi ; B installée ; « Redémarrer maintenant » ;
+  redémarrage réel ; B relancée (version, préférences et options conservées, aucune nouvelle mise à jour).
+- Témoins négatifs : sans aucune voie préparée, l'installation échoue (« install »), A reste en place, le banc
+  rapporte « échoué » ; polkitd lancé par D-Bus avec `--no-debug` n'écrit pas le journal de la règle : la voie est
+  alors « partielle » (preuve absente), jamais « réussie » par défaut. En CI, le journal de pkexec
+  (« Executing command ») complète celui de la règle.
+- Limites : le runner n'est pas une session de bureau ; dialogue de mot de passe réel, zenity et kdialog restent à
+  valider à la main ; la compilation locale était sous Ubuntu 24.04 (CI : 22.04, comme « Publication »).
+- Corrections demandées avant le commit :
+  - dépôts d'artefacts : chaque `upload-artifact` (installeurs, journaux de compilation, résultats `.deb` et
+    AppImage) n'a lieu que si l'étape de son garde a réussi, et ne dépose que le dossier validé créé par le garde
+    en cas de succès ; journaux masqués avant le garde ; clé supprimée à la sortie de `compiler.sh` quelle qu'elle
+    soit, extraits affichés masqués ;
+  - rapports : marqueur de fin, contrôles obligatoires et limites déclarées par scénario, doublons et statuts
+    inconnus refusés, verdict sur le périmètre distinct des contrôles non couverts ; campagne vide refusée par le
+    plan et par le résumé ;
+  - dernières sécurisations : le garde distingue les codes de grep (0 motif trouvé, 1 aucun motif, autre : erreur)
+    et refuse toute inspection incomplète (erreur de lecture ou de parcours, lien symbolique, fichier spécial) ; le
+    contrôle de publication vérifie chaque chemin ajouté ou modifié sous son propre nom, même quand l'objet Git est
+    dédupliqué (contenu déjà public réutilisé sous un nom sensible, renommage, même contenu sous deux noms) ;
+  - témoins négatifs (`temoins.py`, 60 sur 60, lancés par le job « plan ») ; chacune des 16 protections retirée
+    tour à tour fait échouer au moins un témoin ; rapports réels du prototype acceptés, rapport réel tronqué refusé ;
+  - contrôle de confidentialité avant push (`scripts/controle-publication.py`) : tous les commits, chaque chemin
+    ajouté ou modifié et tous les nouveaux objets, fichiers supprimés ensuite compris, messages et adresses de
+    commit, sans afficher aucune valeur ; plage `448daac..3986e07` (12 commits, 246 chemins, 241 objets de
+    fichier) : aucun constat.
+- Aucune exécution GitHub Actions à ce stade : un lancement manuel exige le workflow sur la branche par défaut
+  (push sur autorisation, selon la procédure de push contrôlée).

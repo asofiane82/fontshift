@@ -1,0 +1,264 @@
+name: Recette
+
+# Recette multiplateforme (lot 6B), indépendante de « Publication » : lancement manuel seulement (onglet Actions ›
+# Recette › Run workflow), aucun secret ni aucune clé de production, jeton en lecture seule, runners standard.
+# - Chaque compilation de recette est signée par une clé de TEST créée dans le job de compilation et supprimée avant
+#   la fin de ce job ; seuls passent aux jobs suivants les installeurs de recette, leurs signatures et la configuration
+#   publique (versions, adresse locale, clé publique de test).
+# - Chaque job de scénario crée sa propre autorité HTTPS de recette, transmise à l'application par SSL_CERT_FILE.
+# - Les artefacts d'un dépôt public sont lisibles par tout utilisateur connecté. Chaque dépôt n'a lieu que si son
+#   garde a réussi (garde_artefact.sh : aucune clé, aucun certificat privé) : condition sur le résultat de l'étape du
+#   garde, et dossier validé créé par le garde seulement en cas de succès. Journaux masqués (masquer.py) avant le
+#   garde. Conservation : 1 jour (installeurs) ou 7 jours (résultats).
+# - Actions épinglées par empreinte complète de commit (étiquette indiquée en commentaire).
+# - Rapport : contrôles réussis, échoués, partiels ou non couverts ; une compilation réussie n'est jamais comptée
+#   comme une recette réussie.
+# Lot 6B.1 : Linux .deb (voies pkexec et sudo) et AppImage (réutilisation du banc). Banc : e2e/recette/.
+on:
+  workflow_dispatch:
+    inputs:
+      deb_pkexec:
+        description: 'Linux .deb, voie pkexec (règle polkit de recette, jamais le dialogue réel)'
+        type: boolean
+        default: true
+      deb_sudo:
+        description: 'Linux .deb, voie sudo (règle sudoers de recette)'
+        type: boolean
+        default: true
+      appimage:
+        description: 'Linux AppImage : réutilisation du banc, parcours essentiel (campagne acquise au lot 5)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: recette
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  plan:
+    name: Plan de la campagne et témoins du banc
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      voies: ${{ steps.plan.outputs.voies }}
+      attendus: ${{ steps.plan.outputs.attendus }}
+    steps:
+      - id: plan
+        env:
+          DEB_PKEXEC: ${{ inputs.deb_pkexec }}
+          DEB_SUDO: ${{ inputs.deb_sudo }}
+          APPIMAGE: ${{ inputs.appimage }}
+        run: |
+          voies=(); attendus=()
+          [ "$DEB_PKEXEC" = true ] && voies+=('"pkexec"') && attendus+=(linux-deb-pkexec)
+          [ "$DEB_SUDO" = true ] && voies+=('"sudo"') && attendus+=(linux-deb-sudo)
+          [ "$APPIMAGE" = true ] && attendus+=(linux-appimage)
+          if [ ${#attendus[@]} -eq 0 ]; then
+            echo "::error::Campagne refusée : aucun scénario sélectionné."
+            exit 1
+          fi
+          echo "voies=[$(IFS=,; echo "${voies[*]}")]" >> "$GITHUB_OUTPUT"
+          echo "attendus=$(IFS=,; echo "${attendus[*]}")" >> "$GITHUB_OUTPUT"
+          echo "Scénarios : ${attendus[*]}"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            e2e/recette
+            .github/workflows
+            scripts/controle-publication.py
+          sparse-checkout-cone-mode: false
+      - name: Témoins du banc (garde des artefacts, masquage, rapports, conditions de dépôt)
+        run: |
+          sudo apt-get update && sudo apt-get install -y python3-yaml
+          /usr/bin/python3 e2e/recette/temoins.py
+
+  compilation-linux:
+    name: Compilation Linux A et B (clé de test)
+    needs: plan
+    # Même image que les installeurs Linux du workflow « Publication ».
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Garde (aucune variable de signature)
+        run: |
+          if env | grep -qE '^(TAURI_SIGNING_|APPLE_)'; then echo "::error::variable de signature présente"; exit 1; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - name: Rust (rustup du runner)
+        run: rustup update stable --no-self-update && rustup default stable && cargo --version
+      - name: Dépendances de compilation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+      - run: npm ci
+      - name: Clé de test et configurations A et B
+        run: python3 e2e/recette/preparer.py --cle --formats deb,appimage
+      - name: Compiler A et B (la clé de test est supprimée à la fin)
+        run: bash e2e/recette/compiler.sh
+      - name: Garde du lot de recette (installeurs, signatures, configuration publique)
+        id: garde-lot
+        run: |
+          R="$RUNNER_TEMP/fontshift-recette"
+          test ! -e "$R/cle" || { echo "::error::clé de test encore présente"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/lot-brut"
+          cp -r "$R/builds" "$R/conf" "$R/etat.json" "$RUNNER_TEMP/lot-brut/"
+          bash e2e/recette/garde_artefact.sh "$RUNNER_TEMP/lot-brut" "$RUNNER_TEMP/lot-valide"
+      - if: steps.garde-lot.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recette-linux-installeurs
+          path: ${{ runner.temp }}/lot-valide
+          retention-days: 1
+          if-no-files-found: error
+      - name: Garde des journaux de compilation (masqués)
+        id: garde-journaux
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/journaux-brut"
+          cp -r "$RUNNER_TEMP/fontshift-recette/journaux/." "$RUNNER_TEMP/journaux-brut/" 2>/dev/null || true
+          find "$RUNNER_TEMP/journaux-brut" -type f -exec python3 e2e/recette/masquer.py --fichiers {} +
+          bash e2e/recette/garde_artefact.sh "$RUNNER_TEMP/journaux-brut" "$RUNNER_TEMP/journaux-valides"
+      - if: always() && steps.garde-journaux.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recette-linux-compilation-journaux
+          path: ${{ runner.temp }}/journaux-valides
+          retention-days: 7
+          if-no-files-found: ignore
+
+  deb:
+    name: Linux .deb, voie ${{ matrix.voie }}
+    needs: [plan, compilation-linux]
+    if: needs.plan.outputs.voies != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        voie: ${{ fromJSON(needs.plan.outputs.voies) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: recette-linux-installeurs
+          path: ${{ runner.temp }}/fontshift-recette
+      - name: Outils de pilotage (Xvfb, WebKitWebDriver, Selenium, tauri-driver)
+        env:
+          VOIE: ${{ matrix.voie }}
+        run: |
+          sudo apt-get update
+          paquets=(xvfb webkit2gtk-driver python3-selenium)
+          [ "$VOIE" = pkexec ] && paquets+=(pkexec polkitd)
+          sudo apt-get install -y "${paquets[@]}"
+          cargo install tauri-driver --locked --version 2.1.0
+          sudo install -m 755 "$HOME/.cargo/bin/tauri-driver" /usr/local/bin/tauri-driver
+      - name: Voie d'installation ${{ matrix.voie }} (compte « recette »)
+        env:
+          VOIE: ${{ matrix.voie }}
+        run: sudo bash e2e/recette/voie_linux.sh "$VOIE"
+      - name: Autorité HTTPS de recette
+        run: /usr/bin/python3 e2e/recette/preparer.py --tls
+      - name: Scénario
+        env:
+          VOIE: ${{ matrix.voie }}
+        run: /usr/bin/python3 e2e/recette/scenario_deb.py --voie "$VOIE"
+      - name: Garde des résultats (rapport, captures, journaux masqués)
+        id: garde-resultats
+        if: always()
+        run: |
+          R="$RUNNER_TEMP/fontshift-recette"; O="$RUNNER_TEMP/resultats-brut"
+          mkdir -p "$O/journaux"
+          for d in rapports captures journaux; do cp -r "$R/$d" "$O/" 2>/dev/null || true; done
+          sudo journalctl -o short-iso --since "-60min" _COMM=pkexec _COMM=sudo > "$O/journaux/journal-pkexec-sudo.log" 2>/dev/null || true
+          find "$O" -type f \( -name '*.log' -o -name '*.json' -o -name '*.txt' \) -exec python3 e2e/recette/masquer.py --fichiers {} +
+          bash e2e/recette/garde_artefact.sh "$O" "$RUNNER_TEMP/resultats-valides"
+      - if: always() && steps.garde-resultats.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recette-linux-deb-${{ matrix.voie }}-resultats
+          path: ${{ runner.temp }}/resultats-valides
+          retention-days: 7
+          if-no-files-found: warn
+
+  appimage:
+    name: Linux AppImage (réutilisation du banc)
+    needs: [plan, compilation-linux]
+    if: inputs.appimage
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: recette-linux-installeurs
+          path: ${{ runner.temp }}/fontshift-recette
+      - name: Outils de pilotage (Xvfb, WebKitWebDriver, Selenium, tauri-driver)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb webkit2gtk-driver python3-selenium
+          cargo install tauri-driver --locked --version 2.1.0
+      - name: Autorité HTTPS de recette
+        run: /usr/bin/python3 e2e/recette/preparer.py --tls
+      - name: Scénario
+        run: /usr/bin/python3 e2e/recette/scenario_appimage.py
+      - name: Garde des résultats (rapport, captures, journaux masqués)
+        id: garde-resultats
+        if: always()
+        run: |
+          R="$RUNNER_TEMP/fontshift-recette"; O="$RUNNER_TEMP/resultats-brut"
+          mkdir -p "$O"
+          for d in rapports captures journaux; do cp -r "$R/$d" "$O/" 2>/dev/null || true; done
+          find "$O" -type f \( -name '*.log' -o -name '*.json' -o -name '*.txt' \) -exec python3 e2e/recette/masquer.py --fichiers {} +
+          bash e2e/recette/garde_artefact.sh "$O" "$RUNNER_TEMP/resultats-valides"
+      - if: always() && steps.garde-resultats.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recette-linux-appimage-resultats
+          path: ${{ runner.temp }}/resultats-valides
+          retention-days: 7
+          if-no-files-found: warn
+
+  resume:
+    name: Résumé de la campagne
+    needs: [plan, compilation-linux, deb, appimage]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: e2e/recette
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: recette-*-resultats
+          path: ${{ runner.temp }}/resultats
+      - name: Résumé (réussi, échoué, partiel, non couvert)
+        env:
+          ATTENDUS: ${{ needs.plan.outputs.attendus }}
+        run: python3 e2e/recette/resume.py "$RUNNER_TEMP/resultats" --attendus "$ATTENDUS"
