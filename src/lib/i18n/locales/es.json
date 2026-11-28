@@ -182,6 +182,7 @@
     "add": "Añadir {name}",
     "addShort": "Añadir",
     "added": "Añadida",
+    "addedFamily": "Añadida: {name}",
     "removeFamily": "Quitar {name}",
     "emptyTitle": "Ninguna familia coincide",
     "emptyBody": "Prueba otro nombre u otra categoría.",
@@ -301,7 +302,6 @@
     "emptyTitle": "Aún no hay resultados",
     "emptyBody": "Inicia una conversión: aquí aparecerán los archivos generados y su código de integración.",
     "notes": "Observaciones",
-    "cssFile": "Hoja de estilos",
     "filesCount": "{count, plural, one {# archivo} other {# archivos}}",
     "fromMerged": "fusión de {count} archivos: {files}",
     "gainLabel": "Variación de peso",
@@ -356,7 +356,7 @@
     "howWindows": "Fontshift descarga la actualización y verifica su firma. Al instalarla, Fontshift se cerrará y volverá a abrirse: las fuentes cargadas y los resultados mostrados se cerrarán; tus archivos convertidos y tus ajustes se conservan.",
     "busy": "Hay una conversión en curso: la actualización podrá instalarse cuando termine.",
     "convBlockedTitle": "Conversión no iniciada",
-    "convBlockedBody": "Se está instalando una actualización de Fontshift. Vuelva a iniciar la conversión en un momento; sus fuentes y ajustes se conservan.",
+    "convBlockedBody": "Se está instalando una actualización de Fontshift. Vuelve a iniciar la conversión en un momento; tus fuentes y tus ajustes se conservan.",
     "ready": "Actualización descargada y firma verificada. Se instalará sin reiniciar Fontshift.",
     "readyWindows": "Actualización descargada y firma verificada. Al instalarla, Fontshift se cerrará y volverá a abrirse.",
     "done": "Fontshift {version} está instalado. Reinicia para usarlo; si no, se abrirá la próxima vez que inicies Fontshift.",
@@ -455,6 +455,13 @@
     "minimize": "Minimizar",
     "zoom": "Zoom",
     "bringAllToFront": "Traer todo al frente",
-    "help": "Ayuda"
+    "help": "Ayuda",
+    "website": "Sitio web de Fontshift",
+    "confirmTitle": "Hay una conversión en curso",
+    "confirmQuitBody": "Si sales de Fontshift ahora, la conversión se interrumpirá. Los archivos ya guardados se conservan; los demás no se crearán.",
+    "confirmCloseBody": "Si cierras esta ventana ahora, la conversión se interrumpirá. Los archivos ya guardados se conservan; los demás no se crearán.",
+    "confirmQuit": "Salir",
+    "confirmClose": "Cerrar ventana",
+    "confirmContinue": "Continuar la conversión"
   }
 }

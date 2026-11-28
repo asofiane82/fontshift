@@ -53,6 +53,15 @@ res = E.convert(data, "x.woff2", json.dumps({"formats": ["ttf"], "instances": [{
 f = TTFont(io.BytesIO(res["outputs"][0]["data"]))
 check("fvar" not in f and f["OS/2"].usWeightClass == 600, f"instance précise : {res['outputs'][0]['name']} poids {f['OS/2'].usWeightClass} nom {f['name'].getDebugName(4)}")
 
+# Positions libres : noms distincts pour des positions distinctes (point décimal et signe moins gardés dans le fichier),
+# noms entiers inchangés.
+names = ["wght350", "wght400.5", "wght40.05", "GRAD-50 wght400", "GRAD50 wght400"]
+res = E.convert(data, "x.woff2", json.dumps({"formats": ["ttf"], "instances": [{"name": n, "coords": {"wght": 450}} for n in names]}))
+files = [o["name"] for o in res["outputs"]]
+inner = [TTFont(io.BytesIO(o["data"]))["name"].getDebugName(17) or TTFont(io.BytesIO(o["data"]))["name"].getDebugName(2) for o in res["outputs"]]
+check(len(set(files)) == len(names) and files[0] == "PlayfairDisplay-wght350.ttf" and "PlayfairDisplay-GRAD-50wght400.ttf" in files,
+      f"positions libres : fichiers distincts {files}, noms internes {inner}")
+
 # Aller-retour OTF (CFF) -> TTF / WOFF2
 otf = open(os.path.join(OUT, "PlayfairDisplay-Bold.otf"), "rb").read() if os.path.exists(os.path.join(OUT, "PlayfairDisplay-Bold.otf")) else None
 if otf:

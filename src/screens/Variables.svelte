@@ -255,7 +255,11 @@
     let spec: ExportSpec = { kind: 'keep' };
     if (exportKind === 'all') spec = { kind: 'all' };
     if (exportKind === 'pos') {
-      const name = matching?.name || axes.map((a) => `${a.tag}${Math.round(pos[a.tag])}`).join(' ');
+      // Nom de la position : coordonnées au centième (pas des curseurs), sans zéros inutiles ; deux positions
+      // distinctes des curseurs ne portent jamais le même nom (« ital0.5 », « GRAD-50 »), le moteur gardant point et
+      // signe moins. Une valeur hors grille (valeur par défaut d'un axe au millième, rare) est arrondie : un homonyme
+      // éventuel est enregistré sous « Nom (2) », jamais écrasé (write_file choisit toujours un nom libre).
+      const name = matching?.name || axes.map((a) => `${a.tag}${Math.round(pos[a.tag] * 100) / 100 + 0}`).join(' ');
       spec = { kind: 'instance', instance: { name, coords: { ...pos } } };
     }
     session.addDerived(font.id, spec);
@@ -343,7 +347,9 @@
               onchange={(v) => (chosenId = v)}
             >
               {#snippet lead()}
-                <span class="flex size-8 shrink-0 items-center justify-center rounded-chip bg-sunken text-[16px] text-fg" style:font-family={font?.previewFamily ?? 'inherit'}>Aa</span>
+                <!-- Échantillon décoratif dans la police : dessiné par un pseudo-élément, hors du nom accessible du
+                     sélecteur (« Police » et la police choisie, WCAG 2.5.3). -->
+                <span aria-hidden="true" class="flex size-8 shrink-0 items-center justify-center rounded-chip bg-sunken text-[16px] text-fg before:content-['Aa']" style:font-family={font?.previewFamily ?? 'inherit'}></span>
               {/snippet}
             </Select>
           </div>
@@ -503,7 +509,7 @@
                 <span role="status" class="sr-only">{copied ? t('vf.copied') : ''}</span>
               </div>
               <!-- Lignes longues repliées avec retrait (comme dans Résultats) : pas de défilement horizontal dans le bloc. -->
-              <pre data-selectable class="m-0 px-4 py-3 font-mono text-[13px] leading-[1.6] text-code-text">{#each highlight(cssText) as ln, i (i)}<span class="block whitespace-pre-wrap [overflow-wrap:anywhere]" style:padding-left="2ch" style:text-indent="-2ch">{#each ln as part, j (j)}<span class={COLORS[part.k]}>{part.text}</span>{/each}</span>{/each}</pre>
+              <pre data-selectable class="m-0 px-4 py-3 font-mono text-[13px] leading-[1.6] text-code-text">{#each highlight(cssText) as ln, i (i)}<span class="block whitespace-pre-wrap [overflow-wrap:anywhere]" style:padding-left="2ch" style:text-indent="-2ch">{#each ln as part, j (j)}<span class={COLORS[part.k]}>{part.text}</span>{:else}<br />{/each}</span>{/each}</pre>
               <p class="m-0 flex items-start gap-2 border-t border-line px-4 py-2.5 text-caption text-fg-muted">
                 <Icon name="info" size={15} class="mt-px shrink-0" />{t('vf.cssNote')}
               </p>

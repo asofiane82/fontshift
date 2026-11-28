@@ -6,7 +6,9 @@ aucune télémétrie, aucun service payant.
 ## Architecture
 
 - **Adresse du manifeste** (permanente) : `https://fontshift.app/updates/latest.json` (`src-tauri/tauri.conf.json`,
-  `plugins.updater.endpoints`). HTTPS obligatoire : une compilation de publication refuse toute autre adresse. Aucune
+  `plugins.updater.endpoints`). HTTPS obligatoire : une compilation de publication configurée avec une autre adresse ne
+  démarre pas (greffon refusé à l'initialisation, vérifié au lot 6A) ; une adresse d'installeur en HTTP dans le
+  manifeste n'est que signalée par le greffon, c'est le générateur du manifeste qui la refuse. Aucune
   variable dans l'adresse, aucun en-tête ajouté : le serveur ne reçoit que la requête du fichier.
 - **Adresses des installeurs** (versionnées) : `https://fontshift.app/updates/<version>/<nom fixe>`, par exemple
   `https://fontshift.app/updates/1.6.0/Fontshift-macOS-Apple-Silicon.app.tar.gz`. Noms fixes inchangés (ceux de la page
@@ -122,6 +124,8 @@ apparence, langue, options de conversion). Les versions suivantes passent par le
 - Clé publique configurée : identifiant `A8FB709CA44EBE03` (inchangée depuis la 1.5.0).
 - Clé privée : secret du dépôt uniquement. Jamais affichée, exportée, régénérée ni recherchée ; aucune des commandes
   ci-dessous ne la lit.
+- Correspondance vérifiée par l'utilisateur sur l'artefact officiel macOS 1.5.5 : identifiant `A8FB709CA44EBE03`,
+  signature cryptographique valide. Contrôle à renouveler sur les livrables 1.6.0.
 - Correspondance à confirmer sur le Mac, avec un artefact signé par une exécution « Publication » (fichier
   `.app.tar.gz` et sa `.sig`, archive `fontshift-macos-apple-silicon` de l'exécution), depuis le dépôt :
 
@@ -258,7 +262,7 @@ conservés.
 - détection automatique de la mise à jour ;
 - versions natives et notes trilingues affichées correctement (dont la version de recette dans « À propos ») ;
 - téléchargement et installation réels, sans simulation ;
-- redémarrage sur la version B ;
+- redémarrage sur la version B après le clic sur « Redémarrer maintenant » (aucun redémarrage spontané) ;
 - recherche suivante : « Fontshift est à jour » ;
 - thème Burgundy & Blush, mode sombre, langue française, options de conversion et fichiers convertis conservés ;
 - serveur arrêté et certificat temporaire retiré à la fin.

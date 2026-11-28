@@ -557,6 +557,13 @@ def _safe(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9]+", "", text) or "Font"
 
 
+def _safe_position(text: str) -> str:
+    """Nom de fichier d'une position choisie (« opsz14 wght350 », « ital0.5 », « GRAD-50 ») : le point décimal et le
+    signe moins sont gardés, pour que deux positions différentes ne donnent jamais le même fichier. Identique à
+    _safe pour un nom sans point ni signe moins (positions entières, instances nommées usuelles)."""
+    return re.sub(r"[^A-Za-z0-9.-]+", "", text).strip(".-") or "Font"
+
+
 def _css_meta(font: TTFont) -> dict:
     """Valeurs @font-face d'une police (plages pour les axes conservés)."""
     axes = {a.axisTag: a for a in font["fvar"].axes} if "fvar" in font else {}
@@ -637,7 +644,7 @@ def convert(data: bytes, filename: str, options_json: str) -> dict:
         if is_var and explicit:
             for inst in explicit:
                 style = inst.get("name") or "Custom"
-                variants.append((instantiate(font, inst.get("coords") or {}, style), f"{_safe(family)}-{_safe(style)}", False))
+                variants.append((instantiate(font, inst.get("coords") or {}, style), f"{_safe(family)}-{_safe_position(style)}", False))
         elif is_var and opts.get("variable") == "static":
             for inst in font["fvar"].instances:
                 style = _name(font, inst.subfamilyNameID) or "Instance"

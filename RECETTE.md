@@ -98,7 +98,7 @@ Le lot 1 a été vérifié dans un navigateur, où les fenêtres se synchronisen
 - icônes de l'application (lot 2) : Dock et Finder, barre des tâches et menu Démarrer, lanceurs Linux ; vider le
   cache des icônes si l'ancienne icône persiste ;
 - planche des thèmes `design/brand/preview/fontshift-themes.png` à refaire avec `e2e/themes_board.py` : elle montre
-  encore Emerald & Mint.
+  encore Emerald & Mint. Refaite au lot 6A (Lemon par défaut, interface actuelle).
 
 ## Écrans harmonisés au lot 3B
 
@@ -113,13 +113,14 @@ Vérifiés dans un navigateur de test, sans réseau ni Tauri. À refaire dans l'
   Apple Silicon et Linux AppImage ; restent macOS Intel, Windows et Linux `.deb` et `.rpm`) ;
 - fenêtre Réglages à sa taille minimale (520 × 560) avec la barre de titre native.
 
-## Faiblesses préexistantes relevées au lot 3B (non corrigées)
+## Faiblesses préexistantes relevées au lot 3B (corrigées au lot 6A)
 
 - Liste de la conversion : la pastille de fin affiche « ✓ 0 % » sur fond de succès, la coche indiquant que la police
   est convertie et non un gain. Le bilan de la barre d'action et l'écran Résultats restent neutres pour un écart nul.
+  Corrigé au lot 6A.
 - Coloration du code (`src/lib/css.ts`) : une ligne vide est rendue par une espace. Sans effet sur la copie, qui
-  reprend le code d'origine.
-- Clé de traduction `res.cssFile` inutilisée dans les trois langues.
+  reprend le code d'origine. Corrigé au lot 6A (la copie par sélection ajoutait cette espace).
+- Clé de traduction `res.cssFile` inutilisée dans les trois langues. Retirée au lot 6A.
 
 ## Menus natifs et raccourcis clavier (lot 4A)
 
@@ -762,7 +763,7 @@ modification du code nécessaire :
 - versions natives et notes trilingues affichées correctement (la correction de la version de « À propos » est ainsi
   vérifiée en compilation de publication) ;
 - téléchargement et installation réels, sans simulation ;
-- redémarrage sur la version B ;
+- redémarrage sur la version B après le clic sur « Redémarrer maintenant » (aucun redémarrage spontané) ;
 - recherche suivante confirmant que Fontshift est à jour ;
 - thème Burgundy & Blush, mode sombre, langue française, options de conversion et fichiers convertis conservés ;
 - serveur arrêté et certificat temporaire retiré.
@@ -797,3 +798,130 @@ modification du code nécessaire :
   l'étiquette ; `latest.json` de la 1.6.0 à publier avec elle.
 - Refus d'une adresse HTTP par une compilation de publication : comportement du greffon vérifié dans son code, non
   exécuté (risque faible : l'adresse de production est en HTTPS).
+
+## Lot 6A : dernières corrections sous gel fonctionnel
+
+Autorisé après la clôture du lot 5 (commit `03bd041`), finalisé après relecture (action par défaut du dialogue,
+noms des positions, message espagnol, limite macOS). Aucune autre évolution fonctionnelle, graphique ou
+architecturale. Contrôles ciblés : Linux natif (WebKitGTK, application de développement, Xvfb sans gestionnaire de
+fenêtres, clavier et souris réels par XTEST), Chrome (profil temporaire isolé, moteur Pyodide réel), banc du moteur
+(CPython et Pyodide), compilation de publication de contrôle.
+
+### Confirmation avant de quitter ou de fermer pendant une conversion
+
+- « Quitter » devient un élément de l'application, avec le même libellé et le même raccourci : Cmd+Q sous macOS
+  (menu Fontshift), Ctrl+Q sous Linux, menu Fichier sous Windows (sans raccourci : Alt+F4 ferme la fenêtre).
+  L'élément natif quittait sans pouvoir être retenu (`terminate:` sous macOS, `PostQuitMessage` sous Windows).
+- Pendant une conversion réservée (état du lot 5), « Quitter » et la fermeture de la fenêtre principale (bouton,
+  Cmd+W, Alt+F4) ouvrent un dialogue natif : « Une conversion est en cours », « Continuer la conversion » puis
+  « Quitter » ou « Fermer la fenêtre ». Un seul dialogue à la fois. Sans conversion : rien ne change. La fenêtre
+  Réglages se ferme toujours sans dialogue.
+- Action par défaut : « Continuer la conversion ». Entrée et Échap ne quittent jamais ; seul un clic sur « Quitter »
+  ou « Fermer la fenêtre » interrompt la conversion. Possibilités réelles des dialogues natifs (code de
+  tauri-plugin-dialog 2.8.4 et de rfd 0.17.2, sa bibliothèque native) : aucun choix du bouton par défaut ; Entrée
+  active le premier bouton (GTK : premier bouton ciblé ; macOS : premier bouton d'une alerte ; Windows : premier
+  bouton d'un TaskDialog) ; Échap et la fermeture du dialogue rendent « annuler », que le greffon confond avec le
+  second bouton sous Linux et Windows (il aurait donc quitté). Le dialogue est désormais demandé directement à rfd
+  (même version, mêmes fonctions, déjà compilé avec le greffon : `Cargo.lock` gagne une ligne de dépendance, aucun
+  paquet ni version ajouté ou changé) : « Continuer la conversion » en premier, et sortie seulement sur le libellé
+  du bouton cliqué. GTK : appel bloquant sur un fil dédié (l'appel asynchrone de rfd rend « annuler » pour le second
+  bouton comme pour Échap) ; macOS : feuille attachée à la fenêtre, comme avec le greffon, aucun bouton ne répondant à
+  Échap ; Windows : TaskDialog sur un fil dédié, comme avec le greffon. Aucun dialogue web.
+- Avant correction (sonde Linux) : avec l'ordre « Quitter », « Continuer la conversion », Entrée quittait
+  l'application pendant la conversion.
+- Linux natif, 18 sur 18 : Ctrl+Q pendant une conversion (dialogue, conversion maintenue) ; second Ctrl+Q (un seul
+  dialogue) ; Échap ; Entrée (bouton par défaut « Continuer la conversion ») ; fermeture de la fenêtre retenue, puis
+  Entrée, Échap et clic sur « Continuer la conversion » (fenêtre gardée) ; conversion terminée normalement ;
+  Réglages fermés sans dialogue ; « Fermer la fenêtre » confirmé (fenêtre fermée, application terminée, dernière
+  fenêtre) ; espagnol (« Continuar la conversión », « Salir » confirmé) ; sans conversion, Ctrl+Q quitte aussitôt ;
+  lien Aide (trois langues). Une conversion terminée pendant un contrôle compte comme poursuivie (elle dure quelques
+  secondes) ; l'application et la fenêtre sont vérifiées présentes.
+- Limite connue, sans refonte : sous macOS, « Quitter » du menu du Dock, la fermeture de session, l'arrêt et le
+  redémarrage du Mac passent par `terminate:` (tao n'offre pas `applicationShouldTerminate`) et ne sont pas
+  retenus : la conversion s'interrompt sans confirmation, avec le même résultat qu'après « Quitter » confirmé
+  (fichiers déjà enregistrés conservés, les autres non créés, rien d'endommagé). Cmd+Q, le menu Fontshift et la
+  fenêtre (bouton rouge, Cmd+W) sont retenus.
+- À vérifier (lot 6C) : macOS (Cmd+Q, bouton rouge, Cmd+W ; dialogue en feuille, Retour et Échap), Windows (menu
+  Quitter, bouton de fermeture, Alt+F4 ; Entrée et Échap).
+
+### Lien Aide vers le site officiel
+
+- Menu Aide : « Site web de Fontshift » (FR, EN, ES), au-dessus de « À propos » sous Windows et Linux, seul élément
+  du menu Aide de macOS. Adresses fixes selon la langue de l'interface : `https://fontshift.app/fr/`,
+  `https://fontshift.app/es/`, `https://fontshift.app/` (anglais et autres langues).
+- Ouvertes par le côté natif (`tauri-plugin-opener`, appel Rust) : aucune permission d'ouverture d'adresse n'est
+  accordée aux fenêtres, plus strict qu'une permission `opener:allow-open-url` limitée à `https://fontshift.app/*`.
+- Linux natif, 3 sur 3 (navigation au clavier F10, flèches, Entrée ; `xdg-open` remplacé par un script témoin) :
+  adresse française, espagnole et anglaise selon la langue.
+
+### Polices d'aperçu de l'écran Conversion
+
+Fuite confirmée (Chrome) : les polices « ftn-<id> » restaient dans `document.fonts` après le retrait de la liste et
+une nouvelle session (3, puis 6, puis 9 après trois cycles), chacune avec ses octets. Corrigé : une police d'aperçu est
+libérée dès qu'aucune police de la liste (copies « Cette position » comprises) ni aucun résultat affiché ne s'en
+sert. Chrome, 7 sur 7 : trois cycles (3, 2 après un retrait, 0 après une nouvelle session) ; copie qui partage la
+police gardée puis libérée ; aperçus des résultats gardés après une nouvelle session ; libérés quand une conversion
+suivante remplace les résultats.
+
+### Noms des positions exportées
+
+Les coordonnées étaient arrondies à l'entier (« ital0 » pour 0,3 comme pour 0,4) et le moteur retirait aussi le point
+et le signe moins du nom de fichier (« ital0.5 » et « ital0.05 », « GRAD-50 » et « GRAD50 » auraient donné le même
+fichier). Corrigé : coordonnées au centième sans zéros inutiles (interface) ; nom de fichier d'une position choisie
+gardant le point décimal et le signe moins (moteur, `_safe_position`, seul changement du moteur ; identique à
+l'ancien nom pour une position entière ou une instance nommée usuelle). Banc du moteur (CPython et Pyodide) réussi,
+avec un cas ajouté (cinq positions, cinq fichiers). Chrome : police de test à axe ital, positions 0,3 et 0,4 →
+`ItalTest-ital0.3.ttf` et `ItalTest-ital0.4.ttf`, noms internes « ital0.3 » et « ital0.4 ».
+
+Vérification de la précision (sans correction nécessaire) :
+- Pas des curseurs : 0,01 pour une plage de 2 ou moins, 0,5 pour la chasse, 1 sinon ; le centième les représente
+  tous. Balayage de toutes les valeurs atteignables (bornes entières, demies et au centième, 79 218 axes,
+  9,7 millions de valeurs relues comme le navigateur) : aucun nom partagé par deux valeurs.
+- Hors grille : seule une valeur par défaut d'axe au millième (rare) peut être arrondie au nom d'une voisine.
+- Aucun écrasement silencieux possible : le moteur rend une liste (pas de table par nom) ; `write_file` choisit
+  toujours un nom libre (« Nom (2).woff2 », test `finds_free_name`) ; l'écran Résultats et le CSS reprennent le nom
+  réellement écrit. Commentaire de l'interface précisé en ce sens.
+
+### Accessibilité (WCAG 2.5.3)
+
+axe-core 4.14 (`label-content-name-mismatch`), FR, EN, ES : 6 violations → 0.
+- Google Fonts, famille ajoutée : nom accessible « Ajoutée : Inter » (texte visible compris), info-bulle « Retirer
+  Inter » conservée.
+- Aperçu avancé, sélecteur de police : l'échantillon décoratif « Aa » est dessiné par un pseudo-élément, hors du nom
+  accessible ; rendu identique au pixel près (Lemon clair, Burgundy sombre).
+- axe WCAG 2.1 A et AA sur Conversion, Aperçu avancé, Google Fonts et Résultats : aucune violation.
+
+### Autres corrections
+
+- JetBrains Mono : aucun import, aucune règle CSS ; dépendance retirée de `package.json` et de `package-lock.json`
+  (11 lignes, aucune autre modification) ; `npm ls --package-lock-only` et `npm run build` sans erreur.
+- Pastille « ✓ 0 % » : teinte de succès pour une vraie réduction du poids seulement (même règle que le bilan et
+  l'écran Résultats), neutre pour un écart nul ou une hausse ; coche conservée. Chrome, Lemon clair et Burgundy
+  sombre : −42 % succès, 0 % et +12 % neutres, contrastes 5,6:1 à 7,5:1, axe sans violation.
+- Ligne vide du code coloré : mesurée dans Chrome, la copie par sélection ajoutait une espace ; une ligne simplement
+  vide perdait la ligne blanche ; rendue désormais par un saut de ligne (`<br>`), texte copié identique au code,
+  hauteur inchangée (Résultats et Aperçu avancé).
+- Clé `res.cssFile` : inutilisée (aucune clé construite dynamiquement), retirée des trois langues.
+- Espagnol : « Conversión no iniciada » (mise à jour en cours d'installation) tutoyait mal : « Vuelve a iniciar la
+  conversión en un momento; tus fuentes y tus ajustes se conservan. » ; aucune autre forme de vouvoiement dans les
+  textes espagnols (les « su » restants désignent une police ou un fichier).
+- Planche des six thèmes refaite avec `e2e/themes_board.py` (application de développement, interface identique) :
+  Lemon par défaut, interface actuelle, clair et sombre.
+
+### Refus d'une adresse HTTP en compilation de publication
+
+Compilation de publication de contrôle (copie isolée du dépôt, sans paquet ni signature, adresse
+`http://127.0.0.1:8797/latest.json`) : l'application ne démarre pas (« The configured updater endpoint must use a
+secure protocol like `https` », code 134), aucune requête reçue par le serveur. Compilation supprimée après le contrôle.
+Une adresse d'installeur en HTTP dans le manifeste n'est que signalée par le greffon : le générateur du manifeste la
+refuse (lot 5).
+
+### Surveillance
+
+Incident non reproductible du téléchargement interrompu (lot 5) : surveillance seulement, aucune correction.
+
+### Contrôles généraux
+
+`npm run check` sans erreur ; `cargo clippy` sans avertissement ; tests Rust 13 sur 13 (dont l'adresse du site selon
+la langue et la sortie sur un clic explicite seulement) ; banc du moteur CPython et Pyodide réussi ; `npm run build`
+réussi.

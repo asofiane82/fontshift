@@ -613,6 +613,12 @@ pub fn conversion_end(app: AppHandle, token: u64) -> Snapshot {
     })
 }
 
+/// Conversion en cours (au moins une réservation) : la fermeture de la fenêtre principale et la sortie de
+/// l'application demandent une confirmation (voir menu.rs).
+pub fn converting<R: Runtime>(app: &AppHandle<R>) -> bool {
+    app.try_state::<Updates>().is_some() && with(app, |i| !i.locks.conversions.is_empty())
+}
+
 /// Fenêtre fermée ou page rechargée : ses conversions ne peuvent plus être rendues, elles sont libérées.
 pub fn window_gone<R: Runtime>(app: &AppHandle<R>, window: &str) {
     if app.try_state::<Updates>().is_none() {

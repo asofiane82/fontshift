@@ -182,6 +182,7 @@
     "add": "Ajouter {name}",
     "addShort": "Ajouter",
     "added": "Ajoutée",
+    "addedFamily": "Ajoutée : {name}",
     "removeFamily": "Retirer {name}",
     "emptyTitle": "Aucune famille ne correspond",
     "emptyBody": "Essayez un autre nom ou une autre catégorie.",
@@ -301,7 +302,6 @@
     "emptyTitle": "Aucun résultat pour l’instant",
     "emptyBody": "Lancez une conversion : les fichiers générés et leur code d’intégration apparaîtront ici.",
     "notes": "Remarques",
-    "cssFile": "Feuille de style",
     "filesCount": "{count, plural, one {# fichier} other {# fichiers}}",
     "fromMerged": "fusion de {count} fichiers : {files}",
     "gainLabel": "Écart de poids",
@@ -455,6 +455,13 @@
     "minimize": "Placer dans le Dock",
     "zoom": "Réduire/agrandir",
     "bringAllToFront": "Tout ramener au premier plan",
-    "help": "Aide"
+    "help": "Aide",
+    "website": "Site web de Fontshift",
+    "confirmTitle": "Une conversion est en cours",
+    "confirmQuitBody": "Si vous quittez Fontshift maintenant, la conversion sera interrompue. Les fichiers déjà enregistrés sont conservés ; les autres ne seront pas créés.",
+    "confirmCloseBody": "Si vous fermez cette fenêtre maintenant, la conversion sera interrompue. Les fichiers déjà enregistrés sont conservés ; les autres ne seront pas créés.",
+    "confirmQuit": "Quitter",
+    "confirmClose": "Fermer la fenêtre",
+    "confirmContinue": "Continuer la conversion"
   }
 }

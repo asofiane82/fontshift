@@ -131,7 +131,7 @@
                 <button
                   type="button"
                   aria-pressed={on}
-                  aria-label={t(on ? 'gf.removeFamily' : 'gf.add', { name: f.family })}
+                  aria-label={t(on ? 'gf.addedFamily' : 'gf.add', { name: f.family })}
                   title={t(on ? 'gf.removeFamily' : 'gf.add', { name: f.family })}
                   onclick={() => catalog.toggle(f.family)}
                   class="choice min-h-8 shrink-0 gap-1.5 px-2.5 text-small font-semibold whitespace-nowrap"

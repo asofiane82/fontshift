@@ -182,6 +182,7 @@
     "add": "Add {name}",
     "addShort": "Add",
     "added": "Added",
+    "addedFamily": "Added: {name}",
     "removeFamily": "Remove {name}",
     "emptyTitle": "No matching families",
     "emptyBody": "Try another name or category.",
@@ -301,7 +302,6 @@
     "emptyTitle": "No results yet",
     "emptyBody": "Run a conversion: the generated files and their embed code will appear here.",
     "notes": "Notes",
-    "cssFile": "Stylesheet",
     "filesCount": "{count, plural, one {# file} other {# files}}",
     "fromMerged": "merged from {count} files: {files}",
     "gainLabel": "Size change",
@@ -455,6 +455,13 @@
     "minimize": "Minimize",
     "zoom": "Zoom",
     "bringAllToFront": "Bring All to Front",
-    "help": "Help"
+    "help": "Help",
+    "website": "Fontshift Website",
+    "confirmTitle": "A conversion is in progress",
+    "confirmQuitBody": "If you quit Fontshift now, the conversion will stop. Files already saved are kept; the others won’t be created.",
+    "confirmCloseBody": "If you close this window now, the conversion will stop. Files already saved are kept; the others won’t be created.",
+    "confirmQuit": "Quit",
+    "confirmClose": "Close Window",
+    "confirmContinue": "Continue Converting"
   }
 }

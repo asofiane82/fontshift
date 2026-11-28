@@ -235,6 +235,8 @@ class Session {
   toast = $state<{ kind: 'done' | 'error' | 'cancelled' | 'added' | 'updating'; count: number; failed?: number } | null>(null);
 
   private cancelled = false;
+  /** Polices d'aperçu (« ftn-<id> ») ajoutées à document.fonts, libérées quand plus rien ne les affiche. */
+  private previews = new Map<string, FontFace>();
   /** Réservation demandée au côté natif : un second lancement attend la réponse au lieu d'en demander une autre. */
   private reserving = false;
   private ticker: ReturnType<typeof setInterval> | null = null;
@@ -445,6 +447,7 @@ class Session {
       const ff = new FontFace(name, bytes.slice().buffer as ArrayBuffer);
       await ff.load();
       document.fonts.add(ff);
+      this.previews.set(name, ff);
       previewFamily = name;
     } catch {
       previewFamily = undefined;
@@ -463,6 +466,7 @@ class Session {
     this.items = this.items.filter((i) => i.id !== id);
     if (this.selectedId === id) this.selectedId = this.items[0]?.id ?? null;
     this.refreshMerges();
+    this.releasePreviews();
   }
 
   clear() {
@@ -471,6 +475,20 @@ class Session {
     this.selectedId = null;
     this.phase = 'idle';
     this.merges = [];
+    this.releasePreviews();
+  }
+
+  /** Libère les polices d'aperçu que plus rien n'affiche : ni une police de la liste (copies « Cette position »
+   *  comprises, qui partagent celle de leur police), ni les résultats de la dernière conversion. */
+  private releasePreviews() {
+    const used = new Set<string | undefined>(this.items.map((i) => i.previewFamily));
+    for (const s of this.results?.sources ?? []) used.add(s.previewFamily);
+    for (const o of this.results?.outputs ?? []) used.add(o.previewFamily);
+    for (const [family, face] of this.previews) {
+      if (used.has(family)) continue;
+      document.fonts.delete(face);
+      this.previews.delete(family);
+    }
   }
 
   /** Regroupe les polices statiques d'une même famille (au moins deux graisses ou chasses) et vérifie leur fusion. */
@@ -740,6 +758,7 @@ class Session {
     }
     results.finishedAt = Date.now();
     this.results = results;
+    this.releasePreviews(); // résultats précédents remplacés
     this.unseen = true;
     this.phase = 'done';
     this.toast = { kind: results.failures.length ? 'error' : 'done', count: results.sources.length, failed: results.failures.length };

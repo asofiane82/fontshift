@@ -285,7 +285,10 @@
                         <span class="h-[3px] w-24 overflow-hidden rounded-full bg-line"><span class="bg-progress block h-full transition-[width] duration-150" style:width="{run.progress * 100}%"></span></span>
                       </span>
                     {:else if run?.state === 'done'}
-                      <span title={t('conv.converted')} class="inline-flex shrink-0 items-center gap-[5px] rounded-md bg-success-soft px-2 py-[3px] text-small font-semibold whitespace-nowrap text-success tabular-nums">
+                      <!-- Coche : police convertie. Teinte de succès pour une vraie réduction du poids seulement, comme
+                           le bilan et l'écran Résultats ; neutre pour un écart nul (« 0 % ») ou une hausse. -->
+                      {@const lighter = run.merged || run.gain === undefined || run.gain < -0.005}
+                      <span title={t('conv.converted')} class="inline-flex shrink-0 items-center gap-[5px] rounded-md px-2 py-[3px] text-small font-semibold whitespace-nowrap tabular-nums {lighter ? 'bg-success-soft text-success' : 'bg-fill text-fg-muted'}">
                         <Icon name="check" size={14} />
                         {run.merged ? t('merge.badgeDone') : run.gain !== undefined ? fmt.pct(run.gain) : t('res.filesCount', { count: run.files ?? 0 })}
                       </span>

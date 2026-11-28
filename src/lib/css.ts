@@ -135,7 +135,8 @@ export function tailwindSnippet(outputs: SavedOutput[], twigComment: string): st
 
 export type Token = { k: 'k' | 'p' | 's' | 'x' | 'm'; text: string };
 
-/** Coloration minimale (CSS et Twig) pour l'affichage du code. */
+/** Coloration minimale (CSS et Twig) pour l'affichage du code. Une ligne vide n'a aucun élément : l'affichage la rend
+ *  par un saut de ligne, pour qu'une copie par sélection redonne exactement le code (sans espace ajoutée). */
 export function highlight(code: string): Token[][] {
   return code.split('\n').map((line) => {
     if (/^\s*(\/\*|\{#)/.test(line)) return [{ k: 'm', text: line }];
@@ -153,6 +154,6 @@ export function highlight(code: string): Token[][] {
       if (m[0] === '') re.lastIndex++;
     }
     if (last < line.length) out.push({ k: 'x', text: line.slice(last) });
-    return out.length ? out : [{ k: 'x', text: ' ' }];
+    return out;
   });
 }

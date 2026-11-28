@@ -8,6 +8,7 @@ import { engine } from './engine/client.svelte';
 import { updates } from './state/updates.svelte';
 import { isMac, isTauri, openSettingsWindow, pickFontPaths } from './platform';
 import { t } from './i18n/index.svelte';
+import { prefs } from './prefs.svelte';
 
 export type Action = 'add' | 'convert' | 'settings' | 'about' | `nav:${Route}`;
 const ROUTES: readonly Route[] = ['conversion', 'google', 'variables', 'results'];
@@ -81,7 +82,8 @@ export function browserShortcut(e: KeyboardEvent): Action | null {
 const MENU_KEYS = [
   'app', 'about', 'settings', 'services', 'hide', 'hideOthers', 'showAll', 'quitApp', 'quit', 'exit', 'file', 'addFonts', 'convert',
   'closeWindow', 'edit', 'undo', 'redo', 'cut', 'copy', 'paste', 'selectAll', 'viewMac', 'view', 'fullscreen', 'window', 'minimize',
-  'zoom', 'bringAllToFront', 'help',
+  'zoom', 'bringAllToFront', 'help', 'website', 'confirmTitle', 'confirmQuitBody', 'confirmCloseBody', 'confirmQuit', 'confirmClose',
+  'confirmContinue',
 ] as const;
 
 /** Libellés des menus natifs dans la langue de l'interface (les écrans reprennent ceux de la barre latérale). */
@@ -93,5 +95,7 @@ export function menuLabels(): Record<string, string> {
     variables: t('nav.variables'),
     results: t('nav.results'),
     settingsWindow: t('app.windowSettings'),
+    // Langue effective : le menu Aide ouvre le site officiel dans cette langue.
+    lang: prefs.resolvedLang,
   };
 }

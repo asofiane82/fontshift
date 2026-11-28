@@ -150,6 +150,12 @@ pub fn run() {
             }
         })
         .on_window_event(|window, event| {
+            // Fermeture de la fenêtre principale pendant une conversion : confirmation native.
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == menu::MAIN {
+                    menu::on_main_close_requested(window, api);
+                }
+            }
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 // Fenêtre fermée : ses conversions réservées sont libérées.
                 updates::window_gone(window.app_handle(), window.label());

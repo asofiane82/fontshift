@@ -9,12 +9,24 @@
 //!   avec les éléments natifs d'Apple pour l'édition de texte et la gestion des fenêtres.
 //! - Windows et Linux : barre de menus de la fenêtre principale seulement (Fichier, Affichage, Aide) ; pas de
 //!   menu Édition, la vue web gère elle-même couper, copier, coller et annuler dans les champs.
+//!
+//! Sortie et fermeture pendant une conversion : « Quitter » (Cmd+Q sous macOS, Ctrl+Q sous Linux, menu Fichier sous
+//! Windows) est un élément propre à l'application, et non l'élément natif (qui quitte sans pouvoir être retenu :
+//! `terminate:` sous macOS, `PostQuitMessage` sous Windows) ; avec la fermeture de la fenêtre principale (bouton,
+//! Cmd+W, Alt+F4), il demande une confirmation native tant qu'une conversion est réservée (`updates::converting`).
+//! « Continuer la conversion » est l'action par défaut : Entrée et Échap n'interrompent jamais la conversion.
+//! Limite (macOS, sans refonte prévue) : « Quitter » du menu du Dock, la fermeture de session, l'arrêt et le
+//! redémarrage passent par `terminate:` et ne sont pas retenus ; la conversion s'interrompt alors sans
+//! confirmation (fichiers déjà enregistrés conservés, les autres non créés, comme après « Quitter » confirmé).
 
 use std::collections::HashMap;
 use std::sync::Mutex;
 
 use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, Wry};
+use tauri_plugin_opener::OpenerExt;
+
+use crate::updates;
 
 pub const MAIN: &str = "main";
 pub const SETTINGS: &str = "settings";
@@ -33,6 +45,8 @@ struct Inner {
     convert: Option<MenuItem<Wry>>,
     can_convert: bool,
     main_closed: bool,
+    /// Dialogue de confirmation de sortie ou de fermeture affiché (un seul à la fois).
+    confirming: bool,
 }
 
 /// Applique l'état réel : sans fenêtre principale, ses actions sont désactivées ; « Convertir » suit les
@@ -58,6 +72,7 @@ fn build(app: &AppHandle, labels: &HashMap<String, String>) -> tauri::Result<Bui
     let convert = item("convert", "convert", Some("CmdOrCtrl+Enter"))?;
     let settings = item("settings", "settings", Some("CmdOrCtrl+,"))?;
     let about = item("about", "about", None)?;
+    let website = item("website", "website", None)?;
     let screens = [
         item("nav:conversion", "conversion", Some("CmdOrCtrl+1"))?,
         item("nav:google", "google", Some("CmdOrCtrl+2"))?,
@@ -82,7 +97,7 @@ fn build(app: &AppHandle, labels: &HashMap<String, String>) -> tauri::Result<Bui
                 &PredefinedMenuItem::hide_others(app, Some(&t("hideOthers")))?,
                 &PredefinedMenuItem::show_all(app, Some(&t("showAll")))?,
                 &sep()?,
-                &PredefinedMenuItem::quit(app, Some(&t("quitApp")))?,
+                &item("quit", "quitApp", Some("CmdOrCtrl+Q"))?,
             ],
         )?;
         let file = Submenu::with_items(
@@ -124,21 +139,22 @@ fn build(app: &AppHandle, labels: &HashMap<String, String>) -> tauri::Result<Bui
         )?;
         // macOS ajoute la liste des fenêtres ouvertes au menu Fenêtre et le champ de recherche au menu Aide.
         window.set_as_windows_menu_for_nsapp()?;
-        let help = Submenu::with_items(app, t("help"), true, &[])?;
+        let help = Submenu::with_items(app, t("help"), true, &[&website])?;
         help.set_as_help_menu_for_nsapp()?;
         Menu::with_items(app, &[&app_menu, &file, &edit, &view, &window, &help])?
     };
 
     #[cfg(not(target_os = "macos"))]
     let menu = {
-        // Windows : élément natif « Quitter » ; Linux (GTK) : pas d'élément natif, Ctrl+Q par convention.
+        // « Quitter » : élément de l'application (confirmation pendant une conversion) ; Windows : sans raccourci
+        // (Alt+F4 ferme la fenêtre), Linux (GTK) : Ctrl+Q par convention.
         #[cfg(windows)]
-        let quit = PredefinedMenuItem::quit(app, Some(&t("exit")))?;
+        let quit = item("quit", "exit", None)?;
         #[cfg(not(windows))]
         let quit = item("quit", "quit", Some("CmdOrCtrl+Q"))?;
         let file = Submenu::with_items(app, t("file"), true, &[&add, &convert, &sep()?, &settings, &sep()?, &quit])?;
         let view = Submenu::with_items(app, t("view"), true, &[&screens[0], &screens[1], &screens[2], &screens[3]])?;
-        let help = Submenu::with_items(app, t("help"), true, &[&about])?;
+        let help = Submenu::with_items(app, t("help"), true, &[&website, &sep()?, &about])?;
         Menu::with_items(app, &[&file, &view, &help])?
     };
 
@@ -244,7 +260,8 @@ pub fn on_menu_event(app: &AppHandle, event: MenuEvent) {
                 let _ = open_settings(&app, (id == "about").then_some("about"));
             });
         }
-        "quit" => app.exit(0),
+        "quit" => request_quit(app),
+        "website" => open_website(app),
         _ if MAIN_ACTIONS.contains(&id.as_str()) => {
             if let Some(main) = app.get_webview_window(MAIN) {
                 let _ = main.unminimize();
@@ -254,5 +271,161 @@ pub fn on_menu_event(app: &AppHandle, event: MenuEvent) {
             }
         }
         _ => {}
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Site officiel (menu Aide)
+
+/// Site officiel dans la langue de l'interface (anglais à la racine). Adresses fixes, ouvertes par le côté natif :
+/// aucune permission d'ouverture d'adresse n'est accordée aux fenêtres.
+pub fn website_url(lang: Option<&str>) -> &'static str {
+    match lang {
+        Some("fr") => "https://fontshift.app/fr/",
+        Some("es") => "https://fontshift.app/es/",
+        _ => "https://fontshift.app/",
+    }
+}
+
+fn open_website(app: &AppHandle) {
+    let lang = app.state::<MenuState>().0.lock().ok().and_then(|inner| inner.labels.get("lang").cloned());
+    if let Err(e) = app.opener().open_url(website_url(lang.as_deref()), None::<&str>) {
+        eprintln!("site de Fontshift : ouverture impossible : {e}");
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Sortie et fermeture pendant une conversion
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Leave {
+    Quit,
+    CloseMain,
+}
+
+/// Libellés de repli (anglais) si l'interface ne les a pas encore transmis.
+fn fallback(key: &str) -> &'static str {
+    match key {
+        "confirmTitle" => "A conversion is in progress",
+        "confirmQuitBody" => "If you quit Fontshift now, the conversion will stop. Files already saved are kept; the others won't be created.",
+        "confirmCloseBody" => "If you close this window now, the conversion will stop. Files already saved are kept; the others won't be created.",
+        "confirmQuit" => "Quit",
+        "confirmClose" => "Close Window",
+        _ => "Continue Converting",
+    }
+}
+
+/// Aussitôt sans conversion en cours ; sinon confirmation native (un seul dialogue à la fois), puis l'action
+/// seulement après un clic sur « Quitter » ou « Fermer la fenêtre ». « Continuer la conversion » est le premier
+/// bouton, donc le bouton par défaut (Entrée) sur les trois systèmes ; Échap et la fermeture du dialogue ne font rien.
+///
+/// Dialogue de rfd, la bibliothèque native de tauri-plugin-dialog : le greffon confond Échap avec le second bouton
+/// (Linux, Windows), qui serait « Quitter » ; rfd distingue un clic (`Custom(libellé)`) d'Échap (`Cancel`).
+/// - macOS : feuille attachée à la fenêtre principale, comme avec le greffon ; aucun bouton ne répond à Échap.
+/// - Windows : TaskDialog, sur un fil dédié comme avec le greffon.
+/// - Linux : GtkMessageDialog sur le fil GTK de rfd ; appel bloquant (sur un fil dédié), seul à rendre le
+///   libellé du bouton cliqué sous GTK (l'appel asynchrone rend `Cancel` pour le second bouton comme pour Échap).
+fn confirm_leave(app: &AppHandle, leave: Leave, then: impl FnOnce(&AppHandle) + Send + 'static) {
+    if !updates::converting(app) {
+        then(app);
+        return;
+    }
+    let labels = {
+        let state = app.state::<MenuState>();
+        let Ok(mut inner) = state.0.lock() else { return };
+        if inner.confirming {
+            return;
+        }
+        inner.confirming = true;
+        inner.labels.clone()
+    };
+    let t = |k: &str| labels.get(k).cloned().unwrap_or_else(|| fallback(k).to_string());
+    let (body, leave_label) = match leave {
+        Leave::Quit => (t("confirmQuitBody"), t("confirmQuit")),
+        Leave::CloseMain => (t("confirmCloseBody"), t("confirmClose")),
+    };
+    let (title, stay) = (t("confirmTitle"), t("confirmContinue"));
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let parent = handle.get_webview_window(MAIN);
+        let buttons = rfd::MessageButtons::OkCancelCustom(stay, leave_label.clone());
+        let done = move |handle: AppHandle, result: rfd::MessageDialogResult| {
+            if let Ok(mut inner) = handle.state::<MenuState>().0.lock() {
+                inner.confirming = false;
+            }
+            if leaves(&result, &leave_label) {
+                then(&handle);
+            }
+        };
+        // `cfg!` et non `#[cfg]` : les deux branches sont compilées (et vérifiées) partout.
+        if cfg!(target_os = "macos") {
+            let mut dialog = rfd::AsyncMessageDialog::new()
+                .set_level(rfd::MessageLevel::Warning)
+                .set_title(title)
+                .set_description(body)
+                .set_buttons(buttons);
+            if let Some(main) = &parent {
+                dialog = dialog.set_parent(main);
+            }
+            let shown = dialog.show();
+            std::thread::spawn(move || done(handle, tauri::async_runtime::block_on(shown)));
+        } else {
+            let mut dialog = rfd::MessageDialog::new()
+                .set_level(rfd::MessageLevel::Warning)
+                .set_title(title)
+                .set_description(body)
+                .set_buttons(buttons);
+            if let Some(main) = &parent {
+                dialog = dialog.set_parent(main);
+            }
+            std::thread::spawn(move || done(handle, dialog.show()));
+        }
+    });
+}
+
+/// Seul un clic sur le bouton de sortie (`Custom` avec son libellé) quitte ou ferme ; « Continuer la conversion »,
+/// Échap et la fermeture du dialogue (`Cancel`) laissent la conversion se poursuivre.
+fn leaves(result: &rfd::MessageDialogResult, leave_label: &str) -> bool {
+    matches!(result, rfd::MessageDialogResult::Custom(label) if label == leave_label)
+}
+
+/// « Quitter » (menu, raccourci) : confirmation pendant une conversion.
+fn request_quit(app: &AppHandle) {
+    confirm_leave(app, Leave::Quit, |app| app.exit(0));
+}
+
+/// Fermeture de la fenêtre principale (bouton, Cmd+W, Alt+F4) : retenue pendant une conversion, puis fermée si
+/// l'utilisateur le confirme.
+pub fn on_main_close_requested(window: &tauri::Window, api: &tauri::CloseRequestApi) {
+    if !updates::converting(window.app_handle()) {
+        return;
+    }
+    api.prevent_close();
+    let w = window.clone();
+    confirm_leave(window.app_handle(), Leave::CloseMain, move |_| {
+        let _ = w.destroy();
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn website_follows_the_interface_language() {
+        assert_eq!(website_url(Some("fr")), "https://fontshift.app/fr/");
+        assert_eq!(website_url(Some("es")), "https://fontshift.app/es/");
+        assert_eq!(website_url(Some("en")), "https://fontshift.app/");
+        assert_eq!(website_url(None), "https://fontshift.app/");
+        assert_eq!(website_url(Some("de")), "https://fontshift.app/");
+    }
+
+    #[test]
+    fn only_an_explicit_click_leaves() {
+        use rfd::MessageDialogResult as R;
+        assert!(leaves(&R::Custom("Quitter".into()), "Quitter"));
+        assert!(!leaves(&R::Custom("Continuer la conversion".into()), "Quitter"));
+        assert!(!leaves(&R::Cancel, "Quitter")); // Échap, fermeture du dialogue
+        assert!(!leaves(&R::Ok, "Quitter"));
     }
 }

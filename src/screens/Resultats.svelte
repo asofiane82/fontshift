@@ -168,7 +168,7 @@
         </div>
         <!-- Lignes longues repliées (retrait suspendu) : tout reste lisible ; la copie prend le code d'origine, sans retours ajoutés. -->
         <div role="tabpanel" id="code-{id}-panel" aria-labelledby="code-{id}-tab-{tab}" tabindex="0" class="max-h-[560px] overflow-auto rounded-b-[13px] py-3 focus-inset">
-          <pre data-selectable class="m-0 font-mono text-[13px] leading-[1.6] text-code-text">{#each lines as ln, i (i)}{@const ind = indentOf(ln)}<span class="flex gap-4 pr-4"><span aria-hidden="true" class="w-[34px] shrink-0 text-right text-fg-subtle tabular-nums select-none">{i + 1}</span><code class="min-w-0 flex-1 font-[inherit] whitespace-pre-wrap [overflow-wrap:anywhere]" style:padding-left="{ind}ch" style:text-indent="-{ind}ch">{#each ln as p, j (j)}<span class={COLORS[p.k]}>{p.text}</span>{/each}</code></span>{/each}</pre>
+          <pre data-selectable class="m-0 font-mono text-[13px] leading-[1.6] text-code-text">{#each lines as ln, i (i)}{@const ind = indentOf(ln)}<span class="flex gap-4 pr-4"><span aria-hidden="true" class="w-[34px] shrink-0 text-right text-fg-subtle tabular-nums select-none">{i + 1}</span><code class="min-w-0 flex-1 font-[inherit] whitespace-pre-wrap [overflow-wrap:anywhere]" style:padding-left="{ind}ch" style:text-indent="-{ind}ch">{#each ln as p, j (j)}<span class={COLORS[p.k]}>{p.text}</span>{:else}<br />{/each}</code></span>{/each}</pre>
         </div>
       </section>
     </div>

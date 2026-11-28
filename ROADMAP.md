@@ -15,6 +15,7 @@ Chaque lot est validé avant son commit. Les points de la recette finale sont da
 | 4E | Dernière intervention fonctionnelle avant le gel de la 1.6.0 : retouches chromatiques (Lemon clair, Burgundy clair, Burgundy et Plum sombres), chemin CSS des polices, réinitialisation des options, paramètres figés au lancement et contrôles désactivés pendant la conversion, CSS des variables à axe `ital` | validé, commit `d52e455` ; testé sous Linux (Chrome, WebKitGTK) ; recette native macOS validée par l'utilisateur ; axe ital vérifié dans Safari, Chrome et Firefox sur macOS ; Windows à vérifier |
 | — | Gel fonctionnel de la version 1.6.0 (après le lot 4E) | prononcé par l'utilisateur |
 | 5 | Mises à jour (Tauri 2 Updater, manifeste statique `https://fontshift.app/updates/latest.json`, installeurs sous `updates/<version>/`) : état central, vérification automatique et manuelle, progression, réservation atomique conversion / installation / redémarrage, manifeste complet fabriqué et validé ; curseurs Lemon clair | validé, commit `7c79166` ; recettes natives réelles réussies : Linux AppImage (26 novembre 2026, 23 sur 23) et macOS Apple Silicon (28 novembre 2026, 14 sur 14) ; restent macOS Intel, Windows NSIS et MSI, Linux `.deb` et `.rpm` |
+| 6A | Dernières corrections sous gel fonctionnel : confirmation avant de quitter ou de fermer pendant une conversion, lien Aide vers le site officiel, libération des polices d'aperçu, noms des positions exportées, WCAG 2.5.3, retrait de JetBrains Mono, pastille « ✓ 0 % », ligne vide du code, clé `res.cssFile`, planche des thèmes, refus d'une adresse HTTP, message espagnol tutoyé | réalisé et testé sous Linux (natif, Chrome) ; macOS et Windows en 6C |
 
 ## Traité au lot 3B
 
@@ -148,26 +149,31 @@ Interface seule, sans modification du moteur :
 
 ## Avant publication
 
-- Fermeture ou sortie pendant une conversion (fenêtre, Cmd+Q, Ctrl+Q, Quitter) : demander une confirmation avant
-  d'interrompre la conversion, sur macOS, Windows et Linux.
-- Menu Aide : ajouter un lien localisé vers le site officiel, https://fontshift.app (anglais à la racine, `/fr/` et
-  `/es/`), sur macOS, Windows et Linux. Il demandera d'autoriser l'ouverture de cette seule adresse
-  (`opener:allow-open-url`, limitée à `https://fontshift.app/*`).
+- Fermeture ou sortie pendant une conversion (fenêtre, Cmd+Q, Ctrl+Q, Quitter) : confirmation native,
+  « Continuer la conversion » par défaut (Entrée et Échap ne quittent jamais). Traité au lot 6A (Linux vérifié ;
+  macOS et Windows à vérifier en 6C). Limite acceptée, sans refonte : sous macOS, « Quitter » du Dock, la fermeture
+  de session, l'arrêt et le redémarrage ne sont pas retenus (conversion interrompue, fichiers déjà écrits gardés).
+- Menu Aide : lien localisé vers le site officiel, https://fontshift.app (anglais à la racine, `/fr/` et `/es/`).
+  Traité au lot 6A, ouvert par le côté natif : aucune permission d'ouverture d'adresse accordée aux fenêtres.
 
-## Reporté au lot 6
+## Lot 6 : organisation
 
-- Vérifier la libération des polices d'aperçu de l'écran Conversion (`ftn-<id>`, créées par la session à l'analyse) quand
-  une police est retirée de la liste ; celles de l'Aperçu avancé sont déjà libérées depuis le lot 4C.
-- Noms des positions libres exportées : les coordonnées sont arrondies à l'entier (« opsz14 wght350 »). Sur un axe à
-  petite plage (`ital`, `slnt` fractionnaire), deux positions différentes peuvent porter le même nom ; l'application
-  native n'écrase aucun fichier (suffixe « (2) »), mais les fichiers et leurs noms internes se confondent. À traiter :
-  précision des noms, ou nom distinct.
-- Nom accessible et texte visible (WCAG 2.5.3, relevé par axe, préexistant) : le bouton d'une famille ajoutée dans
-  Google Fonts s'annonce « Retirer Inter » mais affiche « Ajoutée » ; le sélecteur de police de l'Aperçu avancé
-  affiche l'échantillon « Aa » qui n'est pas dans son nom accessible.
-- Retirer la dépendance `@fontsource-variable/jetbrains-mono` (`package.json` et `package-lock.json`) : la police n'est plus chargée depuis le lot 3A, le code et les données techniques utilisent IBM Plex Mono embarquée dans `src/assets/fonts/`. Changement de dépendance à valider au moment du lot 6.
+- 6A : dernières corrections sous gel fonctionnel (ci-dessous, et `RECETTE.md`).
+- 6B : infrastructure de recette multiplateforme (GitHub Actions, indépendante du workflow Publication).
+- 6C : recettes natives et migration depuis la 1.5.5.
+- 6D : passage en 1.6.0 et notes de version trilingues.
+- 6E : compilation officielle, signatures et notarisation.
+- 6F : publication.
+
+### Reporté au lot 6 (6A)
+
+- Libération des polices d'aperçu de l'écran Conversion : fuite confirmée, corrigée au lot 6A.
+- Noms des positions libres exportées : corrigé au lot 6A (coordonnées au centième ; point décimal et signe moins
+  gardés dans le nom de fichier d'une position).
+- Nom accessible et texte visible (WCAG 2.5.3) : corrigé au lot 6A (Google Fonts, sélecteur de l'Aperçu avancé).
+- Dépendance `@fontsource-variable/jetbrains-mono` : absence d'utilisation confirmée, retirée au lot 6A.
 - Notes de version définitives de la 1.6.0 (`notes-de-version/1.6.0.txt`, français, anglais, espagnol, format décrit
-  dans `MISES-A-JOUR.md`) : obligatoires pour la publication avec mises à jour (reporté depuis le lot 5).
+  dans `MISES-A-JOUR.md`) : lot 6D.
 
 ## Règles conservées pour les lots suivants
 
