@@ -1,7 +1,8 @@
 """Serveur HTTPS local de la recette (https://localhost:8443, 127.0.0.1 seulement).
 
-Certificat signé par l'autorité de recette (créée par preparer.py, jamais installée dans le système : l'application
-la reçoit par SSL_CERT_FILE). Sert le dossier publié par « updater-manifest.mjs generate --publish » :
+Certificat signé par l'autorité de recette (créée par preparer.py ; Linux : jamais installée dans le système,
+l'application la reçoit par SSL_CERT_FILE ; Windows : importée dans le magasin du runner le temps du scénario, voir
+windows.py). Sert le dossier publié par « updater-manifest.mjs generate --publish » :
 /updates/latest.json et /updates/<version>/<installeur>. Journal des requêtes : GET /_log (JSON). Rien d'autre.
 Débit limité (RECETTE_DEBIT, octets par seconde, 8 Mo/s par défaut) pour que la progression du téléchargement soit
 observable ; 0 : sans limite.

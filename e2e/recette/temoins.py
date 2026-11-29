@@ -16,8 +16,16 @@ qu'aucune valeur n'apparaît dans la sortie. Aucune compilation, aucun réseau, 
   compris dans des fichiers supprimés ensuite et dans un message de commit ; chaque chemin contrôlé malgré la
   déduplication des objets (objet déjà public sous un nom sensible, renommage, même objet sous deux noms) ; aucune
   valeur affichée.
+- Windows (lot 6B.2), sur tout système : plan et graphe des jobs (jobs d'une plateforme non sélectionnée sautés sans
+  bloquer les autres, résumé toujours exécuté), structure des jobs Windows (runner, nettoyage « always() »,
+  Selenium épinglé), versions de recette (règle de Windows Installer, refus avant toute clé), autorité à contraintes
+  de noms (un jour, nom unique, clé supprimée, certificat hors contrainte refusé par OpenSSL), unicité de
+  l'installation et preuve de la relance sur données synthétiques, branche Windows des gardes simulée (PowerShell
+  factice), noms de fichiers de clé sans distinction de casse.
 
-    python3 e2e/recette/temoins.py        (PyYAML requis pour les témoins du workflow)
+    python3 e2e/recette/temoins.py                  (PyYAML requis pour les témoins du workflow)
+    python e2e/recette/temoins.py --garde-windows   (runner Windows : vraies jonctions, liens, accès refusés,
+                                                     casse, espaces et Unicode ; rien d'autre)
 """
 import base64
 import json
@@ -32,7 +40,8 @@ import tempfile
 ICI = os.path.dirname(os.path.abspath(__file__))
 RACINE = os.path.abspath(os.path.join(ICI, '..', '..'))
 sys.path.insert(0, ICI)
-from commun import SCENARIOS  # noqa: E402
+import windows as w  # noqa: E402
+from commun import ECHOUE, PARTIEL, REUSSI, SCENARIOS  # noqa: E402
 from masquer import masquer  # noqa: E402
 
 GARDE = os.path.join(ICI, 'garde_artefact.sh')
@@ -79,6 +88,9 @@ def temoins_garde(tmp):
         'fichier .p12 (nom)': {'certificat.p12': 'x'},
         'fichier .env (nom)': {'.env': 'X=1\n'},
         'numéro de série d\'autorité (nom)': {'tls/ca.srl': '01\n'},
+        'fichier .KEY en majuscules (nom)': {'tls/SERVEUR.KEY': 'contenu anodin\n'},
+        'fichier .Pfx en casse mixte (nom)': {'Certificat.Pfx': 'x'},
+        'fichier .ENV en majuscules (nom)': {'.ENV': 'X=1\n'},
     }
     for libelle, fichiers in cas.items():
         src, dest = os.path.join(tmp, 'src-' + str(abs(hash(libelle)))), os.path.join(tmp, 'valide-' + str(abs(hash(libelle))))
@@ -112,7 +124,7 @@ def temoins_garde_inspection(tmp):
     os.chmod(garde, 0o755)
     n = [0]
 
-    def cas(libelle, preparer, outil=None, autre_compte=False, motif=None, accepte=False):
+    def cas(libelle, preparer, outil=None, autre_compte=False, motif=None, accepte=False, env_sup=None):
         n[0] += 1
         src, parent = os.path.join(base, f'src{n[0]}'), os.path.join(base, f'p{n[0]}')
         os.makedirs(os.path.join(src, 'rapports'))
@@ -123,7 +135,7 @@ def temoins_garde_inspection(tmp):
             f.write('{"ok": true}')
         os.chmod(os.path.join(src, 'rapports', 'propre.json'), 0o644)
         restaurer = preparer(src) or (lambda: None)
-        env = dict(os.environ, TMPDIR='/tmp')
+        env = dict(os.environ, TMPDIR='/tmp', **(env_sup or {}))
         if outil:  # outil simulé en tête du PATH
             bin_ = os.path.join(base, f'bin{n[0]}')
             os.makedirs(bin_)
@@ -182,6 +194,23 @@ def temoins_garde_inspection(tmp):
     cas('lien symbolique vers un fichier extérieur contenant une clé', lien, motif=special)
     cas('fichier spécial (tube nommé)', fifo, motif=special)
 
+    # Branche Windows (OS=Windows_NT), PowerShell simulé : point d'analyse, parcours en erreur, PowerShell absent.
+    trace = os.path.join(base, 'trace-powershell')
+    win = {'OS': 'Windows_NT'}
+    ps = 'printf "%s\\n" "$GARDE_SOURCE" "$@" > ' + trace + '\n'
+    cas('Windows : parcours PowerShell sans point d\'analyse', lambda s: None, ('powershell.exe', ps + 'exit 0\n'), env_sup=win, accepte=True)
+    vu = open(trace).read().split('\n') if os.path.exists(trace) else []
+    script = ''
+    if '-EncodedCommand' in vu:
+        script = base64.b64decode(vu[vu.index('-EncodedCommand') + 1]).decode('utf-16-le')
+    temoin(vu and vu[0].endswith(f'src{n[0]}') and 'ReparsePoint' in script and 'EnumerateFileSystemInfos' in script and 'exit 4' in script,
+           'garde (Windows) : PowerShell reçoit le dossier contrôlé et le script encodé (points d\'analyse non traversés, erreurs fatales)')
+    cas('Windows : jonction ou lien signalé par PowerShell (code 3)', lambda s: None,
+        ('powershell.exe', 'echo "C:\\recette\\src\\jonction"\nexit 3\n'), env_sup=win, motif="point d'analyse")
+    cas('Windows : parcours PowerShell en erreur (accès refusé)', lambda s: None,
+        ('powershell.exe', 'echo "illisible : C:\\recette\\src\\x" >&2\nexit 4\n'), env_sup=win, motif='parcours Windows incomplet')
+    cas('Windows : PowerShell introuvable', lambda s: None, env_sup=win, motif='parcours Windows incomplet')
+
 
 # --- 2. masquer.py -----------------------------------------------------------------------------------------------
 def temoins_masquage():
@@ -195,7 +224,7 @@ def temoins_masquage():
 
 # --- 3. compiler.sh ----------------------------------------------------------------------------------------------
 def temoins_compilation(tmp):
-    for issue in ('échec', 'réussite'):
+    for issue in ('échec', 'réussite', 'windows'):
         rec = os.path.join(tmp, f'rec-{issue}')
         for d in ('cle', 'conf', 'journaux'):
             os.makedirs(os.path.join(rec, d))
@@ -215,6 +244,12 @@ def temoins_compilation(tmp):
         os.chmod(os.path.join(bin_, 'npx'), 0o755)
         env = {k: v for k, v in os.environ.items() if not k.startswith(('TAURI_SIGNING_', 'APPLE_'))}
         env.update(PATH=bin_ + os.pathsep + env['PATH'], RECETTE_DIR=rec, CARGO_TARGET_DIR=cible)
+        if issue == 'windows':  # branche Git Bash : « python » et cygpath (simulés), chemins en forme mixte
+            for nom, script in (('python', f'exec {sys.executable} "$@"\n'), ('cygpath', 'echo "$2"\n')):
+                with open(os.path.join(bin_, nom), 'w') as f:
+                    f.write('#!/usr/bin/env bash\n' + script)
+                os.chmod(os.path.join(bin_, nom), 0o755)
+            env['OS'] = 'Windows_NT'
         code, sortie = lancer(['bash', os.path.join(ICI, 'compiler.sh')], env=env)
         cle_absente = not os.path.exists(os.path.join(rec, 'cle'))
         if issue == 'échec':
@@ -230,7 +265,7 @@ def temoins_compilation(tmp):
             temoin(code_g == 0 and depose and absent(depose) and absent(sortie_g), 'journal masqué puis gardé : déposable, sans aucune matière de clé')
         else:
             temoin(code == 0 and cle_absente and absent(sortie) and os.path.isfile(os.path.join(rec, 'builds', 'B', 'F.deb')),
-                   'compilation simulée réussie : clé supprimée à la sortie, rien affiché')
+                   'compilation simulée réussie' + (' (branche Windows)' if issue == 'windows' else '') + ' : clé supprimée à la sortie, rien affiché')
 
 
 # --- 4. recette.yml ----------------------------------------------------------------------------------------------
@@ -288,22 +323,132 @@ def temoins_workflow():
             sur = sur and evaluer(cond, {m.group(1): 'success'}, False)
             temoin(sur, f"workflow : dépôt « {e['with']['name']} » ({nom_job}) seulement si le garde « {m.group(1) if m else '?'} » "
                         'a réussi sur le même dossier (refusé pour échec, saut ou annulation du garde)')
-    temoin(depots == 4, f'workflow : {depots} dépôts d\'artefacts, tous contrôlés')
-    # Campagne vide refusée par le plan.
+    temoin(depots == 7, f'workflow : {depots} dépôts d\'artefacts (Linux et Windows), tous contrôlés')
+    entrees = declencheurs['workflow_dispatch']['inputs']
+    temoin(set(entrees) == {'deb_pkexec', 'deb_sudo', 'appimage', 'windows_nsis', 'windows_msi'}
+           and all(e.get('type') == 'boolean' and e.get('default') is False for e in entrees.values()),
+           'workflow : cinq cases (Linux et Windows), toutes décochées par défaut')
+
+    # Plan : sorties pour chaque sélection, campagne vide refusée.
     plan = next(e for e in w['jobs']['plan']['steps'] if e.get('id') == 'plan')
-    for selection, attendu in (((False, False, False), None), ((True, False, False), ('["pkexec"]', 'linux-deb-pkexec')),
-                               ((True, True, True), ('["pkexec","sudo"]', 'linux-deb-pkexec,linux-deb-sudo,linux-appimage'))):
+    cles = ('DEB_PKEXEC', 'DEB_SUDO', 'APPIMAGE', 'WINDOWS_NSIS', 'WINDOWS_MSI')
+    selections = [
+        ((0, 0, 0, 0, 0), None),
+        ((1, 0, 0, 0, 0), ('["pkexec"]', 'linux-deb-pkexec', 'true', '[]')),
+        ((1, 1, 1, 0, 0), ('["pkexec","sudo"]', 'linux-deb-pkexec,linux-deb-sudo,linux-appimage', 'true', '[]')),
+        ((0, 0, 1, 0, 0), ('[]', 'linux-appimage', 'true', '[]')),
+        ((0, 0, 0, 1, 0), ('[]', 'windows-nsis', 'false', '["nsis"]')),
+        ((0, 0, 0, 1, 1), ('[]', 'windows-nsis,windows-msi', 'false', '["nsis","msi"]')),
+        ((1, 0, 0, 0, 1), ('["pkexec"]', 'linux-deb-pkexec,windows-msi', 'true', '["msi"]')),
+    ]
+    def executer_plan(selection):
         sortie = tempfile.NamedTemporaryFile(delete=False).name
-        env = dict(os.environ, GITHUB_OUTPUT=sortie, DEB_PKEXEC=str(selection[0]).lower(), DEB_SUDO=str(selection[1]).lower(),
-                   APPIMAGE=str(selection[2]).lower())
+        env = dict(os.environ, GITHUB_OUTPUT=sortie, **{k: 'true' if v else 'false' for k, v in zip(cles, selection)})
         code, texte_plan = lancer(['bash', '-e', '-c', plan['run']], env=env)
         produit = dict(l.split('=', 1) for l in open(sortie).read().split('\n') if '=' in l)
         os.remove(sortie)
+        return code, texte_plan, produit
+
+    for selection, attendu in selections:
+        code, texte_plan, produit = executer_plan(selection)
         if attendu is None:
             temoin(code != 0 and 'aucun scénario' in texte_plan and not produit, 'plan : aucune case cochée → campagne refusée')
+            continue
+        obtenu = tuple(produit.get(k) for k in ('voies', 'attendus', 'linux', 'windows'))
+        temoin(code == 0 and obtenu == attendu, f'plan : sélection {selection} → {produit.get("attendus")}, Windows {produit.get("windows")}')
+
+    # Graphe des jobs (règles de GitHub : success() implicite, job sauté si un job requis est sauté ou en échec).
+    jobs = w['jobs']
+    ordre = ['plan', 'compilation-linux', 'deb', 'appimage', 'compilation-windows', 'windows', 'resume']
+    temoin(set(jobs) == set(ordre), f'workflow : jobs {sorted(jobs)}')
+    temoin(set(jobs['resume'].get('needs', [])) == set(ordre) - {'resume'}, 'workflow : le résumé attend tous les jobs')
+    sans_condition = [j for j in ordre[1:-1] if not re.search(r'needs\.plan\.outputs\.\w+|inputs\.\w+', str(jobs[j].get('if', '')))]
+    temoin(not sans_condition, 'workflow : chaque job de plateforme porte sa propre condition de sélection (pas seulement celle '
+                               f'de ses dépendances) {sans_condition or ""}')
+
+    def simuler(sorties, choix, issues):
+        res = {}
+        for nom in ordre:
+            job = jobs[nom]
+            needs = job.get('needs', [])
+            needs = [needs] if isinstance(needs, str) else needs
+            entrees_ctx = {k: bool(v) for k, v in zip(('deb_pkexec', 'deb_sudo', 'appimage', 'windows_nsis', 'windows_msi'), choix)}
+            ok = evaluer_job(job.get('if'), {n: res[n] for n in needs}, sorties, entrees_ctx)
+            res[nom] = issues.get(nom, 'success') if ok else 'skipped'
+        return res
+
+    attentes = [
+        ('Windows seul (NSIS et MSI)', (0, 0, 0, 1, 1), {}, {'compilation-linux': 'skipped', 'deb': 'skipped', 'appimage': 'skipped',
+                                                            'compilation-windows': 'success', 'windows': 'success', 'resume': 'success'}),
+        ('Linux seul', (1, 1, 1, 0, 0), {}, {'compilation-linux': 'success', 'deb': 'success', 'appimage': 'success',
+                                            'compilation-windows': 'skipped', 'windows': 'skipped', 'resume': 'success'}),
+        ('AppImage seule', (0, 0, 1, 0, 0), {}, {'compilation-linux': 'success', 'deb': 'skipped', 'appimage': 'success',
+                                                'compilation-windows': 'skipped', 'windows': 'skipped', 'resume': 'success'}),
+        ('mixte', (1, 0, 0, 0, 1), {}, {'compilation-linux': 'success', 'deb': 'success', 'appimage': 'skipped',
+                                       'compilation-windows': 'success', 'windows': 'success', 'resume': 'success'}),
+        ('Windows seul, compilation Windows en échec', (0, 0, 0, 1, 0), {'compilation-windows': 'failure'},
+         {'windows': 'skipped', 'compilation-linux': 'skipped', 'resume': 'success'}),
+        ('mixte, compilation Linux en échec', (1, 0, 0, 1, 0), {'compilation-linux': 'failure'},
+         {'deb': 'skipped', 'compilation-windows': 'success', 'windows': 'success', 'resume': 'success'}),
+        ('mixte, scénario Windows en échec', (1, 0, 0, 1, 0), {'windows': 'failure'}, {'deb': 'success', 'resume': 'success'}),
+        ('campagne vide (plan en échec)', (0, 0, 0, 0, 0), {'plan': 'failure'}, {j: 'skipped' for j in ordre[1:]}),
+    ]
+    for libelle, choix, issues, attendu in attentes:
+        res = simuler(executer_plan(choix)[2], choix, issues)
+        ecarts = {k: res[k] for k, v in attendu.items() if res[k] != v}
+        temoin(not ecarts, f'graphe des jobs : {libelle} → ' + ', '.join(f'{k} {res[k]}' for k in ordre[1:]) + (f' ; écarts {ecarts}' if ecarts else ''))
+
+    # Jobs Windows : runner, ordre des étapes, nettoyage toujours exécuté, outils épinglés.
+    cw, jw = jobs['compilation-windows'], jobs['windows']
+    temoin(cw.get('runs-on') == 'windows-2025' and jw.get('runs-on') == 'windows-2025', 'workflow : jobs Windows sur windows-2025 seulement')
+    runs = [str(e.get('run', '')) for e in jw['steps']]
+    def indice(motif):
+        return next((i for i, r in enumerate(runs) if motif in r), -1)
+    i_tem, i_out, i_tls, i_sc, i_net, i_gar = (indice(m) for m in ('temoins.py --garde-windows', 'exigences-windows.txt',
+                                                                    'preparer.py --tls --contraintes-nom', 'scenario_windows.py',
+                                                                    'nettoyage_windows.py', 'garde_artefact.sh'))
+    temoin(-1 < i_tem < i_out < i_tls < i_sc < i_net < i_gar, 'workflow Windows : témoins des gardes, outils, autorité, scénario, nettoyage, garde (dans cet ordre)')
+    temoin(str(jw['steps'][i_net].get('if')) == 'always()' and str(jw['steps'][i_gar].get('if')) == 'always()',
+           'workflow Windows : nettoyage de l\'autorité et garde des résultats exécutés quoi qu\'il arrive (always())')
+    pip = runs[i_out]
+    temoin(all(x in pip for x in ('--require-hashes', '--only-binary :all:', '--no-deps', '-r e2e/recette/exigences-windows.txt'))
+           and 'tauri-driver --locked --version 2.1.0' in pip, 'workflow Windows : Selenium et dépendances installés par empreintes seulement, tauri-driver épinglé')
+    texte_w = yaml.safe_dump(cw) + yaml.safe_dump(jw)
+    temoin('apt-get' not in texte_w and 'sudo ' not in texte_w and 'SSL_CERT_FILE' not in texte_w, 'workflow Windows : aucune commande Linux, aucun contournement TLS')
+    m = re.search(r'preparer\.py --cle --formats (\S+) --versions (\S+)', yaml.safe_dump(cw, width=1000))
+    from preparer import valider_versions
+    temoin(m and m.group(1) == 'nsis,msi' and valider_versions(m.group(1).split(','), *m.group(2).split(',')) is None
+           and m.group(2) == '1.6.0-1,1.6.1-1', f'workflow Windows : versions de recette {m and m.group(2)} acceptées (montée de version MSI réelle)')
+
+
+def evaluer_job(condition, needs, sorties, entrees):
+    """Condition d'un job (sous-ensemble de la syntaxe GitHub utilisé par recette.yml) ; success() implicite."""
+    termes = [t.strip() for t in str(condition or '').split('&&') if t.strip()]
+    if not any(t in ('always()', 'success()', 'failure()', 'cancelled()') for t in termes):
+        termes.append('success()')
+    for t in termes:
+        if t == 'always()':
+            continue
+        if t == 'success()':
+            if any(r != 'success' for r in needs.values()):
+                return False
+            continue
+        m = re.fullmatch(r"(needs\.plan\.outputs\.\w+|needs\.plan\.result|inputs\.\w+)(?:\s*(==|!=)\s*'([^']*)')?", t)
+        if not m:
+            raise ValueError(f'condition non prise en charge par le témoin : {t}')
+        ref, op, val = m.groups()
+        if ref == 'needs.plan.result':
+            v = needs.get('plan')
+        elif ref.startswith('needs.plan.outputs.'):
+            v = sorties.get(ref.rsplit('.', 1)[1], '')
         else:
-            temoin(code == 0 and produit.get('voies') == attendu[0] and produit.get('attendus') == attendu[1],
-                   f"plan : sélection {selection} → {produit.get('attendus')}")
+            v = entrees[ref.split('.', 1)[1]]
+        if op is None:
+            if not v:
+                return False
+        elif (v == val) != (op == '=='):
+            return False
+    return True
 
 
 # --- 5. resume.py ------------------------------------------------------------------------------------------------
@@ -312,7 +457,11 @@ def rapport(nom, fin=True, retirer=(), statut=None, ajouter=()):
     controles = [{'id': i, 'statut': 'réussi', 'libelle': i} for i in reg['obligatoires'] if i not in retirer]
     controles += [{'id': i, 'statut': 'non couvert', 'libelle': i} for i in reg['non_couverts'] if i not in retirer]
     for i, s in (statut or {}).items():
-        next(c for c in controles if c['id'] == i)['statut'] = s
+        c = next((c for c in controles if c['id'] == i), None)
+        if c is None:
+            controles.append({'id': i, 'statut': s, 'libelle': i})
+        else:
+            c['statut'] = s
     controles += list(ajouter)
     d = {'scenario': nom, 'debut': '2026-11-28T20:00:00Z', 'systeme': {'os': 'témoin'}, 'controles': controles, 'limites': []}
     if fin:
@@ -336,7 +485,17 @@ def temoins_resume(tmp):
         ('contrôle échoué', {'a': [rapport('linux-appimage', statut={'redemarrage': 'échoué'})]}, 'linux-appimage', 1, 'Campagne : échoué'),
         ('contrôle partiel', {'a': [rapport('linux-appimage', statut={'telechargement': 'partiel'})]}, 'linux-appimage', 1, 'Campagne : partiel'),
         ('campagne sans scénario', {'a': [rapport('linux-appimage')]}, '', 1, 'sans aucun scénario'),
-        ('scénario attendu inconnu', {'a': [rapport('linux-appimage')]}, 'linux-appimage,windows-msi', 1, 'inconnus'),
+        ('scénario attendu inconnu', {'a': [rapport('linux-appimage')]}, 'linux-appimage,macos-app', 1, 'inconnus'),
+        ('Windows : NSIS et MSI complets', {'a': [rapport('windows-nsis')], 'b': [rapport('windows-msi')]}, 'windows-nsis,windows-msi', 0, 'Campagne : réussi'),
+        ('campagne mixte Linux et Windows', {'a': [rapport('linux-deb-sudo')], 'b': [rapport('windows-msi')]}, 'linux-deb-sudo,windows-msi', 0, 'Campagne : réussi'),
+        ('Windows : limite « compte standard » absente', {'a': [rapport('windows-nsis', retirer=('compte-standard',))]}, 'windows-nsis', 1, 'limites déclarées'),
+        ('Windows : relance non prouvée (partiel)', {'a': [rapport('windows-msi', statut={'redemarrage': 'partiel'})]}, 'windows-msi', 1, 'Campagne : partiel'),
+        ('Windows : autorité de recette non retirée', {'a': [rapport('windows-nsis', statut={'autorite-retiree': 'échoué'})]}, 'windows-nsis', 1, 'Campagne : échoué'),
+        ('Windows : contrôle d\'unicité absent', {'a': [rapport('windows-msi', retirer=('produit-unique',))]}, 'windows-msi', 1, 'obligatoires absents'),
+        ('Windows : retrait de l\'autorité absent du rapport', {'a': [rapport('windows-nsis', retirer=('autorite-retiree',))]}, 'windows-nsis', 1, 'obligatoires absents'),
+        ('Windows : preuve de relance absente du rapport', {'a': [rapport('windows-msi', retirer=('redemarrage',))]}, 'windows-msi', 1, 'obligatoires absents'),
+        ('Windows : nettoyage TLS non prouvé (contrôle sans autorité absent)', {'a': [rapport('windows-nsis', retirer=('tls-sans-autorite',))]}, 'windows-nsis', 1, 'obligatoires absents'),
+        ('Windows : rapport MSI attendu manquant', {'a': [rapport('windows-nsis')]}, 'windows-nsis,windows-msi', 1, 'aucun rapport'),
         ('rapport manquant', {'a': [rapport('linux-appimage')]}, 'linux-appimage,linux-deb-sudo', 1, 'aucun rapport'),
         ('rapport inattendu', {'a': [rapport('linux-appimage'), rapport('linux-deb-sudo')]}, 'linux-appimage', 1, 'inattendu'),
         ('rapport en double', {'a': [rapport('linux-appimage')], 'b': [rapport('linux-appimage')]}, 'linux-appimage', 1, 'en double'),
@@ -439,16 +598,421 @@ def temoins_publication(tmp):
     temoin(absent(sortie) and nouveau.strip() not in sortie, 'publication (dédup) : aucune valeur affichée')
 
 
+
+# --- 7. Windows (lot 6B.2) : versions, autorité, Selenium épinglé, unicité, preuve de la relance ------------------
+def temoins_versions(tmp):
+    from preparer import valider_versions
+    cas = [
+        (['nsis', 'msi'], '1.6.0-1', '1.6.1-1', None, 'montée du troisième champ (1.6.0.1 → 1.6.1.1)'),
+        (['nsis', 'msi'], '1.6.0-1', '1.6.0-2', 'trois premiers champs', 'quatrième champ seul (ignoré par Windows Installer)'),
+        (['msi'], '1.6.0-recette.1', '1.6.0-recette.2', 'pré-version numérique', 'pré-version non numérique'),
+        (['msi'], '1.6.0-1', '1.6.1-70000', 'hors des limites', 'pré-version au-delà de 65535'),
+        (['nsis'], '1.6.1-1', '1.6.0-1', 'supérieure', 'B inférieure à A'),
+        (['nsis'], '1.6.0', '1.6.0', 'supérieure', 'B égale à A'),
+        (['nsis'], '1.6.0-recette.2', '1.6.0-recette.10', None, 'ordre SemVer numérique des pré-versions'),
+        (['deb', 'appimage'], '1.6.0-recette.1', '1.6.0-recette.2', None, 'versions Linux inchangées'),
+        (['nsis'], '1.6', '1.7.0', 'SemVer', 'version incomplète'),
+    ]
+    for formats, va, vb, motif, libelle in cas:
+        refus = valider_versions(formats, va, vb)
+        temoin(refus is None if motif is None else motif in (refus or ''),
+               f'versions {formats} {va} → {vb} : {libelle} → ' + ('acceptées' if refus is None else 'refusées'))
+    temoin(w.version_msi('1.6.1-1') == '1.6.1.1' and w.version_msi('2.0.0') == '2.0.0' and w.montee_msi('1.6.0-1', '1.6.1-1')
+           and not w.montee_msi('1.6.0-1', '1.6.0-9'), 'versions MSI : 1.6.1-1 → 1.6.1.1, quatrième champ ignoré pour la montée')
+    refus = []
+    for v in ('1.6.0-rc1', '1.6.0-recette.1', '1.6.0-1.2', '1.6.0-1a'):
+        try:
+            w.version_msi(v)
+            refus.append(f'{v} accepté')
+        except ValueError as e:
+            if 'numérique' not in str(e):
+                refus.append(f'{v} : {e}')
+    temoin(not refus, f'versions MSI : toute pré-version non numérique refusée comme telle {refus or ""}')
+    # Refus avant toute clé : aucun dossier de recette créé, aucun outil appelé.
+    bin_ = os.path.join(tmp, 'bin-versions')
+    os.makedirs(bin_)
+    marque = os.path.join(tmp, 'npx-appele')
+    with open(os.path.join(bin_, 'npx'), 'w') as f:
+        f.write(f'#!/usr/bin/env bash\ntouch {marque}\n')
+    os.chmod(os.path.join(bin_, 'npx'), 0o755)
+    rec = os.path.join(tmp, 'rec-versions')
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('TAURI_SIGNING_', 'APPLE_'))}
+    env.update(PATH=bin_ + os.pathsep + env['PATH'], RECETTE_DIR=rec)
+    code, sortie = lancer([sys.executable, os.path.join(ICI, 'preparer.py'), '--cle', '--formats', 'nsis,msi', '--versions', '1.6.0-1,1.6.0-2'], env=env)
+    temoin(code != 0 and 'versions refusées' in sortie and not os.path.exists(rec) and not os.path.exists(marque),
+           'preparer : versions MSI refusées avant toute génération de clé (aucun dossier, aucun outil appelé)')
+
+
+def temoins_autorite(tmp):
+    from preparer import CONTRAINTES
+    openssl = shutil.which('openssl')
+    if not openssl:
+        temoin(False, 'autorité : openssl absent')
+        return
+    env = {k: v for k, v in os.environ.items() if not k.startswith(('TAURI_SIGNING_', 'APPLE_'))}
+    sujets = []
+    for n in (1, 2):
+        rec = os.path.join(tmp, f'rec-ca{n}')
+        code, sortie = lancer([sys.executable, os.path.join(ICI, 'preparer.py'), '--tls', '--contraintes-nom'], env=dict(env, RECETTE_DIR=rec))
+        tls = os.path.join(rec, 'tls')
+        ca = json.load(open(os.path.join(tls, 'ca.json'))) if os.path.exists(os.path.join(tls, 'ca.json')) else {}
+        sujets.append(ca.get('sujet'))
+        _, dates = lancer([openssl, 'x509', '-in', os.path.join(tls, 'ca.pem'), '-noout', '-startdate', '-enddate', '-dateopt', 'iso_8601'])
+        jours = re.findall(r'=(\S+ \S+)', dates)
+        import datetime
+        duree = (datetime.datetime.fromisoformat(jours[1].rstrip('Z')) - datetime.datetime.fromisoformat(jours[0].rstrip('Z'))) if len(jours) == 2 else None
+        code_v, _ = lancer([openssl, 'verify', '-CAfile', os.path.join(tls, 'ca.pem'), os.path.join(tls, 'srv.pem')])
+        temoin(code == 0 and not os.path.exists(os.path.join(tls, 'ca.key')) and 'PRIVATE KEY' not in open(os.path.join(tls, 'ca.pem')).read()
+               and 'critical' in ca.get('controle_openssl', '') and 'DNS:localhost' in ca.get('controle_openssl', '')
+               and 'IP:127.0.0.1/255.255.255.255' in ca.get('controle_openssl', '') and duree is not None and duree.days <= 1
+               and duree.total_seconds() <= 86400 + 60 and code_v == 0 and len(ca.get('sha1', '')) == 40,
+               f'autorité Windows {n} : contraintes de noms critiques, validité {duree.total_seconds() / 3600 if duree else "?"} h, clé supprimée, certificat du serveur valide, empreinte notée')
+    temoin(sujets[0] and sujets[1] and sujets[0] != sujets[1] and all(x.startswith(w.SUJET_AUTORITE) for x in sujets),
+           f'autorité Windows : nom unique à chaque recette, préfixe reconnu par le retrait ({sujets[0]} ≠ {sujets[1]})')
+    rec = os.path.join(tmp, 'rec-ca-linux')
+    lancer([sys.executable, os.path.join(ICI, 'preparer.py'), '--tls'], env=dict(env, RECETTE_DIR=rec))
+    _, texte = lancer([openssl, 'x509', '-in', os.path.join(rec, 'tls', 'ca.pem'), '-noout', '-subject', '-ext', 'nameConstraints'])
+    temoin('Name Constraints' not in texte and 'Fontshift recette CA (test)' in texte and not os.path.exists(os.path.join(rec, 'tls', 'ca.json')),
+           'autorité Linux inchangée (sans contraintes, transmise par SSL_CERT_FILE)')
+    # Effet des contraintes (OpenSSL ; Windows le vérifie au scénario, contrôle « tls-autorite ») : un certificat
+    # signé par l'autorité pour un autre nom est refusé.
+    d = os.path.join(tmp, 'contraintes')
+    os.makedirs(d)
+    lancer([openssl, 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1', '-keyout', f'{d}/ca.key', '-out', f'{d}/ca.pem', '-subj', '/CN=temoin',
+            '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign,cRLSign', '-addext', CONTRAINTES])
+    codes = {}
+    for nom in ('localhost', 'exemple.org'):
+        lancer([openssl, 'req', '-newkey', 'rsa:2048', '-nodes', '-keyout', f'{d}/{nom}.key', '-out', f'{d}/{nom}.csr', '-subj', f'/CN={nom}'])
+        with open(f'{d}/{nom}.ext', 'w') as f:
+            f.write(f'subjectAltName=DNS:{nom}\nextendedKeyUsage=serverAuth\n')
+        lancer([openssl, 'x509', '-req', '-in', f'{d}/{nom}.csr', '-CA', f'{d}/ca.pem', '-CAkey', f'{d}/ca.key', '-CAcreateserial', '-days', '1',
+                '-out', f'{d}/{nom}.pem', '-extfile', f'{d}/{nom}.ext'])
+        codes[nom] = lancer([openssl, 'verify', '-CAfile', f'{d}/ca.pem', f'{d}/{nom}.pem'])
+    refus = codes['exemple.org'][1].lower()
+    temoin(codes['localhost'][0] == 0 and codes['exemple.org'][0] != 0 and ('name constraint' in refus or 'permitted subtree' in refus),
+           'contraintes de noms : certificat « localhost » accepté, certificat « exemple.org » de la même autorité refusé')
+
+
+def temoins_exigences():
+    texte = open(os.path.join(ICI, 'exigences-windows.txt'), encoding='utf-8').read()
+    lignes = [l for l in texte.replace('\\\n', ' ').splitlines() if l.strip() and not l.lstrip().startswith('#')]
+    paquets = [re.fullmatch(r'([A-Za-z0-9_.-]+)==([A-Za-z0-9_.+-]+)\s+--hash=sha256:([0-9a-f]{64})', l.strip()) for l in lignes]
+    noms = [m.group(1).lower() for m in paquets if m]
+    temoin(paquets and all(paquets) and len(set(noms)) == len(noms) == 17 and 'selenium' in noms
+           and next(m.group(2) for m in paquets if m.group(1).lower() == 'selenium') == '4.54.0',
+           f'Selenium pour Windows : {len(noms)} paquets, chacun épinglé (==) avec son empreinte SHA-256, Selenium 4.54.0')
+
+
+def releve(pid, ppid, nom, debut, fin=None, exe=None, cmd=''):
+    return {'pid': pid, 'ppid': ppid, 'nom': nom, 'exe': exe, 'cmd': cmd, 'debut': debut, 'fin': fin}
+
+
+def temoins_unicite():
+    loc, pf = r'C:\Users\r\AppData\Local\Fontshift', r'C:\Program Files\Fontshift'
+    E = lambda ruche, vue, cle, ver='1.6.1-1', nom='Fontshift': {'ruche': ruche, 'vue': vue, 'cle': cle, 'DisplayName': nom, 'DisplayVersion': ver}  # noqa: E731
+    msi_b = {'code': '{B}', 'version': '1.6.1.1'}
+    cas = [
+        ('NSIS : une entrée utilisateur, aucun produit MSI', [E('HKCU', '64', 'Fontshift')], [], {loc: True, pf: False}, 'nsis', 'HKCU', True),
+        ('NSIS : même clé relue deux fois (non comptée deux fois)', [E('HKCU', '64', 'Fontshift')] * 2, [], {loc: True, pf: False}, 'nsis', 'HKCU', True),
+        ('NSIS : entrée machine résiduelle', [E('HKCU', '64', 'Fontshift'), E('HKLM', '64', '{A}', '1.6.0.1')], [], {loc: True, pf: False}, 'nsis', 'HKCU', False),
+        ('NSIS : doublon dans la vue 32 bits', [E('HKCU', '64', 'Fontshift'), E('HKLM', '32', 'Fontshift')], [], {loc: True, pf: False}, 'nsis', 'HKCU', False),
+        ('NSIS : même clé dans la vue 32 bits de la même ruche', [E('HKCU', '64', 'Fontshift'), E('HKCU', '32', 'Fontshift')], [], {loc: True, pf: False}, 'nsis', 'HKCU', False),
+        ('MSI : même code produit dans les vues 64 et 32 bits', [E('HKLM', '64', '{B}', '1.6.1.1'), E('HKLM', '32', '{B}', '1.6.1.1')], [msi_b], {loc: False, pf: True}, 'msi', 'HKLM', False),
+        ('NSIS : doublon de casse (« FONTSHIFT »)', [E('HKCU', '64', 'Fontshift'), E('HKCU', '64', 'Fontshift-2', nom='FONTSHIFT')], [], {loc: True, pf: False}, 'nsis', 'HKCU', False),
+        ('NSIS : installée par machine au lieu de l\'utilisateur', [E('HKLM', '64', 'Fontshift')], [], {loc: False, pf: True}, 'nsis', 'HKCU', False),
+        ('NSIS : produit MSI lié présent', [E('HKCU', '64', 'Fontshift')], [msi_b], {loc: True, pf: False}, 'nsis', 'HKCU', False),
+        ('NSIS : version déclarée de A', [E('HKCU', '64', 'Fontshift', '1.6.0-1')], [], {loc: True, pf: False}, 'nsis', 'HKCU', False),
+        ('MSI : une entrée machine, un produit lié à la version B', [E('HKLM', '64', '{B}', '1.6.1.1')], [msi_b], {loc: False, pf: True}, 'msi', 'HKLM', True),
+        ('MSI : A non retirée (deux produits liés)', [E('HKLM', '64', '{B}', '1.6.1.1')], [msi_b, {'code': '{A}', 'version': '1.6.0.1'}], {loc: False, pf: True}, 'msi', 'HKLM', False),
+        ('MSI : produit lié à la version de A', [E('HKLM', '64', '{A}', '1.6.0.1')], [{'code': '{A}', 'version': '1.6.0.1'}], {loc: False, pf: True}, 'msi', 'HKLM', False),
+        ('MSI : exécutable aussi dans le dossier utilisateur', [E('HKLM', '64', '{B}', '1.6.1.1')], [msi_b], {loc: True, pf: True}, 'msi', 'HKLM', False),
+        ('MSI : aucune entrée de désinstallation', [], [msi_b], {loc: False, pf: True}, 'msi', 'HKLM', False),
+    ]
+    for libelle, entrees, produits, empl, fmt, ruche, attendu in cas:
+        ok, detail = w.unicite(entrees, produits, empl, fmt, '1.6.1-1', ruche)
+        temoin(ok == attendu, f'unicité : {libelle} → ' + ('acceptée' if ok else f'refusée ({detail[:90]})'))
+    evts = [{'id': 1033, 'proprietes': ['Fontshift', '1.6.1.1', '1033', '0', 'Fontshift']},
+            {'id': 1034, 'proprietes': ['Fontshift', '1.6.0.1', '1033', '1603', 'Fontshift']}]
+    temoin(w.evenement_produit(evts, 1033, '1.6.1.1') and not w.evenement_produit(evts, 1034, '1.6.0.1') and not w.evenement_produit(evts, 1033, '1.6.0.1'),
+           'événements Windows Installer : installation de B (statut 0) reconnue, retrait en erreur (1603) refusé')
+
+
+def temoins_relance():
+    exe = r'C:\Users\r\AppData\Local\Fontshift\Fontshift.exe'
+    exe_msi = r'C:\Program Files\Fontshift\Fontshift.exe'
+    nsis = r'"C:\Users\r\AppData\Local\Temp\x\Fontshift-1.6.1-1-installer.exe" /P /UPDATE /R /ARGS'
+    msi = r'"C:\Windows\System32\msiexec.exe" /i "C:\Users\r\AppData\Local\Temp\x\Fontshift-1.6.1-1-installer.msi" /passive /promptrestart AUTOLAUNCHAPP=True LAUNCHAPPARGS=""'
+    sys32, wow = r'C:\Windows\System32\msiexec.exe', r'c:\windows\SysWOW64\MsiExec.exe'
+    banc = 5
+    ancienne_racine = os.environ.get('SystemRoot')
+    os.environ['SystemRoot'] = r'C:\Windows'  # témoins indépendants du système qui les exécute
+
+    def base(fmt='nsis', b_parent=30, b_debut=1006, installeur=None, pilote_fin=1001.6, a_fin=1001.0, chemin=None):
+        e = exe if fmt == 'nsis' else exe_msi
+        h = [releve(10, 21, 'Fontshift.exe', 900, a_fin, e), releve(20, banc, 'tauri-driver.exe', 899, 1001.5),
+             releve(21, 20, 'msedgedriver.exe', 899.5, pilote_fin), releve(40, 1, 'explorer.exe', 100)]
+        if fmt == 'nsis':
+            h.append(installeur or releve(30, 10, 'Fontshift-1.6.1-1-installer.exe', 1000.5, 1008, cmd=nsis))
+        else:
+            h += [installeur or releve(60, 10, 'msiexec.exe', 1000.6, 1010, sys32, msi), releve(61, 600, 'msiexec.exe', 500, None, sys32, f'{sys32} /V')]
+        if b_debut is not None:
+            h.append(releve(50, b_parent, 'Fontshift.exe', b_debut, None, chemin or e))
+        return h, e
+
+    cas = [
+        ('NSIS : relancée par l\'installeur', base(), 'nsis', REUSSI),
+        ('NSIS : créée sous le shell pendant l\'installation (RunAsUser)', base(b_parent=40), 'nsis', REUSSI),
+        ('NSIS : créée sous le shell après la fin de l\'installeur', base(b_parent=40, installeur=releve(30, 10, 'Fontshift-1.6.1-1-installer.exe', 1000.5, 1005, cmd=nsis)), 'nsis', PARTIEL),
+        ('lancée par msedgedriver', base(b_parent=21), 'nsis', ECHOUE),
+        ('lancée par le banc', base(b_parent=banc), 'nsis', ECHOUE),
+        ('pilote encore actif', base(pilote_fin=None), 'nsis', ECHOUE),
+        ('pilote terminé après la relance', base(pilote_fin=1006.5), 'nsis', ECHOUE),
+        ('installeur lancé avant le clic', base(installeur=releve(30, 10, 'Fontshift-1.6.1-1-installer.exe', 999, 1008, cmd=nsis)), 'nsis', ECHOUE),
+        ('installeur sans relance demandée (/R absent)', base(installeur=releve(30, 10, 'Fontshift-1.6.1-1-installer.exe', 1000.5, 1008, cmd=nsis.replace(' /R', ''))), 'nsis', ECHOUE),
+        ('A jamais fermée', base(a_fin=None), 'nsis', ECHOUE),
+        ('aucune relance', base(b_debut=None), 'nsis', ECHOUE),
+        ('autre exécutable lancé (copie extraite)', base(chemin=r'C:\recette\extraits\Fontshift.exe'), 'nsis', ECHOUE),
+        ('MSI : relancée par le service Windows Installer', base('msi', b_parent=61), 'msi', REUSSI),
+        ('MSI : relancée par msiexec (client)', base('msi', b_parent=60), 'msi', REUSSI),
+        ('MSI : parent shell (origine non prouvée)', base('msi', b_parent=40), 'msi', PARTIEL),
+        ('MSI : AUTOLAUNCHAPP absent', base('msi', installeur=releve(60, 10, 'msiexec.exe', 1000.6, 1010, sys32, msi.replace(' AUTOLAUNCHAPP=True', ''))), 'msi', ECHOUE),
+    ]
+    service = releve(61, 600, 'msiexec.exe', 500, None, sys32, r'C:\Windows\system32\msiexec.exe /V')
+    hist, e = base(b_parent=61)
+    cas.append(('NSIS : parent msiexec (service Windows Installer)', (hist + [service], e), 'nsis', PARTIEL))
+    hist, e = base(b_parent=62)
+    cas.append(('NSIS : parent msiexec lancé pour un autre paquet', (hist + [releve(62, 10, 'msiexec.exe', 1000.4, None, sys32, msi)], e), 'nsis', PARTIEL))
+    hist, e = base('msi', b_parent=61, installeur=releve(60, 10, 'msiexec.exe', 1000.6, 1005, sys32, msi))
+    cas.append(('MSI : service Windows Installer après la fin de l\'installation', (hist, e), 'msi', PARTIEL))
+    hist, e = base('msi', b_parent=61, installeur=dict(releve(60, 10, 'msiexec.exe', 1000.6, 1006.1, sys32, msi), dernier=1005.9))
+    cas.append(('MSI : service, installation peut-être terminée (non observée à la relance)', (hist, e), 'msi', PARTIEL))
+    hist, e = base('msi', b_parent=62)
+    autre = releve(62, 600, 'msiexec.exe', 1001, None, sys32, r'"C:\Windows\System32\msiexec.exe" /i "C:\autre\paquet.msi" /qn')
+    cas.append(('MSI : msiexec d\'une autre installation', (hist + [autre], e), 'msi', PARTIEL))
+    hist, e = base('msi', b_parent=63)
+    cas.append(('MSI : processus nommé msiexec.exe hors Windows Installer', (hist + [releve(63, 600, 'msiexec.exe', 1001, None, sys32, None)], e), 'msi', PARTIEL))
+    hist, e = base('msi', b_parent=64)
+    cas.append(('MSI : serveur d\'actions de Windows Installer pendant l\'installation',
+                (hist + [releve(64, 61, 'MsiExec.exe', 1004, None, wow, r'C:\Windows\syswow64\MsiExec.exe -Embedding 1A2B3C E Global\MSI0000')], e), 'msi', REUSSI))
+    # Chemin de msiexec.exe : seuls %SystemRoot%\System32 et %SystemRoot%\SysWOW64 prouvent une relance.
+    hors = {'MSI : service Windows Installer sans chemin d\'exécutable': None,
+            'MSI : service msiexec hors des répertoires système': r'C:\Users\r\AppData\Local\Temp\msiexec.exe',
+            'MSI : service dans un faux System32': r'C:\Windows\Temp\System32\msiexec.exe',
+            'MSI : service sortant de System32 par « .. »': r'C:\Windows\System32\..\Temp\msiexec.exe',
+            'MSI : service d\'un autre lecteur': r'D:\Windows\System32\msiexec.exe',
+            'MSI : service à chemin relatif': r'Windows\System32\msiexec.exe',
+            'MSI : service à chemin sans lecteur': r'\Windows\System32\msiexec.exe'}
+    for libelle, chemin_exe in hors.items():
+        hist, e = base('msi', b_parent=65)
+        cas.append((libelle, (hist + [releve(65, 600, 'msiexec.exe', 500, None, chemin_exe, f'{sys32} /V')], e), 'msi', PARTIEL))
+    for libelle, chemin_exe in (('MSI : msiexec du greffon hors des répertoires système', r'C:\Users\r\AppData\Local\Temp\msiexec.exe'),
+                                ('MSI : msiexec du greffon sans chemin d\'exécutable', None)):
+        cas.append((libelle, base('msi', b_parent=60, installeur=releve(60, 10, 'msiexec.exe', 1000.6, 1010, chemin_exe, msi)), 'msi', ECHOUE))
+    hist, e = base(installeur=releve(30, 10, 'Fontshift-1.6.1-1-installer.exe', 999, 1000.2, cmd=nsis))
+    hist.append(releve(31, 10, 'Fontshift-1.6.1-1-installer.exe', 1000.5, 1008, cmd=nsis))
+    hist = [dict(x, ppid=31) if x['pid'] == 50 else x for x in hist]
+    cas.append(('installeur lancé avant le clic, puis un second après', (hist, e), 'nsis', ECHOUE))
+    motifs = {'installeur lancé avant le clic': 'avant le clic', 'installeur lancé avant le clic, puis un second après': 'avant le clic',
+              'pilote encore actif': 'pilote', 'lancée par msedgedriver': 'pilote', 'A jamais fermée': 'A toujours',
+              'NSIS : parent msiexec (service Windows Installer)': 'msiexec dans un scénario NSIS',
+              'NSIS : parent msiexec lancé pour un autre paquet': 'msiexec dans un scénario NSIS',
+              'MSI : service Windows Installer après la fin de l\'installation': 'hors de l\'installation en cours',
+              'MSI : service, installation peut-être terminée (non observée à la relance)': 'hors de l\'installation en cours',
+              'MSI : msiexec d\'une autre installation': 'sans lien avec l\'installation en cours',
+              'MSI : processus nommé msiexec.exe hors Windows Installer': 'sans lien avec l\'installation en cours',
+              'MSI : relancée par le service Windows Installer': 'pendant l\'installation lancée par le greffon',
+              'MSI : relancée par msiexec (client)': 'installeur lancé par le greffon',
+              **{x: 'hors des répertoires système' for x in hors},
+              'MSI : msiexec du greffon hors des répertoires système': 'aucun installeur du greffon',
+              'MSI : msiexec du greffon sans chemin d\'exécutable': 'aucun installeur du greffon'}
+    for libelle, (hist, e), fmt, attendu in cas:
+        statut, detail = w.preuve_relance(hist, 1000.0, e, fmt, '1.6.1-1', {10}, {banc})
+        ok = statut == attendu and motifs.get(libelle, '') in detail
+        temoin(ok, f'preuve de relance : {libelle} → {statut}' + ('' if ok else f' (attendu {attendu} ; {detail[:100]})'))
+    hist, e = base()
+    hist.append(releve(22, banc, 'tauri-driver.exe', 1003, 1004))
+    temoin(w.preuve_relance(hist, 1000.0, e, 'nsis', '1.6.1-1', {10}, {banc})[0] == ECHOUE, 'preuve de relance : pilote lancé après le clic → échoué')
+    # %SystemRoot% sur un autre lecteur : seul le msiexec de ce Windows-là est reconnu.
+    os.environ['SystemRoot'] = r'D:\Windows'
+    m = lambda chemin: {'nom': 'msiexec.exe', 'exe': chemin}  # noqa: E731
+    temoin(w.msiexec_systeme(m(r'D:\Windows\System32\msiexec.exe')) and w.msiexec_systeme(m(r'd:\windows\syswow64\msiexec.exe'))
+           and not w.msiexec_systeme(m(sys32)) and not w.msiexec_systeme({'nom': 'autre.exe', 'exe': r'D:\Windows\System32\autre.exe'}),
+           'msiexec du système : répertoires de %SystemRoot% seulement (D:\\Windows : C:\\Windows\\System32 refusé)')
+    if ancienne_racine is None:
+        del os.environ['SystemRoot']
+    else:
+        os.environ['SystemRoot'] = ancienne_racine
+    # Observateur : fin = premier relevé où le processus manque ; un relevé en erreur ne termine rien.
+    import threading
+    from types import SimpleNamespace
+    o = w.Observateur.__new__(w.Observateur)
+    o.hist, o.releves, o.erreurs, o.verrou = {}, 0, 0, threading.Lock()
+    a = {'pid': 10, 'ppid': 21, 'nom': 'Fontshift.exe', 'exe': exe, 'cmd': '', 'debut': 900000}
+    lignes = [{'ok': True, 't': 1000000, 'p': [a]}, {'ok': False, 't': 1000200}, {'ok': True, 't': 1000400, 'p': a}, {'ok': True, 't': 1000600, 'p': []}]
+    o.proc = SimpleNamespace(stdout=[json.dumps(x).encode() + b'\n' for x in lignes])
+    o._lire()
+    h = o.instantane()
+    temoin(len(h) == 1 and h[0]['fin'] == 1000.6 and h[0]['dernier'] == 1000.4 and o.erreurs == 1 and h[0]['debut'] == 900.0,
+           'observateur : fin datée au premier relevé sans le processus, relevé en erreur ignoré, objet seul accepté')
+
+
+def temoins_tls_pilote():
+    """Refus TLS attribuable à la validation du certificat ; pilote relu après l'installation de A ; session."""
+    ref = lambda r, e, c, x=None: {'resultat': r, 'erreurs': e, 'chaine': c, 'exception': x}  # noqa: E731
+    sans = [
+        ('erreur de chaîne, racine non approuvée', ref('refuse', 'RemoteCertificateChainErrors', ['UntrustedRoot'], 'AuthenticationException : x'), REUSSI),
+        ('erreur de chaîne, émetteur introuvable', ref('refuse', 'RemoteCertificateChainErrors', ['PartialChain']), REUSSI),
+        ('connexion refusée (aucune poignée de main)', ref('connexion', None, [], 'SocketException : connexion refusée'), ECHOUE),
+        ('délai dépassé pendant la poignée de main', ref('refuse', None, [], 'IOException : délai'), ECHOUE),
+        ('nom incorrect seul', ref('refuse', 'RemoteCertificateNameMismatch', []), ECHOUE),
+        ('nom incorrect et chaîne non approuvée', ref('refuse', 'RemoteCertificateNameMismatch, RemoteCertificateChainErrors', ['UntrustedRoot']), ECHOUE),
+        ('certificat expiré', ref('refuse', 'RemoteCertificateChainErrors', ['NotTimeValid']), ECHOUE),
+        ('racine non approuvée et certificat expiré', ref('refuse', 'RemoteCertificateChainErrors', ['UntrustedRoot', 'NotTimeValid']), ECHOUE),
+        ('erreur de chaîne sans état relevé', ref('refuse', 'RemoteCertificateChainErrors', []), ECHOUE),
+        ('accepté sans l\'autorité', ref('accepte', 'None', []), ECHOUE),
+        ('refus sans erreur de validation (rappel « None »)', ref('refuse', 'None', [], 'IOException : coupure'), ECHOUE),
+    ]
+    for libelle, diag, attendu in sans:
+        statut, detail = w.classer_tls(diag, autorite=False)
+        temoin(statut == attendu, f'TLS sans autorité : {libelle} → {statut}' + ('' if statut == attendu else f' ({detail})'))
+    avec = [('acceptée sans erreur', ref('accepte', 'None', []), REUSSI),
+            ('refusée (erreur de chaîne)', ref('refuse', 'RemoteCertificateChainErrors', ['UntrustedRoot']), ECHOUE),
+            ('connexion impossible', ref('connexion', None, [], 'SocketException : x'), ECHOUE)]
+    for libelle, diag, attendu in avec:
+        statut, _ = w.classer_tls(diag, autorite=True)
+        temoin(statut == attendu, f'TLS avec l\'autorité : {libelle} → {statut}')
+
+    for libelle, args, attendu in (('session établie, moteur conforme', (True, '131.0.1.2', '131.0.1.2'), REUSSI),
+                                   ('moteur de la session différent du pilote', (True, '131.0.1.2', '132.0.0.1'), ECHOUE),
+                                   ('version du moteur non communiquée', (True, '131.0.1.2', None), PARTIEL),
+                                   ('session non établie', (False, '131.0.1.2', None), ECHOUE)):
+        temoin(w.statut_session(*args)[0] == attendu, f'session : {libelle} → {attendu}')
+
+    import scenario_windows as sw
+    from types import SimpleNamespace
+    origine = (w.version_webview2, w.pilote_edge)
+    appels = []
+    try:
+        for libelle, avant, apres, rendu, attendu, rechoisi in (
+                ('moteur inchangé', '131.0.1.2', '131.0.1.2', None, True, False),
+                ('moteur mis à jour par l\'installeur', '131.0.1.2', '132.0.0.1', '132.0.0.1', True, True),
+                ('moteur mis à jour, pilote obtenu d\'une autre version', '131.0.1.2', '132.0.0.1', '131.0.1.2', False, True),
+                ('moteur introuvable après l\'installation', '131.0.1.2', None, None, False, False)):
+            appels.clear()
+            w.version_webview2 = lambda apres=apres: (apres, [{'version': apres}])
+            w.pilote_edge = lambda v, d, rendu=rendu: appels.append(v) or {'chemin': 'msedgedriver.exe', 'source': 'test', 'version': rendu}
+            sc = SimpleNamespace(pilote={'chemin': 'msedgedriver.exe', 'source': 'image', 'version': avant})
+            ok, detail, _ = sw.pilote_apres_installation(sc, avant, 'outils')
+            temoin(ok == attendu and bool(appels) == rechoisi and (not rechoisi or appels == [apres]),
+                   f'pilote relu après l\'installation de A : {libelle} → ' + ('compatible' if ok else 'refusé') + (', choisi de nouveau' if appels else ''))
+    finally:
+        w.version_webview2, w.pilote_edge = origine
+    # Enchaînement réel : lecture après l'installation, avant le parcours ; session et TLS par les fonctions éprouvées.
+    texte = open(os.path.join(ICI, 'scenario_windows.py'), encoding='utf-8').read()
+    corps = texte[texte.index('def main():'):]
+    i_inst, i_relu, i_ctrl, i_parc = (corps.find(m) for m in ('sc.installer_a()', 'pilote_apres_installation(sc, moteur, outils)',
+                                                               "r.verifier('pilote-compatible', ok,", 'parcours(r, rec, sc)'))
+    temoin(-1 < i_inst < i_relu < i_ctrl < i_parc, 'scénario : moteur relu après l\'installation de A, compatibilité contrôlée avant le parcours')
+    temoin("w.classer_tls(avant, autorite=False)" in corps and "w.classer_tls(apres, autorite=True)" in corps
+           and "r.ajouter('tls-sans-autorite', statut" in corps and 'https_sans_contournement' not in texte,
+           'scénario : contrôles TLS classés par la validation du certificat (aucun refus quelconque accepté)')
+    parcours_w = open(os.path.join(ICI, 'parcours_windows.py'), encoding='utf-8').read()
+    temoin("w.statut_session(p.pret(90), sc.pilote['version'], (p.d.capabilities or {}).get('browserVersion'))" in parcours_w
+           and "r.ajouter('lancement-A', statut" in parcours_w, 'parcours : moteur de la session comparé au pilote au lancement de A')
+
+
+# --- 8. gardes sous Windows (runner Windows seulement) -----------------------------------------------------------
+def temoins_garde_windows(tmp):
+    """Vraies jonctions, liens symboliques, accès refusés, casse, espaces et Unicode, avec le garde tel qu'appelé par
+    le workflow (Git Bash)."""
+    bash = shutil.which('bash')
+    if os.name != 'nt' or not bash or 'system32' in bash.lower():
+        temoin(False, f'garde Windows : runner Windows et bash de Git requis (bash : {bash})')
+        return
+    compte = os.environ.get('USERNAME', '')
+    n = [0]
+
+    def cas(libelle, preparer, accepte=False):
+        n[0] += 1
+        src = os.path.join(tmp, f'src {n[0]} é')
+        dest = os.path.join(tmp, f'valide {n[0]}')
+        os.makedirs(os.path.join(src, 'dossier avec espaces'))
+        with open(os.path.join(src, 'dossier avec espaces', 'rapport été ü.json'), 'w', encoding='utf-8') as f:
+            f.write('{"ok": true}')
+        restaurer = preparer(src) or (lambda: None)
+        code, sortie = lancer([bash, GARDE, src, dest])
+        restaurer()
+        if accepte:
+            temoin(code == 0 and os.path.isfile(os.path.join(dest, 'dossier avec espaces', 'rapport été ü.json')),
+                   f'garde (Windows) : {libelle} → validé, noms conservés')
+        else:
+            temoin(code != 0 and not os.path.exists(dest), f'garde (Windows) : {libelle} → refusé, dossier validé absent')
+
+    def dehors():
+        d = os.path.join(tmp, f'dehors {n[0]}')
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, 'cle.txt'), 'w') as f:
+            f.write(FAUX_PEM)
+        return d
+
+    def lien_fichier(src):
+        os.symlink(os.path.join(dehors(), 'cle.txt'), os.path.join(src, 'lien.txt'))
+
+    def lien_dossier(src):
+        os.symlink(dehors(), os.path.join(src, 'lien-dossier'), target_is_directory=True)
+
+    def jonction(src):
+        subprocess.run(['cmd', '/c', 'mklink', '/J', os.path.join(src, 'jonction'), dehors()], check=True, capture_output=True)
+
+    def refuser(chemin, droits):
+        subprocess.run(['icacls', chemin, '/deny', f'{compte}:{droits}'], check=True, capture_output=True)
+        return lambda: subprocess.run(['icacls', chemin, '/remove:d', compte], capture_output=True)
+
+    def fichier_illisible(src):
+        p = os.path.join(src, 'illisible.log')
+        with open(p, 'w') as f:
+            f.write('journal\n')
+        return refuser(p, '(R)')
+
+    def dossier_illisible(src):
+        d = os.path.join(src, 'captures')
+        os.makedirs(d)
+        with open(os.path.join(d, 'a.png'), 'w') as f:
+            f.write('x')
+        return refuser(d, '(OI)(CI)(RX)')
+
+    def nom_majuscules(src):
+        with open(os.path.join(src, 'SERVEUR.KEY'), 'w') as f:
+            f.write('anodin\n')
+
+    cas('dossier propre (espaces, Unicode)', lambda s: None, accepte=True)
+    cas('lien symbolique vers un fichier extérieur', lien_fichier)
+    cas('lien symbolique vers un dossier extérieur', lien_dossier)
+    cas('jonction vers un dossier extérieur', jonction)
+    cas('fichier illisible (accès refusé)', fichier_illisible)
+    cas('dossier illisible (accès refusé)', dossier_illisible)
+    cas('fichier de clé en majuscules (SERVEUR.KEY)', nom_majuscules)
+
+
 def main():
     tmp = tempfile.mkdtemp(prefix='fontshift-temoins-')
     try:
-        temoins_garde(tmp)
-        temoins_garde_inspection(tmp)
-        temoins_masquage()
-        temoins_compilation(tmp)
-        temoins_workflow()
-        temoins_resume(tmp)
-        temoins_publication(tmp)
+        if '--garde-windows' in sys.argv[1:]:
+            temoins_garde_windows(tmp)
+        else:
+            temoins_garde(tmp)
+            temoins_garde_inspection(tmp)
+            temoins_masquage()
+            temoins_compilation(tmp)
+            temoins_workflow()
+            temoins_resume(tmp)
+            temoins_publication(tmp)
+            temoins_versions(tmp)
+            temoins_autorite(tmp)
+            temoins_exigences()
+            temoins_unicite()
+            temoins_relance()
+            temoins_tls_pilote()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print(f'\ntémoins : {sum(resultats)}/{len(resultats)} réussis')

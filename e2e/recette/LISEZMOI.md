@@ -9,18 +9,33 @@ exécutés sur l'application installée, chacun **réussi**, **échoué**, **par
 - Aucun secret ni aucune clé de production : clé de signature de test créée par `preparer.py --cle`, transmise à la
   seule commande `tauri build`, supprimée par `compiler.sh` ; garde contre toute variable `TAURI_SIGNING_*` ou
   `APPLE_*` préexistante ; identifiant de la clé de test comparé à celui de la production (`A8FB709CA44EBE03`).
-- Configuration de recette hors du dépôt (versions `1.6.0-recette.1` et `.2`, adresse
-  `https://localhost:8443/updates/latest.json`, clé publique de test), passée à `tauri build --config` et à
-  `updater-manifest.mjs --config` ; le dépôt et `tauri.conf.json` restent intacts.
+- Configuration de recette hors du dépôt (versions `1.6.0-recette.1` et `.2` sous Linux, `1.6.0-1` et `1.6.1-1` sous
+  Windows, adresse `https://localhost:8443/updates/latest.json`, clé publique de test), passée à `tauri build --config`
+  et à `updater-manifest.mjs --config` ; le dépôt, `tauri.conf.json` et la version officielle restent intacts.
+- Versions Windows contrôlées avant toute clé (`preparer.py --versions`) : pré-version numérique (65535 au plus) et
+  troisième champ différent, seul moyen d'obtenir une véritable montée de version pour Windows Installer (il ignore
+  le quatrième champ).
 - Clé supprimée à la sortie de `compiler.sh` quelle qu'elle soit ; à l'écran, extraits de journaux passés par
   `masquer.py` seulement (aucune matière de clé affichée, même si un outil l'imprimait en cas d'erreur).
-- Autorité HTTPS de recette par job (`preparer.py --tls`), transmise par `SSL_CERT_FILE`, jamais installée.
+- Autorité HTTPS de recette par job (`preparer.py --tls`). Linux : transmise par `SSL_CERT_FILE`, jamais installée.
+  Windows (le vérificateur TLS de l'application ne lit que le magasin du système) : `--contraintes-nom` (nom unique,
+  contraintes de noms critiques `localhost` et `127.0.0.1`, un jour, clé de l'autorité supprimée dès le certificat du
+  serveur signé), importée dans le magasin racine de la machine du runner par le scénario, retirée par son bloc final
+  puis par `nettoyage_windows.py` (étape `always()`, en échec si elle subsiste). Les contraintes de noms limitent
+  l'usage de l'autorité sans constituer une garantie absolue : seul son retrait met fin à la confiance. Aucune
+  vérification TLS n'est désactivée.
 - Dépôt d'artefact : journaux masqués, puis `garde_artefact.sh <source> <dossier validé>` (aucune clé, aucun
   certificat privé, aucun fichier de clé) ; le dossier validé, seul déposé, n'existe que si le garde a réussi, et
   chaque `upload-artifact` est conditionné à la réussite de l'étape de son garde.
 - Rapports stricts (`resume.py`) : un rapport interrompu, incomplet, en double ou à statut inconnu n'est jamais
   réussi ; une campagne sans scénario est refusée.
-- `voie_linux.sh` modifie le système (compte, règle polkit ou sudoers) : machine jetable seulement.
+- `voie_linux.sh` modifie le système (compte, règle polkit ou sudoers) : machine jetable seulement. De même, le
+  scénario Windows installe Fontshift, importe puis retire une autorité et active le temps du scénario la
+  journalisation détaillée de Windows Installer : runner ou machine jetable seulement.
+- Windows : Selenium et ses 16 dépendances installés par empreintes seulement (`exigences-windows.txt`,
+  `pip --require-hashes --only-binary :all: --no-deps`) ; msedgedriver de la version exacte du moteur WebView2 (celui
+  de l'image, sinon téléchargé depuis `msedgedriver.microsoft.com` et accepté avec une signature Authenticode valide
+  de Microsoft) ; jamais `Win32_Product` (registre de désinstallation et interface de Windows Installer, en lecture).
 
 ## Fichiers
 
@@ -34,20 +49,33 @@ exécutés sur l'application installée, chacun **réussi**, **échoué**, **par
 | `parcours.py` | Parcours commun A → B : manifeste, lancement, vérification automatique, préférences, conversion, artefact altéré refusé, installation, voie, redémarrage, B relancée. |
 | `scenario_deb.py` | `.deb`, voie `pkexec` ou `sudo` ; preuves : journal polkit ou pkexec, journal sudo, empreinte de `/usr/bin/fontshift` comparée au binaire extrait de B, version du paquet. |
 | `scenario_appimage.py` | AppImage : réutilisation du banc, parcours essentiel (campagne complète acquise au lot 5). |
+| `parcours_windows.py` | Parcours A → B sous Windows : langue française choisie dans Réglages, rien d'installé avant le clic sur « Installer et redémarrer », A fermée d'elle-même, pilotes arrêtés, relance par l'installeur prouvée avant toute nouvelle session WebDriver, B (version, préférences, à jour). |
+| `scenario_windows.py` | `--format nsis` (par utilisateur) ou `msi` (par machine) : contexte, empreintes de référence extraites des installeurs (7-Zip, installation administrative), autorité (refus attribuable à la validation du certificat, puis acceptation), installation de A, pilote de la version du moteur relue après elle, parcours ; preuves au rapport (registre, produits Windows Installer, événements, processus) ; limites déclarées (UAC, compte standard, SmartScreen et Authenticode, Windows client). |
+| `windows.py` | Outils Windows : registre (HKLM et HKCU, vues 64 et 32 bits), Windows Installer (lecture seule), observateur de processus, preuve de la relance, unicité, pilote Edge, autorité, extraction. |
+| `nettoyage_windows.py` | Fin de job Windows, quoi qu'il arrive : autorité de recette retirée (échec si elle subsiste), journalisation de Windows Installer retirée. |
+| `exigences-windows.txt` | Selenium 4.54.0 et ses dépendances pour CPython 3.13 Windows x64, versions et empreintes. |
 | `resume.py` | Rapports JSON → tableau Markdown (`GITHUB_STEP_SUMMARY`) ; marqueur de fin, contrôles obligatoires et limites déclarées (`commun.SCENARIOS`), doublons, statuts ; verdict sur le périmètre, non couverts à part ; réussite seulement si chaque scénario attendu est réussi. |
-| `garde_artefact.sh` | Contrôle un dossier (clé PEM ou minisign, fichier de clé Tauri, fichiers de clé par leur nom) et ne crée le dossier validé à déposer qu'en cas de succès ; refuse toute inspection incomplète (code de grep autre que 0 et 1, erreur de find, lien symbolique, fichier spécial) ; noms de fichiers seulement dans ses messages. |
+| `garde_artefact.sh` | Contrôle un dossier (clé PEM ou minisign, fichier de clé Tauri, fichiers de clé par leur nom, sans distinction de casse) et ne crée le dossier validé à déposer qu'en cas de succès ; refuse toute inspection incomplète (code de grep autre que 0 et 1, erreur de find, lien symbolique, fichier spécial ; sous Windows, tout point d'analyse — lien, jonction — et toute erreur du parcours PowerShell) ; noms de fichiers seulement dans ses messages. |
 | `masquer.py` | Masque toute suite de type clé et tout en-tête de clé secrète dans un texte ou des fichiers. |
-| `temoins.py` | Témoins négatifs du banc (garde, masquage, compilation simulée, conditions du workflow, plan, résumé, contrôle de publication) ; lancés par le job « plan » avant toute compilation. |
+| `temoins.py` | Témoins négatifs du banc (garde, masquage, compilation simulée, conditions du workflow, plan et graphe des jobs, résumé, contrôle de publication, versions, autorité, unicité, preuve de la relance) ; lancés par le job « plan » avant toute compilation ; `--garde-windows` : gardes éprouvés sur le runner Windows (jonctions, liens, accès refusés, casse, espaces, Unicode) avant le scénario. |
 | `../../scripts/controle-publication.py` | Avant un push : inspection de tous les commits, de chaque chemin ajouté ou modifié (même objet dédupliqué) et des nouveaux objets (fichiers supprimés ensuite compris), sans afficher de valeur. |
 
 Dossier de travail : `RECETTE_DIR`, sinon `$RUNNER_TEMP/fontshift-recette`, sinon `/tmp/fontshift-recette`.
 
-## Limites assumées (lot 6B.1)
+## Limites assumées
+
+Lot 6B.1 :
 
 - Voie `pkexec` : la règle polkit de recette remplace le dialogue de mot de passe ; ce dialogue réel (agent de
   GNOME ou KDE) reste à valider à la main sur un bureau Linux.
 - Voie `sudo` : sudo sans mot de passe pour la seule commande de mise à jour ; zenity et kdialog non exercés.
 - Le runner n'est pas une session de bureau : pas de gestionnaire de fenêtres, d'agent polkit ni de lanceur.
+
+Lot 6B.2 (Windows, déclarées « non couvert » dans chaque rapport) :
+- Dialogue du contrôle de compte d'utilisateur : le runner est administrateur, UAC désactivé.
+- Compte standard : reporté au lot 6C.
+- SmartScreen et signature Authenticode des installeurs : installeurs de recette non signés.
+- Windows client (10, 11) sur un poste réel : runner `windows-2025` (Windows Server 2025) seulement ; lot 6C.
 
 ## Exécution locale (machine jetable, Ubuntu, root ou sudo sans mot de passe)
 
@@ -60,4 +88,19 @@ sudo bash e2e/recette/voie_linux.sh pkexec          # hors systemd : dbus-daemon
 RECETTE_POLKIT_LOG=<journal de polkitd> python3 e2e/recette/scenario_deb.py --voie pkexec
 python3 e2e/recette/resume.py "$RECETTE_DIR/rapports" --attendus linux-deb-pkexec
 python3 e2e/recette/temoins.py                       # témoins négatifs (aucune compilation)
+```
+
+## Exécution locale sous Windows (machine jetable, compte administrateur, Git Bash, Python 3.13, Node 22, Rust)
+
+```sh
+export RECETTE_DIR="$TEMP/fontshift-recette"
+python e2e/recette/preparer.py --cle --formats nsis,msi --versions 1.6.0-1,1.6.1-1
+bash e2e/recette/compiler.sh
+python e2e/recette/temoins.py --garde-windows
+python -m pip install --require-hashes --only-binary :all: --no-deps -r e2e/recette/exigences-windows.txt
+cargo install tauri-driver --locked --version 2.1.0
+python e2e/recette/preparer.py --tls --contraintes-nom
+python e2e/recette/scenario_windows.py --format nsis   # puis msi, sur une machine neuve
+python e2e/recette/nettoyage_windows.py               # toujours, même après un échec
+python e2e/recette/resume.py "$RECETTE_DIR/rapports" --attendus windows-nsis
 ```

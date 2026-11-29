@@ -7,6 +7,10 @@
 # n'existe pas et le dépôt, conditionné en plus à la réussite de cette étape, n'a lieu ni ne trouve de fichier.
 # Toute inspection incomplète est un refus : erreur de lecture ou de parcours (code de grep différent de 0 et 1, code
 # de find non nul), lien symbolique ou fichier spécial (non inspecté par grep -r, suivi par upload-artifact).
+# Noms de fichiers de clé : sans distinction de casse (systèmes de fichiers Windows et macOS).
+# Windows (Git Bash, OS=Windows_NT) : en plus, tout point d'analyse (lien symbolique, jonction, point de montage, que
+# find ne signale pas toujours) est refusé, par un parcours PowerShell qui ne les traverse pas ; toute erreur de ce
+# parcours (accès refusé, chemin illisible) est un refus.
 # Messages : noms de fichiers seulement, jamais leur contenu.
 set -euo pipefail
 SOURCE=${1:?dossier à contrôler}
@@ -31,6 +35,37 @@ if [ "$code" -ne 0 ]; then
   echo "garde : parcours incomplet de $SOURCE (find, code $code)" >&2; signaler '' "$ERREURS"; refus=1
 fi
 if [ -s "$LISTE" ]; then signaler 'lien symbolique ou fichier spécial non inspectable : ' "$LISTE"; refus=1; fi
+if [ "${OS:-}" = Windows_NT ]; then
+  WSOURCE=$SOURCE
+  if command -v cygpath >/dev/null; then WSOURCE=$(cygpath -w "$SOURCE"); fi
+  # Script passé encodé (UTF-16LE, base64) : aucune interprétation des guillemets entre bash et PowerShell.
+  PARCOURS=$(cat <<'PS1'
+$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.Encoding]::UTF8
+$racine = [IO.DirectoryInfo]::new($env:GARDE_SOURCE); $n = 0
+if (-not $racine.Exists) { [Console]::Error.WriteLine('absent : ' + $racine.FullName); exit 4 }
+if ($racine.Attributes -band [IO.FileAttributes]::ReparsePoint) { [Console]::Out.WriteLine($racine.FullName); exit 3 }
+$pile = [Collections.Stack]::new(); $pile.Push($racine)
+while ($pile.Count) {
+  $d = $pile.Pop()
+  try { $enfants = @($d.EnumerateFileSystemInfos()) } catch { [Console]::Error.WriteLine('illisible : ' + $d.FullName); exit 4 }
+  foreach ($e in $enfants) {
+    if ($e.Attributes -band [IO.FileAttributes]::ReparsePoint) { [Console]::Out.WriteLine($e.FullName); $n++ }
+    elseif ($e -is [IO.DirectoryInfo]) { $pile.Push($e) }
+  }
+}
+if ($n) { exit 3 }
+PS1
+)
+  ENCODE=$(printf '%s' "$PARCOURS" | iconv -f UTF-8 -t UTF-16LE | base64 | tr -d '\n')
+  code=0
+  GARDE_SOURCE="$WSOURCE" powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand "$ENCODE" \
+    >"$LISTE" 2>"$ERREURS" || code=$?
+  case "$code" in
+    0) ;;
+    3) signaler "point d'analyse (lien, jonction) non inspectable : " "$LISTE"; refus=1 ;;
+    *) echo "garde : parcours Windows incomplet de $SOURCE (PowerShell, code $code)" >&2; signaler '' "$ERREURS"; refus=1 ;;
+  esac
+fi
 
 # 2. Contenu. grep : 0 = motif trouvé, 1 = aucun motif et lecture complète, autre = erreur (refus, même si des
 #    fichiers ont été lus : l'inspection n'est pas complète).
@@ -44,8 +79,8 @@ case "$code" in
 esac
 
 # 3. Noms de fichiers de clé.
-NOMS=( -name '*.key' -o -name '*.p12' -o -name '*.pfx' -o -name '*.p8' -o -name '*.jks' -o -name '*.keystore'
-       -o -name '.env' -o -name '.env.*' -o -name 'id_rsa*' -o -name 'id_ed25519*' -o -name '*.srl' )
+NOMS=( -iname '*.key' -o -iname '*.p12' -o -iname '*.pfx' -o -iname '*.p8' -o -iname '*.jks' -o -iname '*.keystore'
+       -o -iname '.env' -o -iname '.env.*' -o -iname 'id_rsa*' -o -iname 'id_ed25519*' -o -iname '*.srl' )
 code=0
 find "$SOURCE" \( "${NOMS[@]}" \) >"$LISTE" 2>"$ERREURS" || code=$?
 if [ "$code" -ne 0 ]; then

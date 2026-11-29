@@ -6,6 +6,7 @@ configuration de recette, jamais dans les fichiers de production) puis validé ;
 serveur_https.py (https://localhost:8443/updates/…).
 
     python3 e2e/recette/publier.py --cibles linux-x86_64-deb[,linux-x86_64-appimage]
+    python e2e/recette/publier.py --cibles windows-x86_64-nsis,windows-x86_64,windows-x86_64-msi
 """
 import argparse
 import glob
@@ -24,6 +25,7 @@ CIBLES = {
     'linux-x86_64-appimage': ('*.AppImage', 'Fontshift-Linux.AppImage'),
     'linux-x86_64-rpm': ('*.rpm', 'Fontshift-Linux.rpm'),
     'windows-x86_64-nsis': ('*-setup.exe', 'Fontshift-Windows.exe'),
+    'windows-x86_64': ('*-setup.exe', 'Fontshift-Windows.exe'),  # cible générique publiée comme en production
     'windows-x86_64-msi': ('*.msi', 'Fontshift-Windows.msi'),
 }
 NOTES = 'Français\n- Version de recette B.\n\nEnglish\n- Test build B.\n\nEspañol\n- Versión de prueba B.\n'

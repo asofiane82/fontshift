@@ -976,3 +976,52 @@ compilations de publication A et B signées par une clé de test supprimée ensu
     fichier) : aucun constat.
 - Aucune exécution GitHub Actions à ce stade : un lancement manuel exige le workflow sur la branche par défaut
   (push sur autorisation, selon la procédure de push contrôlée).
+
+## Lot 6B.2a : recette Windows NSIS et MSI (implémentation)
+
+Arbitrages : versions de recette A `1.6.0-1` et B `1.6.1-1` (troisième champ différent : véritable montée de version
+pour Windows Installer, qui ignore le quatrième ; version officielle inchangée) ; Selenium et ses dépendances
+transitives épinglés avec leurs empreintes ; runner `windows-2025` seulement ; cases du workflow toutes décochées par
+défaut, campagne vide refusée ; compte standard et autres limites de Windows client reportés au lot 6C ; une seule
+campagne de non-régression Linux en fin de lot 6B.
+- Workflow : cases `windows_nsis` et `windows_msi` ; le plan publie les sorties `linux` et `windows` ; chaque job de
+  plateforme porte sa condition de sélection, un job sauté ne bloque pas l'autre plateforme et le résumé s'exécute
+  toujours après le plan (graphe des jobs éprouvé par les témoins pour chaque sélection et chaque échec). Compilation
+  Windows (clé de test supprimée, garde avant dépôt), puis un job par format : témoins des gardes sous Windows,
+  outils, autorité, scénario, nettoyage `always()`, garde des résultats.
+- Parcours : français choisi dans Réglages (runner en anglais) ; préférences, conversion réelle, artefact altéré refusé
+  sans installeur lancé ; B téléchargée (installeur de son format seulement) et vérifiée, rien d'installé avant le
+  clic sur « Installer et redémarrer » ; A se ferme d'elle-même et lance l'installeur ; pilotes WebDriver arrêtés ;
+  relance de B par l'installeur prouvée sur l'historique des processus (installeur du greffon lancé après le clic et
+  aucun avant, pilotes tous terminés avant la création du processus, ni le banc ni un pilote pour parent ; parent :
+  l'installeur lancé par le greffon ; pour le MSI seulement, Windows Installer — service ou serveur d'actions —
+  tant que ce msiexec est encore observé ; tout msiexec, y compris celui du greffon, doit être l'exécutable de
+  `%SystemRoot%\System32` ou `%SystemRoot%\SysWOW64` (chemin normalisé ; absent ou ailleurs : jamais réussi) ; pour le NSIS seulement, le shell de session pendant l'installation,
+  `RunAsUser` ; tout autre parent : partiel), compte, activité (demande du manifeste) ; puis seulement, session
+  pilotée sur B : version, préférences (langue comprise), à jour.
+- Pilote : msedgedriver de la version exacte du moteur WebView2, relue après l'installation de A (l'installeur peut
+  l'installer ou le mettre à jour) et choisi de nouveau si elle a changé ; la session confirme la version du moteur
+  réellement chargé (capacité `browserVersion`).
+- Installation : empreintes de référence extraites des installeurs sans les installer (7-Zip pour le NSIS,
+  installation administrative pour le MSI) ; unicité dans le registre de désinstallation (HKLM et HKCU, vues 64 et
+  32 bits) et parmi les produits Windows Installer liés au code de mise à niveau, sans `Win32_Product` ; voie NSIS
+  (entrée utilisateur, `%LOCALAPPDATA%`, `/P /UPDATE /R`) ou MSI (produit A retiré, B installé, événements 1033 et
+  1034, journaux détaillés de Windows Installer pendant le scénario).
+- Autorité HTTPS : nom unique, contraintes de noms critiques (`localhost`, `127.0.0.1`), un jour, clé supprimée ;
+  avant l'import, refus exigé de la validation du certificat elle-même (poignée de main par la pile Windows, erreur
+  de chaîne seule, racine non approuvée ou émetteur introuvable ; erreur réseau, délai, nom incorrect ou date
+  invalide : échoué), puis acceptation sans aucune erreur de validation après l'import ; import dans le magasin racine de la machine, retrait par le scénario et par une
+  étape `always()` en échec si elle subsiste ; aucune vérification TLS désactivée. Les contraintes de noms ne sont
+  pas tenues pour une garantie absolue.
+- Gardes : noms de fichiers de clé sans distinction de casse ; sous Windows, tout point d'analyse (lien, jonction)
+  et toute erreur du parcours PowerShell refusés ; éprouvés sur le runner avant chaque scénario (`--garde-windows`).
+- Limites déclarées « non couvert » dans chaque rapport : dialogue UAC, compte standard, SmartScreen et Authenticode,
+  Windows client.
+- Revue : trois corrections ciblées (version du moteur relue après l'installation de A, refus TLS attribuable à la
+  validation du certificat, parent msiexec réservé au MSI et lié à l'installation en cours), puis chemin système de
+  msiexec.exe exigé.
+- Contrôles : témoins 199 sur 199 ; 64 mutations ciblées détectées (dont 17 pour les corrections de revue et 7 pour
+  le chemin de msiexec.exe), et les 16 du lot 6B.1 rejouées ; actionlint, ShellCheck, `git diff --check` ; contrôle de confidentialité. Avant les
+  corrections, simulation du scénario et du parcours sous Linux contre un Windows simulé (enchaînement complet NSIS
+  et MSI, variantes en échec), non rejouée ensuite. Aucune exécution Windows réelle : la campagne de recette
+  Windows est l'objet du lot 6B.2b.

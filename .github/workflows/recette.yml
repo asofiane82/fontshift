@@ -5,7 +5,11 @@ name: Recette
 # - Chaque compilation de recette est signée par une clé de TEST créée dans le job de compilation et supprimée avant
 #   la fin de ce job ; seuls passent aux jobs suivants les installeurs de recette, leurs signatures et la configuration
 #   publique (versions, adresse locale, clé publique de test).
-# - Chaque job de scénario crée sa propre autorité HTTPS de recette, transmise à l'application par SSL_CERT_FILE.
+# - Chaque job de scénario crée sa propre autorité HTTPS de recette. Linux : transmise à l'application par
+#   SSL_CERT_FILE. Windows (le vérificateur ne lit que le magasin du système) : nom unique, contraintes de noms
+#   (localhost, 127.0.0.1), un jour, clé supprimée dès le certificat du serveur signé ; importée dans le magasin racine
+#   de la machine du runner pour le seul scénario, retirée par le scénario puis par une étape « always() » qui échoue
+#   si elle subsiste. Aucune vérification TLS désactivée.
 # - Les artefacts d'un dépôt public sont lisibles par tout utilisateur connecté. Chaque dépôt n'a lieu que si son
 #   garde a réussi (garde_artefact.sh : aucune clé, aucun certificat privé) : condition sur le résultat de l'étape du
 #   garde, et dossier validé créé par le garde seulement en cas de succès. Journaux masqués (masquer.py) avant le
@@ -13,20 +17,31 @@ name: Recette
 # - Actions épinglées par empreinte complète de commit (étiquette indiquée en commentaire).
 # - Rapport : contrôles réussis, échoués, partiels ou non couverts ; une compilation réussie n'est jamais comptée
 #   comme une recette réussie.
-# Lot 6B.1 : Linux .deb (voies pkexec et sudo) et AppImage (réutilisation du banc). Banc : e2e/recette/.
+# - Toutes les cases sont décochées par défaut ; une campagne sans scénario est refusée par le plan. Les jobs d'une
+#   plateforme non sélectionnée sont sautés sans bloquer les autres ; le résumé s'exécute toujours après le plan.
+# Lot 6B.1 : Linux .deb (voies pkexec et sudo) et AppImage (réutilisation du banc). Lot 6B.2 : Windows NSIS et MSI
+# (windows-2025, versions de recette 1.6.0-1 → 1.6.1-1, Selenium épinglé par empreintes). Banc : e2e/recette/.
 on:
   workflow_dispatch:
     inputs:
       deb_pkexec:
         description: 'Linux .deb, voie pkexec (règle polkit de recette, jamais le dialogue réel)'
         type: boolean
-        default: true
+        default: false
       deb_sudo:
         description: 'Linux .deb, voie sudo (règle sudoers de recette)'
         type: boolean
-        default: true
+        default: false
       appimage:
         description: 'Linux AppImage : réutilisation du banc, parcours essentiel (campagne acquise au lot 5)'
+        type: boolean
+        default: false
+      windows_nsis:
+        description: 'Windows NSIS (par utilisateur), runner windows-2025'
+        type: boolean
+        default: false
+      windows_msi:
+        description: 'Windows MSI (par machine), runner windows-2025'
         type: boolean
         default: false
 
@@ -49,23 +64,34 @@ jobs:
     outputs:
       voies: ${{ steps.plan.outputs.voies }}
       attendus: ${{ steps.plan.outputs.attendus }}
+      linux: ${{ steps.plan.outputs.linux }}
+      windows: ${{ steps.plan.outputs.windows }}
     steps:
       - id: plan
         env:
           DEB_PKEXEC: ${{ inputs.deb_pkexec }}
           DEB_SUDO: ${{ inputs.deb_sudo }}
           APPIMAGE: ${{ inputs.appimage }}
+          WINDOWS_NSIS: ${{ inputs.windows_nsis }}
+          WINDOWS_MSI: ${{ inputs.windows_msi }}
         run: |
-          voies=(); attendus=()
+          voies=(); attendus=(); formats=(); linux=false
           [ "$DEB_PKEXEC" = true ] && voies+=('"pkexec"') && attendus+=(linux-deb-pkexec)
           [ "$DEB_SUDO" = true ] && voies+=('"sudo"') && attendus+=(linux-deb-sudo)
           [ "$APPIMAGE" = true ] && attendus+=(linux-appimage)
+          [ ${#attendus[@]} -gt 0 ] && linux=true
+          [ "$WINDOWS_NSIS" = true ] && formats+=('"nsis"') && attendus+=(windows-nsis)
+          [ "$WINDOWS_MSI" = true ] && formats+=('"msi"') && attendus+=(windows-msi)
           if [ ${#attendus[@]} -eq 0 ]; then
             echo "::error::Campagne refusée : aucun scénario sélectionné."
             exit 1
           fi
-          echo "voies=[$(IFS=,; echo "${voies[*]}")]" >> "$GITHUB_OUTPUT"
-          echo "attendus=$(IFS=,; echo "${attendus[*]}")" >> "$GITHUB_OUTPUT"
+          {
+            echo "voies=[$(IFS=,; echo "${voies[*]}")]"
+            echo "attendus=$(IFS=,; echo "${attendus[*]}")"
+            echo "linux=$linux"
+            echo "windows=[$(IFS=,; echo "${formats[*]}")]"
+          } >> "$GITHUB_OUTPUT"
           echo "Scénarios : ${attendus[*]}"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -83,6 +109,7 @@ jobs:
   compilation-linux:
     name: Compilation Linux A et B (clé de test)
     needs: plan
+    if: needs.plan.outputs.linux == 'true'
     # Même image que les installeurs Linux du workflow « Publication ».
     runs-on: ubuntu-22.04
     timeout-minutes: 90
@@ -243,9 +270,125 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
+  compilation-windows:
+    name: Compilation Windows A et B (clé de test)
+    needs: plan
+    if: needs.plan.outputs.windows != '[]'
+    # Même image que les installeurs Windows du workflow « Publication » (windows-latest = windows-2025).
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - name: Garde (aucune variable de signature)
+        run: |
+          if env | grep -qE '^(TAURI_SIGNING_|APPLE_)'; then echo "::error::variable de signature présente"; exit 1; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Rust (rustup du runner)
+        run: rustup update stable --no-self-update && rustup default stable && cargo --version
+      - run: npm ci
+      - name: Clé de test et configurations A et B (versions de recette Windows, montée de version MSI)
+        run: python e2e/recette/preparer.py --cle --formats nsis,msi --versions 1.6.0-1,1.6.1-1
+      - name: Compiler A et B (la clé de test est supprimée à la fin)
+        run: bash e2e/recette/compiler.sh
+      - name: Garde du lot de recette (installeurs, signatures, configuration publique)
+        id: garde-lot
+        run: |
+          R="$RUNNER_TEMP/fontshift-recette"
+          test ! -e "$R/cle" || { echo "::error::clé de test encore présente"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/lot-brut"
+          cp -r "$R/builds" "$R/conf" "$R/etat.json" "$RUNNER_TEMP/lot-brut/"
+          bash e2e/recette/garde_artefact.sh "$RUNNER_TEMP/lot-brut" "$RUNNER_TEMP/lot-valide"
+      - if: steps.garde-lot.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recette-windows-installeurs
+          path: ${{ runner.temp }}/lot-valide
+          retention-days: 1
+          if-no-files-found: error
+      - name: Garde des journaux de compilation (masqués)
+        id: garde-journaux
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/journaux-brut"
+          cp -r "$RUNNER_TEMP/fontshift-recette/journaux/." "$RUNNER_TEMP/journaux-brut/" 2>/dev/null || true
+          find "$RUNNER_TEMP/journaux-brut" -type f -exec python e2e/recette/masquer.py --fichiers {} +
+          bash e2e/recette/garde_artefact.sh "$RUNNER_TEMP/journaux-brut" "$RUNNER_TEMP/journaux-valides"
+      - if: always() && steps.garde-journaux.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recette-windows-compilation-journaux
+          path: ${{ runner.temp }}/journaux-valides
+          retention-days: 7
+          if-no-files-found: ignore
+
+  windows:
+    name: Windows ${{ matrix.format }}
+    needs: [plan, compilation-windows]
+    if: needs.plan.outputs.windows != '[]'
+    runs-on: windows-2025
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        format: ${{ fromJSON(needs.plan.outputs.windows) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: recette-windows-installeurs
+          path: ${{ runner.temp }}/fontshift-recette
+      - name: Témoins des gardes sous Windows (jonctions, liens, accès refusés, casse, espaces, Unicode)
+        run: python e2e/recette/temoins.py --garde-windows
+      - name: Outils de pilotage (Selenium et dépendances épinglés par empreintes, tauri-driver)
+        run: |
+          python -m pip install --disable-pip-version-check --no-input --require-hashes --only-binary :all: --no-deps -r e2e/recette/exigences-windows.txt
+          cargo install tauri-driver --locked --version 2.1.0
+      - name: Autorité HTTPS de recette (nom unique, contraintes de noms, un jour)
+        run: python e2e/recette/preparer.py --tls --contraintes-nom
+      - name: Scénario
+        env:
+          FORMAT: ${{ matrix.format }}
+        run: python e2e/recette/scenario_windows.py --format "$FORMAT"
+      - name: Nettoyage (autorité de recette, journalisation de Windows Installer)
+        if: always()
+        run: python e2e/recette/nettoyage_windows.py
+      - name: Garde des résultats (rapport, captures, journaux masqués)
+        id: garde-resultats
+        if: always()
+        run: |
+          R="$RUNNER_TEMP/fontshift-recette"; O="$RUNNER_TEMP/resultats-brut"
+          mkdir -p "$O"
+          for d in rapports captures journaux; do cp -r "$R/$d" "$O/" 2>/dev/null || true; done
+          find "$O" -type f \( -iname '*.log' -o -iname '*.json' -o -iname '*.txt' \) -exec python e2e/recette/masquer.py --fichiers {} +
+          bash e2e/recette/garde_artefact.sh "$O" "$RUNNER_TEMP/resultats-valides"
+      - if: always() && steps.garde-resultats.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: recette-windows-${{ matrix.format }}-resultats
+          path: ${{ runner.temp }}/resultats-valides
+          retention-days: 7
+          if-no-files-found: warn
+
   resume:
     name: Résumé de la campagne
-    needs: [plan, compilation-linux, deb, appimage]
+    needs: [plan, compilation-linux, deb, appimage, compilation-windows, windows]
     if: always() && needs.plan.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 10

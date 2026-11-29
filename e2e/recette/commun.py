@@ -2,8 +2,11 @@
 
 Rapport : un fichier JSON par scénario, chaque contrôle avec l'un des quatre statuts ci-dessous. Une compilation
 réussie n'est jamais un contrôle réussi : seuls comptent les contrôles exécutés sur l'application installée.
-Aucun secret : la clé de test reste dans le dossier de travail de la recette (jamais lue ici), l'autorité de recette
-n'est transmise à l'application que par SSL_CERT_FILE (rien d'installé dans le système).
+Aucun secret : la clé de test reste dans le dossier de travail de la recette (jamais lue ici). Autorité de recette :
+sous Linux, transmise à l'application par SSL_CERT_FILE (rien d'installé dans le système) ; sous Windows, le
+vérificateur TLS ne lit que le magasin du système : autorité à contraintes de noms (localhost, 127.0.0.1), valable un
+jour, importée dans le magasin racine de la machine de recette pour le seul scénario, puis retirée quelle que soit
+l'issue (windows.py, nettoyage_windows.py).
 """
 import hashlib
 import json
@@ -20,7 +23,7 @@ STATUTS = (REUSSI, ECHOUE, PARTIEL, NON_COUVERT)
 RACINE = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 PORT = 8443
 ORIGINE = f'https://localhost:{PORT}'
-VERSION_A, VERSION_B = '1.6.0-recette.1', '1.6.0-recette.2'
+VERSION_A, VERSION_B = '1.6.0-recette.1', '1.6.0-recette.2'  # Linux ; Windows : etat.json (preparer.py --versions)
 CLE_PRODUCTION = 'A8FB709CA44EBE03'
 
 
@@ -34,6 +37,16 @@ SCENARIOS = {
     'linux-deb-sudo': {'obligatoires': ('voie-preparee',) + PARCOURS, 'non_couverts': ('mot-de-passe-graphique',)},
     'linux-appimage': {'obligatoires': PARCOURS, 'non_couverts': ()},
 }
+# Windows (lot 6B.2) : installation différée (« Installer et redémarrer »), relance par l'installeur lui-même.
+PARCOURS_WINDOWS = ('contexte', 'tls-sans-autorite', 'tls-autorite', 'empreintes', 'pilote-compatible', 'manifeste', 'installation-A',
+                    'lancement-A', 'version-A', 'verification-auto', 'langue', 'preferences-A', 'conversion', 'artefact-altere',
+                    'proposee', 'telechargement', 'pret-avant-installation', 'installation-explicite', 'redemarrage', 'installation-B',
+                    'produit-unique', 'voie', 'version-B', 'preferences-B', 'a-jour', 'a-jour-manuel', 'autorite-retiree')
+LIMITES_WINDOWS = ('uac-dialogue', 'compte-standard', 'smartscreen-authenticode', 'windows-client')
+SCENARIOS.update({
+    'windows-nsis': {'obligatoires': PARCOURS_WINDOWS, 'non_couverts': LIMITES_WINDOWS},
+    'windows-msi': {'obligatoires': PARCOURS_WINDOWS, 'non_couverts': LIMITES_WINDOWS},
+})
 
 
 def dossier_recette():
@@ -41,6 +54,16 @@ def dossier_recette():
     d = os.environ.get('RECETTE_DIR') or os.path.join(os.environ.get('RUNNER_TEMP', '/tmp'), 'fontshift-recette')
     os.makedirs(d, exist_ok=True)
     return d
+
+
+def versions(rec):
+    """Versions A et B de la recette : celles de etat.json (preparer.py --versions), sinon celles de Linux."""
+    try:
+        with open(os.path.join(rec, 'etat.json'), encoding='utf-8') as f:
+            va, vb = json.load(f)['versions']
+        return va, vb
+    except (OSError, ValueError, KeyError, TypeError):
+        return VERSION_A, VERSION_B
 
 
 def sha256(path):
@@ -87,6 +110,11 @@ class Rapport:
         self.data['limites'].append(texte)
         self._ecrire()
 
+    def preuve(self, cle, valeur):
+        """Preuve brute conservée au rapport (empreintes, registre, processus, événements) : aucune valeur secrète."""
+        self.data.setdefault('preuves', {})[cle] = valeur
+        self._ecrire()
+
     def terminer(self, erreur=None):
         if erreur:
             self.ajouter('arret', ECHOUE, 'scénario interrompu', erreur)
@@ -108,6 +136,8 @@ def systeme():
             info['os'] = dict(l.rstrip('\n').split('=', 1) for l in f if '=' in l).get('PRETTY_NAME', '').strip('"')
     except OSError:
         info['os'] = platform.platform()
+    if os.name == 'nt':
+        info['windows'] = ' '.join(x for x in platform.win32_ver()[:2] + (platform.win32_edition() or '',) if x)
     info['ci'] = bool(os.environ.get('GITHUB_ACTIONS'))
     if os.environ.get('ImageOS'):
         info['image'] = f"{os.environ.get('ImageOS')} {os.environ.get('ImageVersion', '')}".strip()
@@ -166,14 +196,17 @@ INVOQUER = ("const [c, a, done] = [arguments[0], arguments[1], arguments[argumen
 
 class Pilote:
     """Session WebDriver sur l'application installée. `prefixe` lance tauri-driver sous un autre compte
-    (`sudo -u recette env …`) ; le client Selenium reste dans le processus du banc."""
+    (`sudo -u recette env …`) ; le client Selenium reste dans le processus du banc. `natif` : pilote natif imposé
+    (Windows : msedgedriver de la version exacte du moteur WebView2)."""
 
-    def __init__(self, application, env, journal, prefixe=(), port=4444):
+    def __init__(self, application, env, journal, prefixe=(), port=4444, natif=None):
         from selenium import webdriver
         from selenium.webdriver.common.options import ArgOptions
         from selenium.webdriver.remote.file_detector import UselessFileDetector
         driver = os.environ.get('TAURI_DRIVER', 'tauri-driver')
         cmd = list(prefixe) + ([f'{k}={v}' for k, v in env.items()] if prefixe else []) + [driver, '--port', str(port), '--native-port', str(port + 1)]
+        if natif:
+            cmd += ['--native-driver', natif]
         self.proc = subprocess.Popen(cmd, env=None if prefixe else env, stdout=open(journal, 'w'), stderr=subprocess.STDOUT)
         attendre(lambda: urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f'http://127.0.0.1:{port}/status', timeout=1), 15)
         o = ArgOptions()
