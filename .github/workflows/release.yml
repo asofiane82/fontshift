@@ -32,15 +32,16 @@ jobs:
             name: linux
     runs-on: ${{ matrix.platform }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master du 14/11/2026 (= @stable, toolchain explicite)
         with:
+          toolchain: stable
           targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-      - uses: swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
       - name: Dépendances Linux
@@ -95,7 +96,7 @@ jobs:
           if [ -n "$APPLE_SIGNING_IDENTITY" ] && [ -z "$APPLE_ID$APPLE_PASSWORD$APPLE_TEAM_ID" ]; then
             echo "::warning::Signature sans notarisation : ajoutez APPLE_ID, APPLE_PASSWORD et APPLE_TEAM_ID."
           fi
-      - uses: tauri-apps/tauri-action@v0
+      - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -115,7 +116,7 @@ jobs:
             -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.app.tar.gz' -o -name '*.sig' \) -exec cp {} livrables/ \;
           ls -la livrables
       - name: Installeurs (artefacts de l'exécution)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fontshift-${{ matrix.name }}
           if-no-files-found: error
@@ -132,8 +133,8 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: artefacts
       - name: Noms fixes et version.json
@@ -168,7 +169,7 @@ jobs:
             fs.writeFileSync("telechargements/version.json", JSON.stringify({ version: process.argv[1], date: new Date().toISOString().slice(0, 10), files }, null, 2) + "\n");
           ' "$VERSION"
           ls -la telechargements && cat telechargements/version.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fontshift-telechargements
           path: telechargements/
@@ -192,7 +193,7 @@ jobs:
           echo "produit=1" >> "$GITHUB_OUTPUT"
           ls -laR mises-a-jour
       - if: steps.majs.outputs.produit == '1'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fontshift-mises-a-jour
           path: mises-a-jour/
