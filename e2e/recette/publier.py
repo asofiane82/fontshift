@@ -55,13 +55,18 @@ def main():
     gen = subprocess.run(['node', 'scripts/updater-manifest.mjs', 'generate', '--config', conf, '--targets', a.cibles, '--dir', lot,
                           '--sigs', sigs, '--notes-file', notes, '--publish', os.path.join(site, 'updates')], cwd=RACINE, capture_output=True, text=True)
     print(gen.stdout + gen.stderr)
+    manifeste = os.path.join(site, 'updates', 'latest.json')
     if gen.returncode:
         sys.exit('manifeste refusé')
+    if not os.path.isfile(manifeste):  # code 0 sans manifeste : le générateur ne s'est pas exécuté
+        sys.exit('manifeste non écrit : updater-manifest.mjs generate n\'a rien produit')
     val = subprocess.run(['node', 'scripts/updater-manifest.mjs', 'validate', os.path.join(site, 'updates', 'latest.json'), '--config', conf,
                           '--targets', a.cibles], cwd=RACINE, capture_output=True, text=True)
     print(val.stdout + val.stderr)
     if val.returncode:
         sys.exit('manifeste invalide')
+    if ': valide (' not in val.stdout:  # code 0 sans verdict : le validateur ne s'est pas exécuté
+        sys.exit('manifeste non validé : updater-manifest.mjs validate n\'a rien produit')
     print('site de recette :', site)
 
 

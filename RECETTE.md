@@ -1025,3 +1025,34 @@ campagne de non-régression Linux en fin de lot 6B.
   corrections, simulation du scénario et du parcours sous Linux contre un Windows simulé (enchaînement complet NSIS
   et MSI, variantes en échec), non rejouée ensuite. Aucune exécution Windows réelle : la campagne de recette
   Windows est l'objet du lot 6B.2b.
+
+## Lot 6B.2a : recette GitHub nº 2 (`ea7341d`), incident et correctif
+
+Recette nº 2, 29 novembre 2026, sur `ea7341d` (run 46275546214, job 141385954850) : témoins 199 sur 199,
+initialisation du runner Windows et `npm ci` réussis, puis échec de `preparer.py --cle` avant toute compilation
+(`IndexError` à la lecture de l'identifiant de la clé de test).
+- Cause : `scripts/updater-manifest.mjs` ne reconnaissait son lancement direct que si
+  `` import.meta.url === `file://${process.argv[1]}` ``. Sous Windows, `process.argv[1]` vaut `D:\a\…\updater-manifest.mjs`
+  et `import.meta.url` `file:///D:/a/…/updater-manifest.mjs` : la commande `keyid` n'exécutait rien, n'affichait
+  rien et sortait avec le code 0. Même défaut sous Linux pour un chemin à espaces ou caractères non ASCII, ou un lien
+  symbolique. La publication officielle (Ubuntu, chemin simple) n'était pas touchée.
+- Conséquence : la clé de TEST générée n'a pas été supprimée (`compiler.sh` n'a pas été lancé) ; elle est restée sur
+  le disque du runner jusqu'à sa destruction, sans être déposée (seul le dossier des journaux part vers la garde).
+- Correctif :
+  - `updater-manifest.mjs` : lancement direct reconnu par `pathToFileURL` du chemin lancé, avec ou sans résolution des
+    liens symboliques ; importé par un autre module, le script n'exécute toujours rien ;
+  - `preparer.py` : identifiant de clé contrôlé (une ligne de seize chiffres hexadécimaux majuscules ; sortie vide ou
+    inattendue refusée par un message clair, sans reproduire la sortie) ; clé de test supprimée si la préparation
+    échoue avant `compiler.sh` ;
+  - `publier.py` : générateur ou validateur muet (code 0 sans `latest.json` ou sans verdict « valide ») refusé ;
+  - job « plan » de `recette.yml` : le script du manifeste et les fichiers qu'il lit au chargement sont extraits, pour
+    que les témoins s'y exécutent.
+- Autres comparaisons de chemins examinées : objets `URL` de `copy-engine.mjs` et `build-tokens.mjs` portables ;
+  `engine/tests/pyodide_test.mjs` (`URL.pathname`, non portable sous Windows) exécuté seulement sous Ubuntu, hors de
+  la recette, inchangé ; chemins des exécutables du banc Windows comparés sans tenir compte de la casse (un nom court
+  8.3 ferait échouer la preuve, jamais réussir à tort), inchangés.
+- Contrôles : témoins 222 sur 222 (lancement du manifeste par chemin relatif, absolu à espaces et non ASCII, lien
+  symbolique ; import sans exécution ; identifiant ; suppression de la clé ; publication) ; mutations 90 sur 90 (dont
+  10 pour ce correctif et les 16 du lot 6B.1) ; tests du manifeste updater du lot 5 rejoués, 49 sur 49 (nouvelle clé
+  de TEST hors du dépôt, clé privée supprimée après signature) ; actionlint, ShellCheck, `node --check` ; contrôle de
+  confidentialité. Prochaine étape : relancer la recette Windows (lot 6B.2b).

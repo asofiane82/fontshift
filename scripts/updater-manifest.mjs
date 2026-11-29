@@ -19,8 +19,9 @@
 // « tauri build --config »), jamais dans les fichiers de production ; --targets limite explicitement les cibles.
 // Ordre de publication : déposer d'abord <version>/, vérifier que les fichiers répondent, puis latest.json.
 import { createHash, createPublicKey, verify } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const ROOT = new URL('..', import.meta.url);
 const read = (rel) => readFileSync(new URL(rel, ROOT), 'utf8');
@@ -331,4 +332,17 @@ function main() {
   return 2;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) process.exit(main());
+// Lancement direct (« node scripts/updater-manifest.mjs … ») plutôt qu'import : l'adresse du module est comparée à
+// celle du script lancé, convertie par pathToFileURL (lettre de lecteur et barres obliques inverses sous Windows,
+// espaces et caractères non ASCII encodés), avec ou sans résolution des liens symboliques comme pour le module
+// principal de Node. Importé par un autre module, le script n'exécute rien.
+function lanceDirectement() {
+  if (!process.argv[1]) return false;
+  try {
+    return [process.argv[1], realpathSync(process.argv[1])].some((p) => import.meta.url === pathToFileURL(p).href);
+  } catch {
+    return false;
+  }
+}
+
+if (lanceDirectement()) process.exit(main());

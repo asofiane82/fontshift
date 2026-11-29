@@ -37,8 +37,21 @@ from commun import CLE_PRODUCTION, ORIGINE, RACINE, VERSION_A, VERSION_B, dossie
 from masquer import masquer  # noqa: E402
 
 FORMATS = {'deb', 'appimage', 'rpm', 'nsis', 'msi', 'app'}
+IDENTIFIANT_CLE = re.compile(r'[0-9A-F]{16}')
 SEMVER = re.compile(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?')
 CONTRAINTES = 'nameConstraints=critical,permitted;DNS:localhost,permitted;IP:127.0.0.1/255.255.255.255'
+
+
+def identifiant_cle(sortie):
+    """Identifiant de la clé de test dans la sortie de « updater-manifest.mjs keyid » : une seule ligne de seize
+    chiffres hexadécimaux majuscules. Sortie vide ou autre : ValueError (sans reproduire la sortie)."""
+    lignes = [l.strip() for l in (sortie or '').splitlines() if l.strip()]
+    if not lignes:
+        raise ValueError('sortie vide (updater-manifest.mjs n\'a rien produit)')
+    if len(lignes) != 1 or not IDENTIFIANT_CLE.fullmatch(lignes[0]):
+        raise ValueError(f'sortie inattendue ({len(lignes)} ligne(s), {sum(map(len, lignes))} caractère(s)) : '
+                         'seize chiffres hexadécimaux attendus')
+    return lignes[0]
 
 
 def outil(nom):
@@ -113,17 +126,32 @@ def main():
 
 
 def cle_et_configurations(rec, formats, versions):
-    os.makedirs(os.path.join(rec, 'cle'), exist_ok=True)
-    os.chmod(os.path.join(rec, 'cle'), 0o700)
+    dossier = os.path.join(rec, 'cle')
+    os.makedirs(dossier, exist_ok=True)
+    os.chmod(dossier, 0o700)
 
     # Clé de test : rien n'est affiché du contenu (la commande n'imprime que les chemins).
-    cle = os.path.join(rec, 'cle', 'fontshift-recette.key')
+    cle = os.path.join(dossier, 'fontshift-recette.key')
     if os.path.exists(cle):
         sys.exit('une clé de test existe déjà dans ce dossier de recette : dossier neuf attendu')
+    try:
+        _cle_et_configurations(rec, formats, versions, cle)
+    except BaseException:
+        # Préparation interrompue avant compiler.sh (qui supprime la clé à sa sortie) : clé supprimée ici.
+        shutil.rmtree(dossier, ignore_errors=True)
+        print('clé de test supprimée (préparation interrompue)' if not os.path.exists(dossier) else
+              '::error::clé de test NON supprimée après l\'échec de la préparation', file=sys.stderr)
+        raise
+
+
+def _cle_et_configurations(rec, formats, versions, cle):
     executer([outil('npx'), 'tauri', 'signer', 'generate', '--ci', '-w', cle], cwd=RACINE)
     pub = open(cle + '.pub').read().strip()
-    keyid = executer([outil('node'), 'scripts/updater-manifest.mjs', 'keyid', cle + '.pub'], cwd=RACINE).strip().split()[-1]
-    if keyid.upper() == CLE_PRODUCTION:
+    try:
+        keyid = identifiant_cle(executer([outil('node'), 'scripts/updater-manifest.mjs', 'keyid', cle + '.pub'], cwd=RACINE))
+    except ValueError as e:
+        sys.exit(f'identifiant de la clé de test illisible : {e}')
+    if keyid == CLE_PRODUCTION:
         sys.exit('garde : la clé de test porte l\'identifiant de la clé de production')
     print('clé de test :', keyid, '(production :', CLE_PRODUCTION + ')')
 

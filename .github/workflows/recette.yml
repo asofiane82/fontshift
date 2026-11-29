@@ -100,6 +100,10 @@ jobs:
             e2e/recette
             .github/workflows
             scripts/controle-publication.py
+            scripts/updater-manifest.mjs
+            src-tauri/tauri.conf.json
+            src-tauri/Cargo.toml
+            package.json
           sparse-checkout-cone-mode: false
       - name: Témoins du banc (garde des artefacts, masquage, rapports, conditions de dépôt)
         run: |

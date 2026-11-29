@@ -22,6 +22,10 @@ qu'aucune valeur n'apparaît dans la sortie. Aucune compilation, aucun réseau, 
   de noms (un jour, nom unique, clé supprimée, certificat hors contrainte refusé par OpenSSL), unicité de
   l'installation et preuve de la relance sur données synthétiques, branche Windows des gardes simulée (PowerShell
   factice), noms de fichiers de clé sans distinction de casse.
+- updater-manifest.mjs : lancement direct reconnu quel que soit le chemin (relatif, absolu, espaces, caractères non
+  ASCII, lien symbolique), import sans exécution ; preparer.py : identifiant de clé contrôlé (sortie vide ou
+  invalide refusée clairement) et clé de test supprimée si la préparation échoue ; publier.py : générateur ou
+  validateur muet refusé.
 
     python3 e2e/recette/temoins.py                  (PyYAML requis pour les témoins du workflow)
     python e2e/recette/temoins.py --garde-windows   (runner Windows : vraies jonctions, liens, accès refusés,
@@ -36,6 +40,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import urllib.parse
 
 ICI = os.path.dirname(os.path.abspath(__file__))
 RACINE = os.path.abspath(os.path.join(ICI, '..', '..'))
@@ -921,6 +926,121 @@ def temoins_tls_pilote():
            and "r.ajouter('lancement-A', statut" in parcours_w, 'parcours : moteur de la session comparé au pilote au lancement de A')
 
 
+# --- 9. updater-manifest.mjs, identifiant de la clé de test, publication (correctif de la recette nº 2) -----------
+def temoins_manifeste_lancement(tmp):
+    """Le script reconnaît son lancement direct quel que soit le chemin, et n'exécute rien quand il est importé.
+    (Sous Windows, l'ancienne comparaison « file://<argv[1]> » échouait toujours : aucune sortie, code 0.)"""
+    node = shutil.which('node')
+    if not node:
+        temoin(False, 'manifeste : node absent')
+        return
+    script = os.path.join(RACINE, 'scripts', 'updater-manifest.mjs')
+    texte = open(script, encoding='utf-8').read()
+    temoin('`file://${' not in texte and 'pathToFileURL(' in texte and 'realpathSync(process.argv[1])' in texte,
+           'manifeste : lancement direct détecté par pathToFileURL (aucune adresse fabriquée à la main)')
+    # Arborescence minimale lue par le script au chargement, sous un chemin à espaces et caractères non ASCII.
+    copie = os.path.join(tmp, 'dépôt avec espace é')
+    for rel in ('scripts/updater-manifest.mjs', 'src-tauri/tauri.conf.json', 'src-tauri/Cargo.toml', 'package.json'):
+        os.makedirs(os.path.dirname(os.path.join(copie, rel)), exist_ok=True)
+        shutil.copy(os.path.join(RACINE, rel), os.path.join(copie, rel))
+    lien = os.path.join(tmp, 'lien vers le dépôt')
+    os.symlink(copie, lien)
+    attendu = None
+    for libelle, args, cwd in (('chemin relatif (comme preparer.py et publier.py)', ['scripts/updater-manifest.mjs'], copie),
+                               ('chemin absolu à espaces et caractères non ASCII', [os.path.join(copie, 'scripts', 'updater-manifest.mjs')], tmp),
+                               ('lien symbolique', [os.path.join(lien, 'scripts', 'updater-manifest.mjs')], tmp)):
+        code, sortie = lancer([node, *args, 'keyid'], cwd=cwd)
+        ok = code == 0 and re.fullmatch(r'[0-9A-F]{16}\n?', sortie or '')
+        attendu = attendu or (sortie.strip() if ok else None)
+        temoin(ok and sortie.strip() == attendu, f'manifeste : lancement direct par un {libelle} → identifiant produit ({sortie.strip()[:16] or "aucune sortie"})')
+    code, sortie = lancer([node, os.path.join(copie, 'scripts', 'updater-manifest.mjs'), 'inconnue'])
+    temoin(code == 2 and 'usage' in sortie, 'manifeste : commande inconnue → usage et code 2 (main bien exécuté)')
+    # Import : rien n'est exécuté (ni usage, ni sortie du processus), les fonctions exportées sont disponibles.
+    url = 'file://' + urllib.parse.quote(os.path.join(copie, 'scripts', 'updater-manifest.mjs'))
+    code, sortie = lancer([node, '--input-type=module', '-e', f"const m = await import({json.dumps(url)}); console.log('importé', typeof m.validate)"])
+    temoin(code == 0 and sortie.strip() == 'importé function', f'manifeste : import par un code sans script principal → rien exécuté ({sortie.strip()[:60]})')
+    importeur = os.path.join(tmp, 'importeur.mjs')
+    with open(importeur, 'w', encoding='utf-8') as f:
+        f.write(f"const m = await import({json.dumps(url)});\nconsole.log('importé', typeof m.parsePubkey);\n")
+    code, sortie = lancer([node, importeur, 'keyid'])
+    temoin(code == 0 and sortie.strip() == 'importé function', 'manifeste : import par un autre script (même arguments) → rien exécuté')
+
+
+def temoins_identifiant_cle(tmp):
+    from preparer import identifiant_cle
+    for libelle, sortie, attendu in (('identifiant seul', 'A1B2C3D4E5F60718\n', 'A1B2C3D4E5F60718'),
+                                     ('sortie vide', '', 'sortie vide'), ('lignes vides seulement', '\n \n', 'sortie vide'),
+                                     ('minuscules', 'a1b2c3d4e5f60718\n', 'inattendue'), ('dix-sept chiffres', 'A1B2C3D4E5F607189\n', 'inattendue'),
+                                     ('deux lignes', 'avertissement\nA1B2C3D4E5F60718\n', 'inattendue'),
+                                     ('message d\'erreur', 'Error: module introuvable ' + LIGNE_CLE + '\n', 'inattendue')):
+        try:
+            obtenu = identifiant_cle(sortie)
+        except ValueError as e:
+            obtenu = str(e)
+        temoin(attendu in obtenu and absent(obtenu), f'identifiant de clé : {libelle} → ' + (obtenu if len(obtenu) == 16 else 'refus (« ' + obtenu[:40] + '… »)'))
+
+    # preparer.py --cle avec npx et node simulés : la clé de test est supprimée si la préparation échoue.
+    def preparer(nom, script_node, script_npx=None):
+        bin_ = os.path.join(tmp, f'bin-cle-{nom}')
+        os.makedirs(bin_)
+        npx = script_npx or ('cle="${@: -1}"; printf "%s" "$CLE_FACTICE" > "$cle"; printf "%s" "$PUB_FACTICE" > "$cle.pub"; echo "clé écrite"\n')
+        for outil_, corps in (('npx', npx), ('node', script_node)):
+            with open(os.path.join(bin_, outil_), 'w') as f:
+                f.write('#!/usr/bin/env bash\n' + corps)
+            os.chmod(os.path.join(bin_, outil_), 0o755)
+        rec = os.path.join(tmp, f'rec-cle-{nom}')
+        env = {k: v for k, v in os.environ.items() if not k.startswith(('TAURI_SIGNING_', 'APPLE_'))}
+        env.update(PATH=bin_ + os.pathsep + env['PATH'], RECETTE_DIR=rec, CLE_FACTICE=FICHIER_CLE_TAURI, PUB_FACTICE='cle-publique-factice')
+        code, sortie = lancer([sys.executable, os.path.join(ICI, 'preparer.py'), '--cle', '--formats', 'nsis,msi', '--versions', '1.6.0-1,1.6.1-1'], env=env)
+        return code, sortie, rec
+
+    for nom, node, motif in (('vide', 'exit 0\n', 'identifiant de la clé de test illisible : sortie vide'),
+                             ('invalide', 'echo "Error: something"\n', 'identifiant de la clé de test illisible : sortie inattendue'),
+                             ('production', 'echo A8FB709CA44EBE03\n', 'identifiant de la clé de production')):
+        code, sortie, rec = preparer(nom, node)
+        temoin(code != 0 and motif in sortie and 'clé de test supprimée' in sortie and not os.path.exists(os.path.join(rec, 'cle'))
+               and not os.path.exists(os.path.join(rec, 'etat.json')) and absent(sortie),
+               f'preparer : identifiant {nom} → refus explicite, clé de test supprimée, aucune configuration, rien affiché')
+    code, sortie, rec = preparer('npx', 'echo A1B2C3D4E5F60718\n', 'cle="${@: -1}"; printf "%s" "$CLE_FACTICE" > "$cle"; echo "échec" >&2; exit 1\n')
+    temoin(code != 0 and not os.path.exists(os.path.join(rec, 'cle')) and absent(sortie), 'preparer : génération de clé en échec après écriture partielle → clé supprimée, rien affiché')
+    code, sortie, rec = preparer('valide', 'echo A1B2C3D4E5F60718\n')
+    etat = json.load(open(os.path.join(rec, 'etat.json'))) if os.path.exists(os.path.join(rec, 'etat.json')) else {}
+    temoin(code == 0 and etat.get('cle_test') == 'A1B2C3D4E5F60718' and os.path.exists(os.path.join(rec, 'cle', 'fontshift-recette.key')) and absent(sortie),
+           'preparer : identifiant valide → configurations écrites, clé conservée pour compiler.sh (qui la supprime)')
+
+
+def temoins_publier_muet(tmp):
+    """publier.py : un générateur ou un validateur qui ne s'exécute pas (code 0, rien produit) est refusé."""
+    for nom, script, attendu in (
+            ('générateur muet', 'exit 0\n', 'manifeste non écrit'),
+            ('validateur muet', 'if [ "$2" = generate ]; then for a; do [ "$p" = --publish ] && mkdir -p "$a" && echo "{}" > "$a/latest.json"; p=$a; done; fi\nexit 0\n',
+             'manifeste non validé'),
+            ('générateur et validateur exécutés', 'if [ "$2" = generate ]; then for a; do [ "$p" = --publish ] && mkdir -p "$a" && echo "{}" > "$a/latest.json"; p=$a; done; '
+             'else echo "latest.json : valide (recette, 1 cibles)"; fi\nexit 0\n', None)):
+        rec = os.path.join(tmp, f'rec-publier-{nom.replace(" ", "-")}')
+        os.makedirs(os.path.join(rec, 'builds', 'B'))
+        for f in ('F.deb', 'F.deb.sig'):
+            with open(os.path.join(rec, 'builds', 'B', f), 'w') as h:
+                h.write('x')
+        bin_ = os.path.join(tmp, f'bin-publier-{nom.replace(" ", "-")}')
+        os.makedirs(bin_)
+        with open(os.path.join(bin_, 'node'), 'w') as f:
+            f.write('#!/usr/bin/env bash\n' + script)
+        os.chmod(os.path.join(bin_, 'node'), 0o755)
+        env = dict(os.environ, PATH=bin_ + os.pathsep + os.environ['PATH'], RECETTE_DIR=rec)
+        code, sortie = lancer([sys.executable, os.path.join(ICI, 'publier.py'), '--cibles', 'linux-x86_64-deb'], env=env)
+        temoin((code != 0 and attendu in sortie) if attendu else code == 0, f'publier : {nom} → ' + (f'refus (« {attendu} »)' if attendu else 'accepté'))
+
+
+def temoins_extraction_plan():
+    import yaml
+    w_ = yaml.safe_load(open(os.path.join(RACINE, '.github', 'workflows', 'recette.yml'), encoding='utf-8'))
+    co = next(e for e in w_['jobs']['plan']['steps'] if 'actions/checkout' in str(e.get('uses', '')))
+    motifs = set(str(co['with'].get('sparse-checkout', '')).split())
+    requis = {'e2e/recette', 'scripts/updater-manifest.mjs', 'src-tauri/tauri.conf.json', 'src-tauri/Cargo.toml', 'package.json'}
+    temoin(requis <= motifs, f'workflow : le plan extrait le script du manifeste et les fichiers qu\'il lit (témoins exécutables) {sorted(requis - motifs) or ""}')
+
+
 # --- 8. gardes sous Windows (runner Windows seulement) -----------------------------------------------------------
 def temoins_garde_windows(tmp):
     """Vraies jonctions, liens symboliques, accès refusés, casse, espaces et Unicode, avec le garde tel qu'appelé par
@@ -1013,6 +1133,10 @@ def main():
             temoins_unicite()
             temoins_relance()
             temoins_tls_pilote()
+            temoins_manifeste_lancement(tmp)
+            temoins_identifiant_cle(tmp)
+            temoins_publier_muet(tmp)
+            temoins_extraction_plan()
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print(f'\ntémoins : {sum(resultats)}/{len(resultats)} réussis')
