@@ -30,7 +30,7 @@ import time
 sys.path.insert(0, os.path.dirname(__file__))
 import windows as w  # noqa: E402
 from commun import (ECHOUE, NON_COUVERT, PARTIEL, PORT, REUSSI, Pilote, Rapport, attendre, demarrer_serveur,  # noqa: E402
-                    dossier_recette, garde_secrets, sha256, versions)
+                    dossier_recette, exiger_utf8, garde_secrets, sha256, versions)
 from parcours import POLICE  # noqa: E402
 from parcours_windows import parcours  # noqa: E402
 
@@ -252,6 +252,7 @@ def main():
     a = argparse.ArgumentParser()
     a.add_argument('--format', choices=('nsis', 'msi'), required=True)
     fmt = a.parse_args().format
+    exiger_utf8()
     garde_secrets()
     rec = dossier_recette()
     va, vb = versions(rec)
@@ -317,6 +318,7 @@ def main():
                 sc.tuer_application()
             finally:
                 sc.obs.arreter()
+                r.preuve('observateur', {'releves': sc.obs.releves, 'releves_en_erreur': sc.obs.erreurs, 'lignes_illisibles': sc.obs.illisibles})
         if serveur:
             serveur.terminate()
         if fmt == 'msi' and os.name == 'nt':

@@ -8,6 +8,7 @@ vérificateur TLS ne lit que le magasin du système : autorité à contraintes d
 jour, importée dans le magasin racine de la machine de recette pour le seul scénario, puis retirée quelle que soit
 l'issue (windows.py, nettoyage_windows.py).
 """
+import codecs
 import hashlib
 import json
 import os
@@ -54,6 +55,23 @@ def dossier_recette():
     d = os.environ.get('RECETTE_DIR') or os.path.join(os.environ.get('RUNNER_TEMP', '/tmp'), 'fontshift-recette')
     os.makedirs(d, exist_ok=True)
     return d
+
+
+def encodage_conforme(utf8_mode, *encodages):
+    """Mode UTF-8 de Python actif et flux standard en UTF-8."""
+    return bool(utf8_mode) and all(e and codecs.lookup(e).name == 'utf-8' for e in encodages)
+
+
+def exiger_utf8(systeme=None):
+    """Windows : le banc écrit des messages en UTF-8 (« → », « ≠ »…) et lit des sorties UTF-8 (Node, PowerShell).
+    Sans PYTHONUTF8=1 et PYTHONIOENCODING=utf-8 (posés par les jobs Windows de recette.yml), Python écrirait en
+    cp1252 et échouerait au premier caractère hors de cette page de code : arrêt immédiat, avec la cause."""
+    if (systeme or os.name) != 'nt':
+        return
+    flux = (getattr(sys.stdout, 'encoding', None), getattr(sys.stderr, 'encoding', None))
+    if not encodage_conforme(sys.flags.utf8_mode, *flux):
+        sys.exit(f'encodage refuse : mode UTF-8 {sys.flags.utf8_mode}, sorties {flux[0]} et {flux[1]} ; '
+                 'PYTHONUTF8=1 et PYTHONIOENCODING=utf-8 requis sous Windows (voir recette.yml)')
 
 
 def versions(rec):

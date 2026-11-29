@@ -16,7 +16,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from commun import RACINE, dossier_recette  # noqa: E402
+from commun import RACINE, dossier_recette, exiger_utf8  # noqa: E402
 
 # Cible du programme de mise à jour → (motif de l'installeur compilé, nom fixe publié) ; noms fixes identiques à
 # ceux de scripts/updater-manifest.mjs (TARGETS).
@@ -35,6 +35,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument('--cibles', required=True)
     a = p.parse_args()
+    exiger_utf8()
     rec = dossier_recette()
     cibles = a.cibles.split(',')
     lot, sigs, site = (os.path.join(rec, 'publication', d) for d in ('lot', 'sigs', 'site'))
@@ -53,7 +54,7 @@ def main():
         f.write(NOTES)
     conf = os.path.join(rec, 'conf', 'recette-B.conf.json')
     gen = subprocess.run(['node', 'scripts/updater-manifest.mjs', 'generate', '--config', conf, '--targets', a.cibles, '--dir', lot,
-                          '--sigs', sigs, '--notes-file', notes, '--publish', os.path.join(site, 'updates')], cwd=RACINE, capture_output=True, text=True)
+                          '--sigs', sigs, '--notes-file', notes, '--publish', os.path.join(site, 'updates')], cwd=RACINE, capture_output=True, encoding='utf-8')
     print(gen.stdout + gen.stderr)
     manifeste = os.path.join(site, 'updates', 'latest.json')
     if gen.returncode:
@@ -61,7 +62,7 @@ def main():
     if not os.path.isfile(manifeste):  # code 0 sans manifeste : le générateur ne s'est pas exécuté
         sys.exit('manifeste non écrit : updater-manifest.mjs generate n\'a rien produit')
     val = subprocess.run(['node', 'scripts/updater-manifest.mjs', 'validate', os.path.join(site, 'updates', 'latest.json'), '--config', conf,
-                          '--targets', a.cibles], cwd=RACINE, capture_output=True, text=True)
+                          '--targets', a.cibles], cwd=RACINE, capture_output=True, encoding='utf-8')
     print(val.stdout + val.stderr)
     if val.returncode:
         sys.exit('manifeste invalide')

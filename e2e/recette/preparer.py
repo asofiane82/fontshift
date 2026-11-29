@@ -33,7 +33,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(__file__))
-from commun import CLE_PRODUCTION, ORIGINE, RACINE, VERSION_A, VERSION_B, dossier_recette, garde_secrets  # noqa: E402
+from commun import CLE_PRODUCTION, ORIGINE, RACINE, VERSION_A, VERSION_B, dossier_recette, exiger_utf8, garde_secrets  # noqa: E402
 from masquer import masquer  # noqa: E402
 
 FORMATS = {'deb', 'appimage', 'rpm', 'nsis', 'msi', 'app'}
@@ -89,7 +89,7 @@ def valider_versions(formats, va, vb):
 
 
 def executer(cmd, **k):
-    r = subprocess.run(cmd, capture_output=True, text=True, **k)
+    r = subprocess.run(cmd, capture_output=True, encoding='utf-8', **k)
     if r.returncode:
         # Message d'erreur masqué : aucune matière de clé à l'écran, même si l'outil en imprimait.
         sys.exit(f'échec : {" ".join(cmd[:3])}… ({r.returncode})\n{masquer(r.stderr[-2000:])[0]}')
@@ -106,6 +106,7 @@ def main():
     a = p.parse_args()
     if not (a.cle or a.tls):
         sys.exit('--cle et/ou --tls')
+    exiger_utf8()
     garde_secrets()
     if a.cle:
         formats = [f for f in a.formats.split(',') if f]

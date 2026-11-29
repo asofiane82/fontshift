@@ -1056,3 +1056,36 @@ initialisation du runner Windows et `npm ci` réussis, puis échec de `preparer.
   10 pour ce correctif et les 16 du lot 6B.1) ; tests du manifeste updater du lot 5 rejoués, 49 sur 49 (nouvelle clé
   de TEST hors du dépôt, clé privée supprimée après signature) ; actionlint, ShellCheck, `node --check` ; contrôle de
   confidentialité. Prochaine étape : relancer la recette Windows (lot 6B.2b).
+
+## Lot 6B.2a : recette GitHub nº 3 (`8895af7`), incident et correctif
+
+Recette nº 3, 29 novembre 2026, sur `8895af7` (run 46279818378, job Windows NSIS 141402461737). Acquis : témoins
+222 sur 222 ; clé de test et configurations A et B (correctif nº 2 confirmé) ; compilation Windows de A et B ;
+gardes et dépôt des artefacts de compilation. Arrêt à l'étape `python e2e/recette/temoins.py --garde-windows`.
+- Cause : sans mode UTF-8, Python écrit ses sorties redirigées en cp1252 sous Windows. Le premier témoin affichait
+  « garde (Windows) : dossier propre (espaces, Unicode) → validé, noms conservés » ; « → » (U+2192, position 59)
+  n'existe pas en cp1252 : `UnicodeEncodeError` dans `temoin()`. Le garde lui-même avait réussi. Reproduit à
+  l'identique sous Linux en forçant cp1252. Le scénario aurait échoué de même plus tard (« ≠ », « − »).
+- Encodage :
+  - `PYTHONUTF8=1` et `PYTHONIOENCODING=utf-8` posés sur les deux jobs Windows ; garde `exiger_utf8()` au démarrage
+    des scripts lancés sous Windows (arrêt immédiat avec la cause si l'encodage n'est pas conforme, sans effet hors
+    de Windows) ;
+  - revue préventive du banc Windows : sortie de PowerShell en UTF-8 sans BOM (`[Text.Encoding]::UTF8` de Windows
+    PowerShell 5.1 porte un BOM qui rendait le JSON illisible) et décodage `utf-8-sig` ; plus aucun remplacement
+    silencieux de caractères (octet invalide : erreur explicite avec l'octet et sa position) ; sorties de Node, npx,
+    openssl, msedgedriver et des sous-processus des témoins décodées en UTF-8 explicite et strict ; `masquer.py` en
+    filtre conserve à l'identique les octets d'un journal non UTF-8 (sans quoi l'entrée stricte aurait fait échouer
+    la compilation Windows au premier octet en page de code locale).
+- Observateur de processus : chaque relevé est validé en entier avant toute modification de l'historique (`ok`
+  booléen, instant numérique, liste des processus présente, chaque processus typé et unique) ; un relevé invalide est
+  compté illisible, laisse l'historique strictement intact et l'observation continue. Une liste réellement vide
+  reste un relevé valide ; un champ absent, nul ou d'un autre type ne l'est plus (il terminait à tort tous les
+  processus observés). Le fil de lecture ne peut plus s'arrêter sur un relevé mal formé.
+- Nettoyage (`nettoyage_windows.py`) : retrait de l'autorité HTTPS de recette d'abord, journalisation de Windows
+  Installer retirée même si ce retrait échoue, encodage vérifié ensuite (non conforme : signalé, code 1, sans jamais
+  empêcher le retrait) ; messages en ASCII, affichables dans toute page de code.
+- Contrôles : témoins 262 sur 262 (environnement cp1252 reproduit, garde d'encodage, masquage d'un journal non
+  UTF-8, sorties PowerShell avec BOM ou invalides, 17 relevés invalides, nettoyage en cp1252) ; mutations 116 sur 116
+  (dont 26 pour ce correctif et les 16 du lot 6B.1) ; actionlint, ShellCheck, `node --check` ; contrôle de
+  confidentialité. Tests du manifeste updater non rejoués : `updater-manifest.mjs` inchangé (49 sur 49 au correctif
+  nº 2). Prochaine étape : relancer la recette Windows (lot 6B.2b).

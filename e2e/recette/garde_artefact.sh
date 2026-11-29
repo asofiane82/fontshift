@@ -40,7 +40,7 @@ if [ "${OS:-}" = Windows_NT ]; then
   if command -v cygpath >/dev/null; then WSOURCE=$(cygpath -w "$SOURCE"); fi
   # Script passé encodé (UTF-16LE, base64) : aucune interprétation des guillemets entre bash et PowerShell.
   PARCOURS=$(cat <<'PS1'
-$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.Encoding]::UTF8
+$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $racine = [IO.DirectoryInfo]::new($env:GARDE_SOURCE); $n = 0
 if (-not $racine.Exists) { [Console]::Error.WriteLine('absent : ' + $racine.FullName); exit 4 }
 if ($racine.Attributes -band [IO.FileAttributes]::ReparsePoint) { [Console]::Out.WriteLine($racine.FullName); exit 3 }

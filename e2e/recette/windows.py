@@ -9,6 +9,7 @@ en lecture seule.
 """
 import base64
 import json
+import math
 import ntpath
 import os
 import re
@@ -194,16 +195,28 @@ def preuve_relance(historique, t_clic, exe_installe, fmt, vb, pids_a, pids_banc=
 
 # --- PowerShell ----------------------------------------------------------------------------------------------------
 
+# Sortie de PowerShell en UTF-8 sans BOM (Windows PowerShell 5.1 : [Text.Encoding]::UTF8 porte un BOM, qui peut
+# précéder la sortie redirigée et rendre le JSON illisible). Script transmis encodé en UTF-16LE.
+SORTIE_UTF8 = '[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)'
+
+
+def decoder(octets, origine):
+    """Sortie UTF-8 d'un outil, BOM éventuel retiré. Octets invalides : erreur explicite (jamais de remplacement)."""
+    try:
+        return octets.decode('utf-8-sig')
+    except UnicodeDecodeError as e:
+        raise RuntimeError(f'{origine} : sortie non UTF-8 (octet {octets[e.start:e.start + 1]!r} en position {e.start})') from None
+
+
 def powershell(script, env=None, delai=120):
     """Script PowerShell (sortie UTF-8) ; paramètres passés par l'environnement (aucune interpolation de texte)."""
-    entete = "$ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.Encoding]::UTF8; "
+    entete = f"$ErrorActionPreference = 'Stop'; {SORTIE_UTF8}; "
     code = base64.b64encode((entete + script).encode('utf-16-le')).decode()
     r = subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', code],
                        capture_output=True, env=dict(os.environ, **(env or {})), timeout=delai)
-    sortie = r.stdout.decode('utf-8', errors='replace')
-    if r.returncode:
-        raise RuntimeError(f'PowerShell ({r.returncode}) : {r.stderr.decode("utf-8", errors="replace")[-600:]}')
-    return sortie
+    if r.returncode:  # message d'erreur : octets non UTF-8 rendus visibles (\xNN), jamais remplacés
+        raise RuntimeError(f'PowerShell ({r.returncode}) : {r.stderr.decode("utf-8", errors="backslashreplace")[-600:]}')
+    return decoder(r.stdout, 'PowerShell')
 
 
 def powershell_json(script, env=None, delai=120):
@@ -367,6 +380,40 @@ ConvertTo-Json -InputObject @{ EnableLUA=(Get-ItemProperty $p).EnableLUA; Consen
 
 # --- processus -----------------------------------------------------------------------------------------------------
 
+def _entier(v):
+    return isinstance(v, int) and not isinstance(v, bool) and v >= 0
+
+
+def releve_valide(d):
+    """Relevé de l'observateur entièrement validé avant tout usage : (ok, instant en secondes, processus), ou
+    ValueError. Un relevé dont un seul élément est invalide est refusé en entier. Liste des processus : une liste
+    réellement vide est un relevé valide (plus aucun processus d'intérêt) ; un champ absent, nul ou d'un autre type ne
+    l'est pas (un objet seul, forme d'un tableau à un élément chez PowerShell, est admis comme tel)."""
+    if not isinstance(d, dict) or not isinstance(d.get('ok'), bool):
+        raise ValueError('relevé : champ ok absent ou invalide')
+    t = d.get('t')
+    if isinstance(t, bool) or not isinstance(t, (int, float)) or not math.isfinite(t) or t <= 0:
+        raise ValueError('relevé : instant absent ou invalide')
+    if not d['ok']:
+        return False, t / 1000, None
+    if 'p' not in d:
+        raise ValueError('relevé : liste des processus absente')
+    brut = [d['p']] if isinstance(d['p'], dict) else d['p']
+    if not isinstance(brut, list):
+        raise ValueError('relevé : liste des processus invalide')
+    processus, cles = [], set()
+    for x in brut:
+        if (not isinstance(x, dict) or not _entier(x.get('pid')) or not _entier(x.get('ppid')) or not _entier(x.get('debut'))
+                or x['debut'] == 0 or not isinstance(x.get('nom'), str) or not x['nom']
+                or not all(x.get(k) is None or isinstance(x.get(k), str) for k in ('exe', 'cmd'))):
+            raise ValueError('relevé : processus invalide')
+        if (x['pid'], x['debut']) in cles:
+            raise ValueError('relevé : processus en double')
+        cles.add((x['pid'], x['debut']))
+        processus.append({k: x.get(k) for k in ('pid', 'ppid', 'nom', 'exe', 'cmd', 'debut')})
+    return True, t / 1000, processus
+
+
 class Observateur:
     """Processus d'intérêt observés en continu par une session PowerShell (création, parent, ligne de commande,
     exécutable) : historique pour preuve_relance. « fin » : premier relevé où le processus manque (borne supérieure de
@@ -378,7 +425,7 @@ class Observateur:
                 raise ValueError(n)
         filtre = ' OR '.join(f"Name='{n}'" for n in noms) + " OR Name LIKE '%-installer.exe'"
         script = (
-            "[Console]::OutputEncoding = [Text.Encoding]::UTF8\n"
+            f"{SORTIE_UTF8}\n"
             "while ($true) {\n"
             "  try {\n"
             f"    $p = @(Get-CimInstance Win32_Process -Filter \"{filtre}\" -ErrorAction Stop | ForEach-Object {{ [pscustomobject]@{{\n"
@@ -394,25 +441,30 @@ class Observateur:
         self.proc = subprocess.Popen(['powershell', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', code],
                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self.hist = {}
-        self.releves = self.erreurs = 0
+        self.releves = self.erreurs = self.illisibles = 0
         self.verrou = threading.Lock()
         self.fil = threading.Thread(target=self._lire, daemon=True)
         self.fil.start()
 
     def _lire(self):
         for ligne in self.proc.stdout:
+            # Relevé non UTF-8 (UnicodeDecodeError est une ValueError), JSON ou structure invalide : validé en entier
+            # avant tout usage ; invalide, il est compté illisible et l'historique reste strictement intact ; le fil
+            # de lecture continue.
             try:
-                d = json.loads(ligne.decode('utf-8', errors='replace'))
-            except ValueError:
+                ok, t, processus = releve_valide(json.loads(ligne.decode('utf-8-sig')))
+            except (ValueError, TypeError):
+                with self.verrou:
+                    self.illisibles += 1
                 continue
             with self.verrou:
-                if not d.get('ok'):
+                if not ok:
                     self.erreurs += 1
                     continue
-                self.integrer(d['t'] / 1000, liste(d.get('p')))
+                self.integrer(t, processus)
 
     def integrer(self, t, processus):
-        """Un relevé complet à l'instant t (aussi utilisé par les témoins)."""
+        """Un relevé complet à l'instant t, déjà validé par releve_valide."""
         vus = set()
         for p in processus:
             cle = (p['pid'], p['debut'])
@@ -469,7 +521,7 @@ ConvertTo-Json -InputObject @($res) -Compress
 
 
 def _version_pilote(exe):
-    r = subprocess.run([exe, '--version'], capture_output=True, text=True, timeout=30)
+    r = subprocess.run([exe, '--version'], capture_output=True, encoding='utf-8', timeout=30)
     m = re.search(r'(\d+\.\d+\.\d+\.\d+)', r.stdout)
     return m.group(1) if m else None
 

@@ -58,8 +58,12 @@ def main():
                 total += n
         print(f'masquage : {total} suite(s) masquée(s) dans {len(sys.argv) - 2} fichier(s)')
         return
-    texte, _ = masquer(sys.stdin.read())
-    sys.stdout.write(texte)
+    # Filtre : octets lus et rendus tels quels, y compris ceux qui ne sont pas de l'UTF-8 (journal d'un outil Windows
+    # en page de code locale) : surrogateescape les conserve à l'identique, sans remplacement ni échec, quel que
+    # soit l'encodage imposé aux flux (PYTHONIOENCODING). Les motifs masqués sont en ASCII.
+    texte, _ = masquer(sys.stdin.buffer.read().decode('utf-8', 'surrogateescape'))
+    sys.stdout.buffer.write(texte.encode('utf-8', 'surrogateescape'))
+    sys.stdout.buffer.flush()
 
 
 if __name__ == '__main__':

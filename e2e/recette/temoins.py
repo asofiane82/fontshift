@@ -22,6 +22,10 @@ qu'aucune valeur n'apparaît dans la sortie. Aucune compilation, aucun réseau, 
   de noms (un jour, nom unique, clé supprimée, certificat hors contrainte refusé par OpenSSL), unicité de
   l'installation et preuve de la relance sur données synthétiques, branche Windows des gardes simulée (PowerShell
   factice), noms de fichiers de clé sans distinction de casse.
+- encodage (recette nº 3) : l'environnement du runner Windows (sorties Python en cp1252) est reproduit : affichage
+  d'un témoin ou d'un contrôle refusé sans le mode UTF-8, accepté avec ; garde d'encodage au démarrage ; masquage sans
+  perte d'un journal non UTF-8 ; sorties PowerShell avec BOM décodées, octets invalides refusés explicitement ;
+  variables d'encodage posées sur les deux jobs Windows, aucun remplacement silencieux de caractères.
 - updater-manifest.mjs : lancement direct reconnu quel que soit le chemin (relatif, absolu, espaces, caractères non
   ASCII, lien symbolique), import sans exécution ; preparer.py : identifiant de clé contrôlé (sortie vide ou
   invalide refusée clairement) et clé de test supprimée si la préparation échoue ; publier.py : générateur ou
@@ -46,7 +50,7 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 RACINE = os.path.abspath(os.path.join(ICI, '..', '..'))
 sys.path.insert(0, ICI)
 import windows as w  # noqa: E402
-from commun import ECHOUE, PARTIEL, REUSSI, SCENARIOS  # noqa: E402
+from commun import ECHOUE, PARTIEL, REUSSI, SCENARIOS, exiger_utf8  # noqa: E402
 from masquer import masquer  # noqa: E402
 
 GARDE = os.path.join(ICI, 'garde_artefact.sh')
@@ -77,7 +81,7 @@ def absent(texte):
 
 
 def lancer(cmd, **k):
-    r = subprocess.run(cmd, capture_output=True, text=True, **k)
+    r = subprocess.run(cmd, capture_output=True, encoding='utf-8', **k)
     return r.returncode, r.stdout + r.stderr
 
 
@@ -524,7 +528,7 @@ def temoins_publication(tmp):
     depot = os.path.join(tmp, 'depot')
     os.makedirs(depot)
     g = lambda *a, **k: subprocess.run(['git', '-c', 'user.name=temoin', '-c', 'user.email=temoin@users.noreply.github.com', *a],  # noqa: E731
-                                       cwd=depot, capture_output=True, text=True, **k)
+                                       cwd=depot, capture_output=True, encoding='utf-8', **k)
     g('init', '-q', '-b', 'main')
 
     def ecrire(rel, contenu):
@@ -1041,6 +1045,200 @@ def temoins_extraction_plan():
     temoin(requis <= motifs, f'workflow : le plan extrait le script du manifeste et les fichiers qu\'il lit (témoins exécutables) {sorted(requis - motifs) or ""}')
 
 
+# --- 10. encodage sous Windows (correctif de la recette nº 3) ------------------------------------------------------
+CP1252 = {'PYTHONUTF8': '0', 'PYTHONIOENCODING': 'cp1252'}   # sorties d'un Python Windows sans mode UTF-8
+UTF8 = {'PYTHONUTF8': '1', 'PYTHONIOENCODING': 'utf-8'}      # variables posées par les jobs Windows
+
+
+def temoins_encodage(tmp):
+    def python(code, env_sup, entree=None):
+        env = {k: v for k, v in os.environ.items() if k not in ('PYTHONUTF8', 'PYTHONIOENCODING', 'PYTHONLEGACYWINDOWSSTDIO')}
+        env.update(env_sup)
+        r = subprocess.run([sys.executable, '-c', f'import sys; sys.path.insert(0, {ICI!r})\n' + code], capture_output=True, env=env, input=entree)
+        return r.returncode, r.stdout, r.stderr.decode('utf-8', 'backslashreplace')
+
+    # Reproduction de l'incident : premier témoin du mode --garde-windows.
+    ligne = "import temoins; temoins.temoin(True, 'garde (Windows) : dossier propre (espaces, Unicode) → validé, noms conservés')"
+    code_k, _, err_k = python(ligne, CP1252)
+    code_u, sortie_u, _ = python(ligne, UTF8)
+    temoin(code_k != 0 and "'\\u2192' in position 59" in err_k and code_u == 0 and '→ validé'.encode() in sortie_u,
+           'encodage : incident reproduit (cp1252 : UnicodeEncodeError position 59) ; avec PYTHONUTF8 et PYTHONIOENCODING : affiché')
+    # Contrôles du scénario Windows portant « ≠ » et « − » : même défaut évité.
+    rapport = os.path.join(tmp, 'encodage', 'r.json')
+    controle = (f"from commun import Rapport; r = Rapport('windows-msi', {rapport!r}); "
+                "r.ajouter('lancement-A', 'échoué', 'session', 'moteur 132 ≠ pilote 131 ; produit A −1 (retiré)')")
+    code_k, _, _ = python(controle, CP1252)
+    code_u, sortie_u, _ = python(controle, UTF8)
+    contenu = open(rapport, encoding='utf-8').read() if os.path.exists(rapport) else ''
+    temoin(code_k != 0 and code_u == 0 and '≠ pilote 131' in contenu and '−1' in contenu and '≠'.encode() in sortie_u,
+           'encodage : contrôle à « ≠ » et « − » refusé en cp1252, affiché et écrit en UTF-8 avec les variables des jobs')
+    # Garde au démarrage : sans mode UTF-8, arrêt immédiat et cause lisible (message en cp1252 possible).
+    for libelle, env_sup, attendu in (('cp1252', CP1252, False), ('variables des jobs Windows', UTF8, True),
+                                      ('mode UTF-8 seul, sorties en cp1252', {'PYTHONUTF8': '1', 'PYTHONIOENCODING': 'cp1252'}, False),
+                                      ('sorties UTF-8 sans mode UTF-8', {'PYTHONUTF8': '0', 'PYTHONIOENCODING': 'utf-8'}, False)):
+        code, _, err = python("import commun; commun.exiger_utf8('nt'); print('suite')", env_sup)
+        temoin((code == 0) == attendu and (attendu or 'PYTHONUTF8=1 et PYTHONIOENCODING=utf-8 requis' in err),
+               f'encodage : garde au démarrage, {libelle} → ' + ('accepté' if code == 0 else 'arrêt avec la cause'))
+    code, _, _ = python("import commun; commun.exiger_utf8('posix'); print('suite')", CP1252)
+    temoin(code == 0, 'encodage : garde sans effet hors de Windows (jobs Linux inchangés)')
+    # Masquage en filtre : journal non UTF-8 (page de code Windows) conservé à l'octet près, clé masquée.
+    journal = 'Copyright \xa9 Microsoft\r\nlink: d\xe9p\xf4t \x81\x8d\r\n'.encode('latin-1') + ('clé ' + FICHIER_CLE_TAURI + '\n').encode() + '→ fin\n'.encode()
+    for libelle, env_sup in (('variables des jobs Windows (entrée stricte)', UTF8), ('cp1252', CP1252)):
+        code, sortie, err = python("import masquer; masquer.main()", env_sup, journal)
+        attendu = journal.replace(FICHIER_CLE_TAURI.encode(), '‹masqué›'.encode())
+        temoin(code == 0 and sortie == attendu and absent(sortie.decode('utf-8', 'backslashreplace')),
+               f'encodage : masquage d\'un journal non UTF-8, {libelle} → octets conservés, clé masquée')
+    # Sorties PowerShell (outil simulé) : BOM retiré, Unicode intact ; octets invalides refusés explicitement.
+    bin_ = os.path.join(tmp, 'bin-powershell')
+    os.makedirs(bin_)
+    ps = os.path.join(bin_, 'powershell')
+    ancien_path = os.environ['PATH']
+    os.environ['PATH'] = bin_ + os.pathsep + ancien_path
+    try:
+        with open(ps, 'w') as f:
+            f.write('#!/usr/bin/env bash\nprintf \'\\xef\\xbb\\xbf{"chemin":"C:\\\\\\\\Recette\\\\\\\\d\\xc3\\xa9p\\xc3\\xb4t \\xe2\\x86\\x92"}\'\n')
+        os.chmod(ps, 0o755)
+        try:
+            obtenu = w.powershell_json('Get-Item x')
+        except Exception as e:  # noqa: BLE001
+            obtenu = f'{type(e).__name__} : {e}'
+        temoin(obtenu == {'chemin': 'C:\\Recette\\dépôt →'}, f'encodage : sortie PowerShell avec BOM → JSON lu, Unicode intact ({str(obtenu)[:80]})')
+        with open(ps, 'w') as f:
+            f.write('#!/usr/bin/env bash\nprintf \'{"chemin":"d\\xe9p\\xf4t"}\'\n')
+        try:
+            refus = f"accepté : {w.powershell_json('Get-Item x')}"
+        except Exception as e:  # noqa: BLE001
+            refus = str(e)
+        temoin('sortie non UTF-8' in refus and '\ufffd' not in refus, f'encodage : sortie PowerShell non UTF-8 → refus explicite ({refus[:70]})')
+    finally:
+        os.environ['PATH'] = ancien_path
+    import threading
+    from types import SimpleNamespace
+    o = w.Observateur.__new__(w.Observateur)
+    o.hist, o.releves, o.erreurs, o.illisibles, o.verrou = {}, 0, 0, 0, threading.Lock()
+    p = {'pid': 7, 'ppid': 1, 'nom': 'Fontshift.exe', 'exe': 'C:\\Recette\\dépôt\\Fontshift.exe', 'cmd': '', 'debut': 900000}
+    o.proc = SimpleNamespace(stdout=['\ufeff'.encode() + json.dumps({'ok': True, 't': 1000000, 'p': [p]}, ensure_ascii=False).encode() + b'\n',
+                                     b'{"ok": true, "t": 1000200, "p": [{"pid": 8, "ppid": 1, "nom": "d\xe9p\xf4t.exe", "exe": "C:\\\\d\xe9p\xf4t.exe", '
+                                     b'"cmd": "", "debut": 900500}]}\n',
+                                     json.dumps({'ok': True, 't': 1000400, 'p': [p]}).encode() + b'\n'])
+    try:
+        o._lire()
+    except Exception as e:  # noqa: BLE001
+        o.illisibles = f'{type(e).__name__} : {e}'
+    h = o.instantane()
+    temoin(o.illisibles == 1 and o.releves == 2 and len(h) == 1 and h[0]['exe'].endswith('dépôt\\Fontshift.exe') and h[0]['fin'] is None,
+           'encodage : observateur, BOM retiré, ligne non UTF-8 comptée illisible (jamais un processus terminé à tort ni un nom altéré)')
+    temoins_releves(p)
+    # Statique : variables sur les deux jobs Windows, sorties PowerShell sans BOM, aucun remplacement silencieux.
+    import yaml
+    jobs = yaml.safe_load(open(os.path.join(RACINE, '.github', 'workflows', 'recette.yml'), encoding='utf-8'))['jobs']
+    temoin(all(jobs[j].get('env', {}).get('PYTHONUTF8') == '1' and jobs[j].get('env', {}).get('PYTHONIOENCODING') == 'utf-8'
+               for j in ('compilation-windows', 'windows')), 'encodage : PYTHONUTF8=1 et PYTHONIOENCODING=utf-8 sur les deux jobs Windows')
+    fichiers = ('windows.py', 'scenario_windows.py', 'parcours_windows.py', 'nettoyage_windows.py', 'preparer.py', 'publier.py', 'masquer.py',
+                'temoins.py', 'garde_artefact.sh')
+    textes = {f: open(os.path.join(ICI, f), encoding='utf-8').read() for f in fichiers}
+    motif = '|'.join((r"errors\s*=\s*['\"]" + 'replace', r", '" + r"replace'\)", 'text' + '=True', r'OutputEncoding = \[Text\.Encoding\]::' + 'UTF8'))
+    fautes = [f for f, t in textes.items() if re.search(motif, t)]
+    temoin(not fautes, f'encodage : aucun remplacement silencieux, aucun décodage implicite, aucune sortie PowerShell avec BOM {fautes or ""}')
+    sans_garde = [f for f in ('scenario_windows.py', 'preparer.py', 'publier.py') if 'exiger_utf8()' not in textes[f]]
+    temoin(not sans_garde and "exiger_utf8()\n            temoins_garde_windows(tmp)" in textes['temoins.py'],
+           f'encodage : garde au démarrage de chaque script lancé sous Windows, sauf le nettoyage {sans_garde or ""}')
+    temoins_nettoyage_encodage(tmp, python)
+
+
+def temoins_releves(p):
+    """Observateur : relevé validé en entier avant toute modification ; invalide, il est compté illisible, l'historique
+    reste strictement intact et l'observation continue. Liste vide ≠ champ absent ou invalide."""
+    import copy
+    import threading
+    from types import SimpleNamespace
+    q = dict(p, pid=9, debut=900900, nom='msedgedriver.exe', exe=None)
+    valide = lambda t, procs: {'ok': True, 't': t, 'p': procs}  # noqa: E731
+    cas = [
+        ('processus valide suivi d\'un processus sans pid', valide(1000200, [p, {k: v for k, v in q.items() if k != 'pid'}])),
+        ('processus valide suivi d\'un pid en texte', valide(1000200, [p, dict(q, pid='9')])),
+        ('processus valide suivi d\'un pid booléen', valide(1000200, [p, dict(q, pid=True)])),
+        ('processus valide suivi d\'un élément non objet', valide(1000200, [p, 'msiexec.exe'])),
+        ('processus en double', valide(1000200, [p, dict(p)])),
+        ('nom vide', valide(1000200, [p, dict(q, nom='')])),
+        ('exécutable d\'un autre type', valide(1000200, [p, dict(q, exe=12)])),
+        ('début nul', valide(1000200, [p, dict(q, debut=0)])),
+        ('champ p absent (ok vrai)', {'ok': True, 't': 1000200}),
+        ('champ p nul', {'ok': True, 't': 1000200, 'p': None}),
+        ('champ p d\'un autre type', {'ok': True, 't': 1000200, 'p': 'aucun'}),
+        ('champ ok absent', {'t': 1000200, 'p': []}),
+        ('champ ok en texte', {'ok': 'true', 't': 1000200, 'p': []}),
+        ('instant absent', {'ok': True, 'p': []}),
+        ('instant en texte', {'ok': True, 't': '1000200', 'p': []}),
+        ('instant booléen', {'ok': True, 't': True, 'p': []}),
+        ('relevé non objet', [p]),
+    ]
+    for libelle, releve in cas:
+        o = w.Observateur.__new__(w.Observateur)
+        o.hist, o.releves, o.erreurs, o.illisibles, o.verrou = {}, 0, 0, 0, threading.Lock()
+        o.proc = SimpleNamespace(stdout=[json.dumps(valide(1000000, [p, q]), ensure_ascii=False).encode() + b'\n'])
+        o._lire()
+        avant = copy.deepcopy(o.hist)
+        erreur = ''
+        try:
+            o.proc = SimpleNamespace(stdout=[json.dumps(releve, ensure_ascii=False).encode() + b'\n'])
+            o._lire()
+            # Juste après le relevé invalide : historique strictement identique, un relevé illisible, aucun retenu.
+            intact = o.hist == avant and o.illisibles == 1 and o.releves == 1
+            o.proc = SimpleNamespace(stdout=[json.dumps(valide(1000400, [p]), ensure_ascii=False).encode() + b'\n'])
+            o._lire()
+        except Exception as e:  # noqa: BLE001
+            erreur, intact = f'{type(e).__name__} : {e}', False
+        # Le relevé valide suivant est pris en compte : l'observation continue.
+        suite = (len(o.hist) == 2 and o.hist[(9, 900900)]['fin'] == 1000.4 and o.hist[(7, 900000)]['fin'] is None
+                 and o.hist[(7, 900000)]['dernier'] == 1000.4 and o.releves == 2)
+        temoin(not erreur and intact and suite,
+               f'observateur : {libelle} → relevé illisible, historique intact, observation poursuivie' + (f' ({erreur})' if erreur else ''))
+    # Liste réellement vide : relevé valide, tous les processus observés sont terminés à cet instant.
+    o = w.Observateur.__new__(w.Observateur)
+    o.hist, o.releves, o.erreurs, o.illisibles, o.verrou = {}, 0, 0, 0, threading.Lock()
+    o.proc = SimpleNamespace(stdout=[json.dumps(valide(1000000, [p, q])).encode() + b'\n', json.dumps(valide(1000200, [])).encode() + b'\n',
+                                     json.dumps({'ok': False, 't': 1000300}).encode() + b'\n'])
+    o._lire()
+    temoin(o.illisibles == 0 and o.erreurs == 1 and o.releves == 2 and all(h['fin'] == 1000.2 for h in o.hist.values()),
+           'observateur : liste réellement vide → relevé valide, processus terminés ; relevé en erreur (ok faux) compté à part')
+    temoin(w.releve_valide({'ok': True, 't': 1000, 'p': dict(p)})[2] == [{k: p[k] for k in ('pid', 'ppid', 'nom', 'exe', 'cmd', 'debut')}],
+           'observateur : objet seul admis comme tableau à un élément (sérialisation de PowerShell)')
+
+
+def temoins_nettoyage_encodage(tmp, python):
+    """nettoyage_windows.py retire l'autorité quel que soit l'environnement : un encodage non conforme est signalé
+    après le retrait, jamais à sa place (fonctions Windows simulées, os.name forcé après les imports)."""
+    marque = os.path.join(tmp, 'nettoyage-retrait')
+    def lancer_nettoyage(env_sup, restantes='[]', echec_retrait=False):
+        if os.path.exists(marque):
+            os.remove(marque)
+        retrait = ("raise RuntimeError('PowerShell indisponible')" if echec_retrait else f"return {restantes}")
+        code = (f"import os, windows as w, nettoyage_windows as n\n"
+                f"def retirer():\n    open({marque!r}, 'a').write('retrait;')\n    {retrait}\n"
+                f"w.retirer_autorites = retirer\n"
+                f"w.politique_journal_msi = lambda activer: open({marque!r}, 'a').write(f'politique {{activer}};')\n"
+                f"os.name = 'nt'\nn.main()\n")
+        r, sortie, err = python(code, env_sup)
+        return r, sortie.decode('utf-8', 'backslashreplace') + err, open(marque).read() if os.path.exists(marque) else ''
+    for libelle, env_sup, attendu in (('cp1252 (environnement incorrect)', CP1252, 1), ('variables des jobs Windows', UTF8, 0),
+                                      ('mode UTF-8 seul, sorties en cp1252', {'PYTHONUTF8': '1', 'PYTHONIOENCODING': 'cp1252'}, 1)):
+        code, sortie, trace = lancer_nettoyage(env_sup)
+        temoin(code == attendu and trace == 'retrait;politique False;' and (attendu == 0 or 'encodage non conforme' in sortie)
+               and 'Traceback' not in sortie, f'nettoyage, {libelle} : autorité retirée et journalisation retirée, puis code {code}'
+                                                   + ('' if attendu == 0 else ' avec la cause'))
+    code, sortie, trace = lancer_nettoyage(UTF8, restantes="['Cert:\\\\LocalMachine\\\\Root ABCD']")
+    temoin(code == 1 and 'encore presente' in sortie and trace == 'retrait;politique False;', 'nettoyage : autorité encore présente → code 1, cause affichée')
+    code, sortie, trace = lancer_nettoyage(CP1252, echec_retrait=True)
+    temoin(code != 0 and 'PowerShell indisponible' in sortie and trace == 'retrait;politique False;',
+           'nettoyage : retrait en échec → journalisation retirée quand même, échec signalé (même en cp1252)')
+    texte = open(os.path.join(ICI, 'nettoyage_windows.py'), encoding='utf-8').read()
+    corps = texte[texte.index('def main():'):]
+    temoin('exiger_utf8' not in texte and corps.index('w.retirer_autorites()') < corps.index('encodage_conforme(')
+           and all(ord(c) < 128 for l in corps.splitlines() if 'print(' in l or 'sys.exit(' in l for c in l),
+           'nettoyage : aucun arrêt avant le retrait, encodage vérifié après, messages en ASCII')
+
+
 # --- 8. gardes sous Windows (runner Windows seulement) -----------------------------------------------------------
 def temoins_garde_windows(tmp):
     """Vraies jonctions, liens symboliques, accès refusés, casse, espaces et Unicode, avec le garde tel qu'appelé par
@@ -1118,6 +1316,7 @@ def main():
     tmp = tempfile.mkdtemp(prefix='fontshift-temoins-')
     try:
         if '--garde-windows' in sys.argv[1:]:
+            exiger_utf8()
             temoins_garde_windows(tmp)
         else:
             temoins_garde(tmp)
@@ -1137,6 +1336,7 @@ def main():
             temoins_identifiant_cle(tmp)
             temoins_publier_muet(tmp)
             temoins_extraction_plan()
+            temoins_encodage(tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print(f'\ntémoins : {sum(resultats)}/{len(resultats)} réussis')

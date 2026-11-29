@@ -10,6 +10,7 @@ name: Recette
 #   (localhost, 127.0.0.1), un jour, clé supprimée dès le certificat du serveur signé ; importée dans le magasin racine
 #   de la machine du runner pour le seul scénario, retirée par le scénario puis par une étape « always() » qui échoue
 #   si elle subsiste. Aucune vérification TLS désactivée.
+# - Jobs Windows : Python en mode UTF-8 (PYTHONUTF8=1, PYTHONIOENCODING=utf-8) ; le banc refuse de démarrer sans.
 # - Les artefacts d'un dépôt public sont lisibles par tout utilisateur connecté. Chaque dépôt n'a lieu que si son
 #   garde a réussi (garde_artefact.sh : aucune clé, aucun certificat privé) : condition sur le résultat de l'étape du
 #   garde, et dossier validé créé par le garde seulement en cas de succès. Journaux masqués (masquer.py) avant le
@@ -281,6 +282,10 @@ jobs:
     # Même image que les installeurs Windows du workflow « Publication » (windows-latest = windows-2025).
     runs-on: windows-2025
     timeout-minutes: 90
+    # Python en UTF-8 sous Windows (sinon cp1252 : échec au premier « → » affiché) ; vérifié par le banc au démarrage.
+    env:
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
     steps:
       - name: Garde (aucune variable de signature)
         run: |
@@ -339,6 +344,9 @@ jobs:
     if: needs.plan.outputs.windows != '[]'
     runs-on: windows-2025
     timeout-minutes: 60
+    env:
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
     strategy:
       fail-fast: false
       matrix:

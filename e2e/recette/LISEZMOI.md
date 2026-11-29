@@ -32,6 +32,10 @@ exécutés sur l'application installée, chacun **réussi**, **échoué**, **par
 - `voie_linux.sh` modifie le système (compte, règle polkit ou sudoers) : machine jetable seulement. De même, le
   scénario Windows installe Fontshift, importe puis retire une autorité et active le temps du scénario la
   journalisation détaillée de Windows Installer : runner ou machine jetable seulement.
+- Windows : Python en mode UTF-8 (`PYTHONUTF8=1`, `PYTHONIOENCODING=utf-8`, posés par les deux jobs Windows) ; sans
+  eux, chaque script du banc s'arrête au démarrage avec la cause (`commun.exiger_utf8`), au lieu d'échouer au premier
+  caractère hors de cp1252. Sorties lues en UTF-8 explicite (Node, PowerShell sans BOM) ; un octet invalide est une
+  erreur, jamais remplacé ; `masquer.py` en filtre conserve à l'identique les octets d'un journal non UTF-8.
 - Windows : Selenium et ses 16 dépendances installés par empreintes seulement (`exigences-windows.txt`,
   `pip --require-hashes --only-binary :all: --no-deps`) ; msedgedriver de la version exacte du moteur WebView2 (celui
   de l'image, sinon téléchargé depuis `msedgedriver.microsoft.com` et accepté avec une signature Authenticode valide
@@ -93,7 +97,7 @@ python3 e2e/recette/temoins.py                       # témoins négatifs (aucun
 ## Exécution locale sous Windows (machine jetable, compte administrateur, Git Bash, Python 3.13, Node 22, Rust)
 
 ```sh
-export RECETTE_DIR="$TEMP/fontshift-recette"
+export RECETTE_DIR="$TEMP/fontshift-recette" PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 python e2e/recette/preparer.py --cle --formats nsis,msi --versions 1.6.0-1,1.6.1-1
 bash e2e/recette/compiler.sh
 python e2e/recette/temoins.py --garde-windows
