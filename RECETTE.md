@@ -1193,3 +1193,28 @@ dossier refusé puis levé.
   détectées au total depuis le lot 6B.1, sans rejeu intégral ; ShellCheck, pyflakes, contrôle de confidentialité.
   Workflow et application inchangés. Non éprouvés hors d'un runner Windows : descripteurs de sécurité, verrou en
   écriture, formes des chemins, `cygpath` et `mktemp` dans le garde. Prochaine étape : campagne en prévalidation seule.
+
+## Lot 6B.2a : recette GitHub nº 7 (`0fe385f`), incident et correctif
+
+Recette nº 7, 30 novembre 2026, sur `0fe385f`, prévalidation Windows seule (run 46465353798, job 142012714292) :
+plan Ubuntu 411 sur 411 ; prévalidation 14 sur 16, sans aucune compilation. Acquis : tous les refus du garde, tous
+les verrous (dont le verrou en écriture), levée effective des deux restrictions par ACL (chemins de nouveau lisibles).
+- Levée des ACL en échec à la vérification : les DACL restaurées ne différaient des DACL sauvegardées que par le
+  drapeau AI (SE_DACL_AUTO_INHERITED), sur les trois objets concernés. Les fixtures, créées par Python, n'avaient
+  jamais reçu de DACL écrite par SetSecurityInfo, qui pose ce drapeau sur toute DACL qu'il écrit (propagation
+  automatique des ACE héritables, comportement documenté par Microsoft). Correctif : normalisation des fixtures avant
+  la sauvegarde de leur DACL ; chacune est réécrite à l'identique (dossiers d'abord) par la fonction qui sert à la
+  restaurer, puis relue. Seul l'ajout de AI est admis ; entrées (ordre compris), protection et autres drapeaux doivent
+  être identiques, sinon la normalisation est bloquante et le refus n'est pas posé. La comparaison après restauration
+  reste stricte ; garde, verrous et mécanisme de restauration inchangés. Une ligne de diagnostic par objet montre la
+  DACL avant et après normalisation.
+- Masquage : une occurrence restée en clair, `/tmp/fontshift-temoins-…`, forme que `cygpath -u` donne au dossier
+  validé dans le garde (Git Bash monte le dossier temporaire Windows sur `/tmp`). Le motif de masquage reconnaît
+  désormais aussi cette racine, pour les seuls chemins menant au dossier unique des témoins.
+- Contrôles : témoins 430 sur 430 sous root et 430 sur 430 sous un compte non-root (mêmes témoins) ; 16 témoins
+  Windows en prévalidation, éprouvés en simulation avec ajout de AI à toute DACL écrite (14 sur 16 avec le code de
+  `0fe385f`, soit l'incident reproduit ; 16 sur 16 avec le correctif, avec ou sans ajout de AI) ; 10 mutations
+  nouvelles et 9 mutations concernées rejouées sous les deux comptes, toutes détectées ; 230 mutations distinctes
+  détectées au total depuis le lot 6B.1, sans rejeu intégral ; pyflakes, contrôle de confidentialité. Workflow,
+  garde et application inchangés. Comportement réel de SetSecurityInfo pendant la normalisation à éprouver par la
+  prochaine campagne en prévalidation seule.

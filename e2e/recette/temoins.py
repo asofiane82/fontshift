@@ -1876,29 +1876,36 @@ def temoins_recette6(tmp):
         fd.write(f'#!/bin/sh\ntouch {shlex.quote(marque)}\nexit 0\n')
     os.chmod(faux, 0o755)
     g = globals()
-    anciens = {k: g[k] for k in ('lire_dacl', 'lire_descripteur_diag')}
-    issues = []
-    try:
-        for libelle, illisible in (('incomplète', f), ('complète', None)):
-            def lire(p, infos=0x4, illisible=illisible):
-                if p == illisible:
+    anciens = {k: g[k] for k in ('lire_dacl', 'ecrire_dacl', 'lire_descripteur_diag')}
+
+    def essai(rang):  # la lecture nº rang de a.png échoue (None : aucune) → (exception, icacls appelé, sauvegarde, lectures)
+        lectures = [0]
+
+        def lire(p, infos=0x4):
+            if p == f:
+                lectures[0] += 1
+                if lectures[0] == rang:
                     raise PermissionError(5, 'Accès refusé', p)
-                return 'D:AI(A;ID;FA;;;BA)'
-            g['lire_dacl'], g['lire_descripteur_diag'] = lire, (lambda p: 'simulé')
-            if os.path.exists(marque):
-                os.remove(marque)
-            acl = RefusAcl(d, '(OI)(CI)(RX)', 'S-1-5-21-1-2-3-500', racine)
-            acl.icacls = faux
-            try:
-                acl.appliquer()
-                leve = False
-            except Exception:
-                leve = True
-            issues.append((libelle, leve, os.path.exists(marque), sorted(acl.origine)))
+            return 'D:AI(A;ID;FA;;;BA)'
+        g['lire_dacl'], g['ecrire_dacl'], g['lire_descripteur_diag'] = lire, (lambda p, sddl: None), (lambda p: 'simulé')
+        if os.path.exists(marque):
+            os.remove(marque)
+        acl = RefusAcl(d, '(OI)(CI)(RX)', 'S-1-5-21-1-2-3-500', racine)
+        acl.icacls = faux
+        try:
+            acl.appliquer()
+            leve = False
+        except Exception:
+            leve = True
+        return leve, os.path.exists(marque), sorted(acl.origine), lectures[0]
+    try:
+        complete = essai(None)
+        incompletes = [essai(rang)[:3] for rang in range(1, complete[3] + 1)]  # chaque lecture avant le refus
     finally:
         g.update(anciens)
-    temoin(issues == [('incomplète', True, False, []), ('complète', False, True, sorted([d, f]))],
-           f'ACL : refus posé seulement après une sauvegarde complète des descripteurs ; sauvegarde incomplète → icacls jamais appelé {issues}')
+    temoin(complete[:3] == (False, True, sorted([d, f])) and incompletes and all(x == (True, False, []) for x in incompletes),
+           f'ACL : refus posé seulement après normalisation et sauvegarde complètes des descripteurs ; toute lecture impossible '
+           f'avant le refus (lectures 1 à {complete[3]}) → icacls jamais appelé, aucune sauvegarde {incompletes}')
     temoin(dans_racine(f, racine) and not dans_racine(racine, racine) and not dans_racine(racine + '-voisin', racine)
            and not dans_racine(os.path.join(racine, '..', 'x'), racine), 'descripteurs : fixtures strictement sous la racine des témoins')
 
@@ -1914,6 +1921,122 @@ def temoins_recette6(tmp):
     temoin(not restes and all(m.startswith('‹tmp›') for m in masques)
            and masquer_tmp(r'D:\a\_temp/resultats-brut', variantes) == r'D:\a\_temp/resultats-brut',
            f'masquage : dossier temporaire masqué sous ses formes longue, courte 8.3, « \\\\ », « / », MSYS, profil à espaces, nom court du dossier ; D:\\a\\_temp intact {restes or ""}')
+
+
+def temoins_recette7(tmp):
+    # Normalisation des DACL avant sauvegarde (recette nº 7 : SetSecurityInfo ajoute SE_DACL_AUTO_INHERITED, « AI »,
+    # à toute DACL qu'il écrit ; seule différence relevée après restauration, sur les trois objets des fixtures).
+    for libelle, avant, apres, admis in (
+            ('drapeau AI ajouté (relevé de la recette nº 7)', 'D:(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;FA;;;OW)',
+             'D:AI(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;FA;;;OW)', True),
+            ('DACL inchangée', 'D:AI(A;OICIID;FA;;;BA)', 'D:AI(A;OICIID;FA;;;BA)', True),
+            ('DACL protégée, AI ajouté', 'D:P(A;;FA;;;BA)', 'D:PAI(A;;FA;;;BA)', True),
+            ('entrée ajoutée', 'D:(A;ID;FA;;;BA)', 'D:AI(A;ID;FA;;;BA)(A;;FA;;;SY)', False),
+            ('entrée retirée', 'D:(A;ID;FA;;;SY)(A;ID;FA;;;BA)', 'D:AI(A;ID;FA;;;BA)', False),
+            ('entrées réordonnées', 'D:(A;ID;FA;;;SY)(A;ID;FA;;;BA)', 'D:AI(A;ID;FA;;;BA)(A;ID;FA;;;SY)', False),
+            ('entrée héritée devenue explicite', 'D:(A;ID;FA;;;BA)', 'D:AI(A;;FA;;;BA)', False),
+            ('droits d\'une entrée modifiés', 'D:(A;ID;FA;;;BA)', 'D:AI(A;ID;FR;;;BA)', False),
+            ('protection ajoutée', 'D:(A;ID;FA;;;BA)', 'D:PAI(A;ID;FA;;;BA)', False),
+            ('protection retirée', 'D:P(A;;FA;;;BA)', 'D:AI(A;;FA;;;BA)', False),
+            ('autre drapeau ajouté (AR)', 'D:(A;ID;FA;;;BA)', 'D:ARAI(A;ID;FA;;;BA)', False),
+            ('drapeau AI retiré', 'D:AI(A;ID;FA;;;BA)', 'D:(A;ID;FA;;;BA)', False),
+            ('relecture non reconnue', 'D:(A;ID;FA;;;BA)', 'illisible (OSError)', False)):
+        temoin(normalisation_conforme(avant, apres) is admis,
+               f'normalisation des DACL : {libelle} → {"admis" if admis else "bloquant"}')
+
+    racine = os.path.join(tmp, 'fixtures7')
+    d, f = os.path.join(racine, 'captures'), os.path.join(racine, 'captures', 'a.png')
+    os.makedirs(d, exist_ok=True)
+    with open(f, 'w') as fd:
+        fd.write('x')
+    initial = {d: 'D:(A;OICIID;FA;;;SY)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;OW)', f: 'D:(A;ID;FA;;;SY)(A;ID;FA;;;BA)(A;ID;FA;;;OW)'}
+    refus = {d: 'D:AI(D;OICI;0x1200a9;;;S-1-5-21-1-2-3-500)(A;OICIID;FA;;;BA)', f: 'D:AI(D;ID;0x1200a9;;;S-1-5-21-1-2-3-500)'}
+
+    def avec_ai(sddl):  # SetSecurityInfo simulé : la DACL écrite porte toujours AI
+        tete, _, reste = sddl.partition('(')
+        return sddl if 'AI' in tete else f'{tete}AI({reste}'
+
+    def systeme(alterer=lambda p, sddl: sddl, autres=None):
+        etat, ecritures = {**initial, **(autres or {})}, []
+
+        def ecrire(p, sddl):
+            ecritures.append(p)
+            etat[p] = avec_ai(alterer(p, sddl))
+        return etat, ecritures, ecrire, (lambda p, infos=0x4: etat[p])
+
+    marque, faux = os.path.join(tmp, 'icacls7-appele'), os.path.join(tmp, 'faux-icacls7')
+    with open(faux, 'w') as fd:
+        fd.write(f'#!/bin/sh\ntouch {shlex.quote(marque)}\nexit 0\n')
+    os.chmod(faux, 0o755)
+    g = globals()
+    anciens = {k: g[k] for k in ('lire_dacl', 'ecrire_dacl', 'lire_descripteur_diag', 'activer_privileges_sauvegarde')}
+
+    def cycle(alterer=lambda p, sddl: sddl):  # appliquer (icacls simulé), refus simulé, lever → issue
+        etat, ecritures, ecrire, lire = systeme(alterer)
+        g.update(lire_dacl=lire, ecrire_dacl=ecrire, lire_descripteur_diag=(lambda p: 'simulé'),
+                 activer_privileges_sauvegarde=(lambda: 'simulé'))
+        if os.path.exists(marque):
+            os.remove(marque)
+        acl = RefusAcl(d, '(OI)(CI)(RX)', 'S-1-5-21-1-2-3-500', racine)
+        acl.icacls = faux
+        try:
+            acl.appliquer()
+            erreur = None
+        except Exception as e:
+            erreur = type(e).__name__
+        icacls = os.path.exists(marque)
+        if icacls:
+            etat.update(refus)
+        leve = acl.lever()
+        return {'erreur': erreur, 'icacls': icacls, 'origine': dict(acl.origine), 'leve': leve, 'etat': dict(etat),
+                'ecritures': list(ecritures), 'diag': '\n'.join(acl.diagnostics)}
+    try:
+        normal = cycle()
+        entree = cycle(lambda p, sddl: sddl.replace('(A;ID;FA;;;SY)', '') if p == f else sddl)
+        protection = cycle(lambda p, sddl: sddl.replace('D:', 'D:P', 1) if p == d else sddl)
+    finally:
+        g.update(anciens)
+    attendu = {p: avec_ai(s) for p, s in initial.items()}
+    temoin(normal['erreur'] is None and normal['icacls'] and normal['origine'] == attendu and normal['leve'] is True
+           and normal['etat'] == attendu and normal['ecritures'][:2] == [d, f] and normal['diag'].count('descripteur normalisé') == 2
+           and 'NON CONFORME' not in normal['diag'] and 'restauré à l\'identique' in normal['diag'],
+           'ACL : SetSecurityInfo ajoute AI (recette nº 7) → DACL normalisées avant la sauvegarde, dossier d\'abord ; levée vérifiée à l\'identique')
+    for libelle, issue in (('retire une entrée', entree), ('ajoute la protection', protection)):
+        temoin(issue['erreur'] == 'ValueError' and not issue['icacls'] and issue['origine'] == {} and 'NON CONFORME' in issue['diag'],
+               f'ACL : normalisation qui {libelle} → bloquante, refus jamais posé, aucune sauvegarde')
+
+    # Sans normalisation, la comparaison stricte refuse la restauration : reproduction de la recette nº 7.
+    etat, _, ecrire, lire = systeme()
+    etat.update(refus)
+    ok, lignes = restaurer_descripteurs(dict(initial), lire, ecrire, racine)
+    temoin(ok is False and sum('non restauré' in x for x in lignes) == 2,
+           'ACL : sauvegarde sans normalisation → restauration refusée par la comparaison stricte (recette nº 7 reproduite)')
+
+    # Fonction de normalisation : dossiers d'abord quel que soit l'ordre donné ; objet hors des fixtures : rien n'écrit.
+    etat, ecritures, ecrire, lire = systeme()
+    try:
+        normaliser_descripteurs([f, d], lire, ecrire, racine, [])
+    except Exception as e:  # un plantage est un échec du témoin, jamais un arrêt de la suite
+        ecritures.append(f'exception {type(e).__name__}')
+    dehors = os.path.join(tmp, 'ailleurs', 'x')
+    etat2, ecritures2, ecrire2, lire2 = systeme(autres={dehors: 'D:(A;;FA;;;BA)'})  # objet lisible : seul le contrôle l'arrête
+    try:
+        normaliser_descripteurs([d, dehors], lire2, ecrire2, racine, [])
+        hors = 'accepté'
+    except ValueError:
+        hors = 'refusé'
+    except Exception as e:  # un plantage est un échec du témoin, jamais un arrêt de la suite
+        hors = f'exception {type(e).__name__}'
+    temoin(ecritures == [d, f] and hors == 'refusé' and ecritures2 == [],
+           f'ACL : normalisation, dossier avant son contenu ; objet hors des fixtures → refusé, rien n\'est écrit ({hors})')
+
+    # Masquage : forme « /tmp/… » de Git Bash (cygpath -u), restée en clair dans la recette nº 7.
+    variantes = variantes_tmp(r'C:\Users\RUNNER~1\AppData\Local\Temp\fontshift-temoins-61mul871')
+    ligne = 'garde : ‹tmp›\\src 9 é contrôlé (copie inspectée), 2 fichier(s) validé(s) dans /tmp/fontshift-temoins-61mul871/valide 9'
+    masque = masquer_tmp(ligne, variantes)
+    temoin(masque.endswith('validé(s) dans ‹tmp›/valide 9') and 'fontshift-temoins' not in masque
+           and masquer_tmp('/tmp/rec4/valide 9', variantes) == '/tmp/rec4/valide 9',
+           f'masquage : forme « /tmp/fontshift-temoins-… » de Git Bash masquée ; autres chemins /tmp intacts ({masque[-40:]})')
 
 
 # --- 8. gardes sous Windows -------------------------------------------------------------------------------------
@@ -1950,7 +2073,7 @@ def sid_masque(texte):
     return re.sub(r'S-1-5-21(?:-\d+){3}', 'S-1-5-21-‹masqué›', texte)
 
 
-MOTIF_TMP = re.compile(r"(?:[A-Za-z]:|/[A-Za-z](?=/))(?:[\\/]{1,2}[^\\/'\"\n]*?)*?[\\/]{1,2}fontshift-temoins-[A-Za-z0-9_]+")
+MOTIF_TMP = re.compile(r"(?:[A-Za-z]:|/[A-Za-z](?=/)|/tmp(?=/))(?:[\\/]{1,2}[^\\/'\"\n]*?)*?[\\/]{1,2}fontshift-temoins-[A-Za-z0-9_]+")
 
 
 def variantes_tmp(*formes):
@@ -1969,7 +2092,8 @@ def variantes_tmp(*formes):
 
 def masquer_tmp(texte, variantes):
     """Dossier temporaire des témoins abrégé en ‹tmp› : variantes exactes (dont le nom court du dossier lui-même),
-    puis tout préfixe de chemin menant au dossier unique « fontshift-temoins-… »."""
+    puis tout préfixe de chemin menant au dossier unique « fontshift-temoins-… » (lecteur, forme MSYS « /c/… », ou
+    « /tmp/… » de Git Bash, que donne cygpath -u : recette nº 7)."""
     for variante in variantes:
         texte = texte.replace(variante, '‹tmp›')
     return MOTIF_TMP.sub('‹tmp›', texte)
@@ -2343,6 +2467,47 @@ def restaurer_descripteurs(origine, lire, ecrire, racine):
     return ok, lignes
 
 
+def decomposer_dacl(sddl):
+    """SDDL d'une DACL « D:<drapeaux>(<entrée>)… » → (drapeaux, entrées) ; None si la forme n'est pas reconnue.
+    Drapeaux : P (protégée), AI (auto-héritée), AR (héritage demandé), NO_ACCESS_CONTROL (DACL nulle)."""
+    m = re.fullmatch(r'D:((?:NO_ACCESS_CONTROL|AR|AI|P)*)((?:\([^()]*\))*)', sddl or '')
+    if not m:
+        return None
+    return frozenset(re.findall(r'NO_ACCESS_CONTROL|AR|AI|P', m.group(1))), m.group(2)
+
+
+def normalisation_conforme(avant, apres):
+    """Seule différence admise par la normalisation : l'ajout du drapeau AI (SE_DACL_AUTO_INHERITED). Entrées
+    (ordre compris) et protection identiques ; aucun autre drapeau ajouté ni retiré."""
+    a, b = decomposer_dacl(avant), decomposer_dacl(apres)
+    if a is None or b is None:
+        return False
+    return b[1] == a[1] and b[0] in (a[0], a[0] | {'AI'})
+
+
+def normaliser_descripteurs(objets, lire, ecrire, racine, lignes):
+    """Normalise les DACL des fixtures avant leur sauvegarde : chacune est réécrite à l'identique, dossiers d'abord,
+    par la fonction qui servira à la restaurer. SetSecurityInfo ajoute le drapeau AI (SE_DACL_AUTO_INHERITED) à
+    toute DACL qu'il écrit (recette nº 7) : la DACL sauvegardée le porte déjà et la restauration reste comparée
+    strictement. Chaque DACL est relue : toute autre différence (entrées, protection, autres drapeaux), tout objet
+    hors des fixtures et toute erreur sont bloquants (exception) ; le refus n'est alors pas posé. Diagnostics
+    ajoutés à lignes."""
+    objets = sorted(objets, key=lambda x: os.path.normpath(x).count(os.sep))
+    hors = [x for x in objets if not dans_racine(x, racine)]
+    if not objets or hors:
+        raise ValueError('normalisation refusée : objet hors des fixtures des témoins (rien n\'est écrit)')
+    avant = {p: lire(p) for p in objets}
+    for p in objets:
+        ecrire(p, avant[p])
+    for p in objets:
+        apres = lire(p)
+        conforme = normalisation_conforme(avant[p], apres)
+        lignes.append(f'descripteur normalisé {nom_fixture(p, racine)} : {avant[p]} → {apres}'
+                      + ('' if conforme else ' (NON CONFORME : entrées, protection ou drapeaux modifiés)'))
+        if not conforme:
+            raise ValueError(f'normalisation non conforme : {nom_fixture(p, racine)}')
+
+
 def sortie_outil(r):
     """Sortie d'un outil Windows (page de code OEM) pour diagnostic : octets non ASCII rendus visibles, une ligne."""
     texte = (r.stdout + b' ' + r.stderr).decode('ascii', 'backslashreplace')
@@ -2483,7 +2648,7 @@ class RefusAcl:
     """ACL de refus pour le compte du jeton (désigné par son SID), posée par icacls (System32). Levée par
     restauration exacte des descripteurs sauvegardés avant le refus (l'objet et ses descendants, que l'héritage a
     pu toucher), puis vérification ; limitée aux fixtures des témoins (racine). icacls /remove:d échouait (recette
-    nº 6)."""
+    nº 6). DACL normalisées avant leur sauvegarde (recette nº 7 : drapeau AI ajouté par SetSecurityInfo)."""
     sans_sauvegarde = True  # sous Git Bash élevé, SeBackupPrivilege lit à travers toute ACL
 
     def __init__(self, chemin, droits, sid, racine):
@@ -2498,6 +2663,7 @@ class RefusAcl:
         objets = self.objets()  # liste figée avant le refus ; toute erreur d'énumération est bloquante
         if not all(dans_racine(p, self.racine) for p in objets):
             raise ValueError('restriction hors des fixtures des témoins')
+        normaliser_descripteurs(objets, lire_dacl, ecrire_dacl, self.racine, self.diagnostics)  # avant la sauvegarde
         origine = {p: lire_dacl(p) for p in objets}  # sauvegarde complète exigée avant toute pose du refus
         self.origine = origine
         for p in objets:
@@ -2759,6 +2925,7 @@ def main():
             temoins_encodage(tmp)
             temoins_lecture_impossible(tmp)
             temoins_recette6(tmp)
+            temoins_recette7(tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print(f'\ntémoins : {sum(resultats)}/{len(resultats)} réussis')
