@@ -27,6 +27,9 @@ exécutés sur l'application installée, chacun **réussi**, **échoué**, **par
 - Dépôt d'artefact : journaux masqués, puis `garde_artefact.sh <source> <dossier validé>` (aucune clé, aucun
   certificat privé, aucun fichier de clé) ; le dossier validé, seul déposé, n'existe que si le garde a réussi, et
   chaque `upload-artifact` est conditionné à la réussite de l'étape de son garde.
+- Validation locale des témoins généraux (`temoins.py`) : sous root ET sous un compte non-root, dans les conditions
+  du job « plan » (voir « Exécution locale ») ; validée seulement si les deux exécutions réussissent avec les mêmes
+  témoins. Root passe outre les permissions et masque les défauts de restauration (recette nº 5).
 - Rapports stricts (`resume.py`) : un rapport interrompu, incomplet, en double ou à statut inconnu n'est jamais
   réussi ; une campagne sans scénario est refusée.
 - `voie_linux.sh` modifie le système (compte, règle polkit ou sudoers) : machine jetable seulement. De même, le
@@ -105,6 +108,15 @@ sudo bash e2e/recette/voie_linux.sh pkexec          # hors systemd : dbus-daemon
 RECETTE_POLKIT_LOG=<journal de polkitd> python3 e2e/recette/scenario_deb.py --voie pkexec
 python3 e2e/recette/resume.py "$RECETTE_DIR/rapports" --attendus linux-deb-pkexec
 python3 e2e/recette/temoins.py                       # témoins négatifs (aucune compilation)
+```
+
+Validation des témoins généraux, conditions du job « plan » (extraction partielle des chemins du workflow,
+`/usr/bin/python3`, `LANG=C.UTF-8`, sans `PYTHONUTF8` ni `PYTHONIOENCODING`), deux exécutions obligatoires sur une
+copie du dépôt appartenant au compte non-root :
+
+```sh
+env -i PATH=/usr/bin:/bin LANG=C.UTF-8 TMPDIR=/tmp /usr/bin/python3 e2e/recette/temoins.py              # root
+sudo -u <compte> env -i PATH=/usr/bin:/bin LANG=C.UTF-8 TMPDIR=/tmp HOME=/tmp /usr/bin/python3 e2e/recette/temoins.py
 ```
 
 ## Exécution locale sous Windows (machine jetable, compte administrateur, Git Bash, Python 3.13, Node 22, Rust)

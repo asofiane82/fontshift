@@ -1581,6 +1581,64 @@ def temoins_refus_et_lanceur(tmp, refus, motif, eprouver, verrou):
     temoins_sondes(tmp)
 
 
+def restaurer_modes(modes, chmod=os.chmod):
+    """Rétablit des modes [(chemin, mode)] en les tentant tous, dossiers avant leur contenu (moins profonds
+    d'abord) : hors root, un dossier encore fermé (000) interdit d'atteindre ce qu'il contient. Renvoie les échecs
+    [(chemin, cause)], sans lever."""
+    echecs = []
+    for chemin, mode in sorted(modes, key=lambda x: os.path.normpath(x[0]).count(os.sep)):
+        try:
+            chmod(chemin, mode)
+        except OSError as e:
+            echecs.append((chemin, type(e).__name__))
+    return echecs
+
+
+def temoins_restaurer_modes(base):
+    """restaurer_modes : ordre et exhaustivité éprouvés avec un chmod simulé (règle hors root, valable même sous
+    root), puis sur le système de fichiers réel sous le compte courant."""
+    racine = os.path.join(base, 'restauration')
+    sous, fic, autre = os.path.join(racine, 'sous'), os.path.join(racine, 'sous', 'a.png'), os.path.join(racine, 'f.txt')
+
+    def simule(initial, refuse=()):
+        etat, journal = dict(initial), []
+
+        def chmod(p, m):
+            journal.append(p)
+            if p in refuse or any(p.startswith(x + os.sep) and not etat[x] & 0o100 for x in etat if x != p):
+                raise PermissionError(13, 'Permission denied', p)
+            etat[p] = m
+        return chmod, etat, journal
+
+    chmod, etat, journal = simule({sous: 0, fic: 0, autre: 0})
+    try:
+        echecs = restaurer_modes([(fic, 0o644), (autre, 0o644), (sous, 0o755)], chmod)
+    except Exception as e:  # un plantage est un échec du témoin
+        echecs = [('exception', type(e).__name__)]
+    temoin(not echecs and etat == {sous: 0o755, fic: 0o644, autre: 0o644} and journal.index(sous) < journal.index(fic),
+           'restauration des modes : dossier rétabli avant son contenu, même listé après (règle hors root simulée)')
+    chmod, etat, journal = simule({sous: 0, fic: 0, autre: 0}, refuse={autre})
+    try:
+        echecs = restaurer_modes([(autre, 0o644), (fic, 0o644), (sous, 0o755)], chmod)
+    except Exception as e:
+        echecs = [('exception', type(e).__name__)]
+    temoin(echecs == [(autre, 'PermissionError')] and etat[sous] == 0o755 and etat[fic] == 0o644 and len(journal) == 3,
+           'restauration des modes : un échec relevé n\'interrompt pas les autres restaurations')
+    os.makedirs(sous)
+    for p in (fic, autre):
+        with open(p, 'w') as fd:
+            fd.write('x')
+    for p, m in ((fic, 0), (autre, 0), (sous, 0)):
+        os.chmod(p, m)
+    echecs = restaurer_modes([(fic, 0o644), (autre, 0o644), (sous, 0o755)])
+    try:
+        reel = (os.stat(sous).st_mode & 0o777, os.stat(fic).st_mode & 0o777, os.stat(autre).st_mode & 0o777)
+    except OSError:
+        reel = None
+    temoin(not echecs and reel == (0o755, 0o644, 0o644),
+           f'restauration des modes : système de fichiers réel, compte {"root" if os.geteuid() == 0 else "non-root"} {echecs or ""}')
+
+
 def temoins_sondes(tmp):
     """Sondes : lecture impossible établie seulement par la sonde (marque et code appariés) ; toute erreur
     d'exécution (124, 125, 126, 127, code 3 de la garde, délai dépassé, chemin absent) est indéterminée."""
@@ -1613,18 +1671,25 @@ def temoins_sondes(tmp):
     f, d, a = os.path.join(base, 'f.txt'), os.path.join(base, 'dossier'), os.path.join(base, 'dossier', 'sous', 'a.png')
     resultats = {'fichier lisible': sonde_bash('fichier', f), 'fichier absent': sonde_bash('fichier', f + '.absent'),
                  'dossier lisible': sonde_bash('dossier', d), 'dossier absent': sonde_bash('dossier', d + '-absent')}
-    os.chmod(f, 0)
-    os.chmod(a, 0)
-    try:
+    try:  # restrictions dans le try : le finally couvre aussi un échec pendant la préparation
+        os.chmod(f, 0)
+        os.chmod(a, 0)
         resultats['fichier illisible'] = sonde_bash('fichier', f)
         resultats['dossier dont un fichier est illisible'] = sonde_bash('dossier', d)
         os.chmod(a, 0o644)
         os.chmod(os.path.join(d, 'sous'), 0)
         resultats['dossier dont un sous-dossier est illisible'] = sonde_bash('dossier', d)
-    finally:
-        os.chmod(f, 0o644)
-        os.chmod(a, 0o644)
-        os.chmod(os.path.join(d, 'sous'), 0o755)
+    finally:  # recette nº 5 : sous un compte non-root, « sous » encore fermé interdisait de rétablir a.png
+        echecs = restaurer_modes([(f, 0o644), (a, 0o644), (os.path.join(d, 'sous'), 0o755)])
+
+    def mode(p):
+        try:
+            return os.stat(p).st_mode & 0o7777
+        except OSError:
+            return None
+    temoin(not echecs and (mode(f), mode(a), mode(os.path.join(d, 'sous'))) == (0o644, 0o644, 0o755),
+           f'sondes : permissions rétablies, dossier avant son contenu, toutes tentées {echecs or ""}')
+    temoins_restaurer_modes(base)
     attendus = {'fichier lisible': True, 'fichier absent': None, 'dossier lisible': True, 'dossier absent': None,
                 'fichier illisible': False, 'dossier dont un fichier est illisible': False,
                 'dossier dont un sous-dossier est illisible': False}

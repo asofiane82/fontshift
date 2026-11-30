@@ -1136,3 +1136,26 @@ refusé) », 17 secondes après le début du job de scénario.
   196 sur 196 (dont 80 pour ce correctif et les 16 du lot 6B.1) ; actionlint et ShellCheck (seul SC2024, antérieur) ;
   pyflakes ; contrôle de confidentialité. Non éprouvés hors d'un runner Windows : retrait des privilèges, `icacls`,
   verrous, sondes PowerShell. Prochaine étape : campagne en prévalidation seule, puis recette Windows (lot 6B.2b).
+
+## Lot 6B.2a : recette GitHub nº 5 (`f636c71`), incident et correctif
+
+Recette nº 5, 30 novembre 2026, sur `f636c71`, prévalidation Windows seule (run 46397002823, job « plan »
+141773466074) : échec du job « plan », avant le runner Windows ; la prévalidation n'a pas été exécutée.
+- Cause : dans son `finally`, `temoins_sondes()` rétablissait le mode du fichier `a.png` avant celui de son dossier
+  `sous`, encore en mode 000. Sous le compte non-root du runner : `PermissionError` (ligne 1626), qui arrêtait toute
+  la suite. Sous root, qui passe outre les permissions, le défaut était masqué ; or toutes les validations locales
+  précédentes avaient été faites sous root. Reproduit à l'identique dans les conditions du job « plan » sous un compte
+  non-root (plantage après 366 témoins réussis, aucun échec avant) ; sous root : 379 sur 379.
+- Correctif (témoins seulement) : `restaurer_modes()` rétablit les dossiers avant leur contenu quel que soit l'ordre
+  donné, tente chaque restauration et relève les échecs sans s'interrompre ; restrictions des sondes posées dans le
+  `try`, le `finally` couvrant aussi un échec pendant la préparation ; témoin des modes réellement rétablis ; ordre et
+  exhaustivité éprouvés avec un `chmod` simulé (règle hors root, donc valable aussi sous root) et sur le système de
+  fichiers réel. Audit des 30 changements de permissions des témoins : aucun autre défaut de ce type.
+- Exigence de validation locale : les témoins généraux sont exécutés sous root et sous un compte non-root, dans les
+  conditions du job « plan » (extraction partielle, `/usr/bin/python3`, `LANG=C.UTF-8`, sans `PYTHONUTF8`) ; un
+  résultat n'est validé que si les deux exécutions réussissent, avec les mêmes témoins (`e2e/recette/LISEZMOI.md`).
+- Contrôles : témoins 383 sur 383 sous root et 383 sur 383 sous un compte non-root, mêmes témoins ; 13 mutations
+  concernées rejouées sous les deux comptes, 13 sur 13 (2 nouvelles, 11 de la recette nº 4 détectées par les témoins
+  des sondes) ; 198 mutations distinctes détectées au total depuis le lot 6B.1 (196 au correctif nº 4, plus 2), sans
+  rejeu intégral ; pyflakes ; contrôle de confidentialité. Workflow, garde et application inchangés. Prochaine
+  étape : relancer la campagne en prévalidation seule.
