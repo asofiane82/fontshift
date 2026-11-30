@@ -39,7 +39,21 @@ exécutés sur l'application installée, chacun **réussi**, **échoué**, **par
   des gardes (`temoins.py --garde-windows`) sur un vrai runner `windows-2025`, sans compilation, sans clé, sans secret
   ni artefact, bornée dans le temps ; toute compilation Windows l'attend et n'a pas lieu si elle échoue (campagne en
   échec). Une prévalidation réussie ne valide pas la recette native : rien n'y est installé ni lancé. Seule, elle ne
-  produit aucun résumé (aucun scénario attendu) ; l'issue de la campagne est la sienne.
+  produit aucun résumé (aucun scénario attendu) ; l'issue de la campagne est la sienne. Niveau 1 validé
+  définitivement par la recette nº 8 : gardes et témoins des gardes ne changent plus sans incident réel.
+- Banc Windows à vide (case `windows_a_vide`, niveau 2, `banc_windows.py`) : après une prévalidation réussie, sur un
+  vrai runner `windows-2025`, outils du banc éprouvés par les fonctions de la recette native, sans compiler, installer
+  ni lancer Fontshift, sans session WebDriver ni installeur ; chaque contrôle exige une valeur relue égale à
+  l'attendue. Succès seulement si chacun des contrôles attendus figure une seule fois avec un statut admis (jamais de
+  succès par omission). Rapport et artefact distincts (`banc-windows-a-vide`, scénario inconnu du résumé,
+  « recette-native » toujours non couvert) : un banc réussi ne valide pas la recette native. Shell de session absent :
+  partiel accepté au niveau 2, arbitrage obligatoire avant toute campagne NSIS. Nettoyage après un échec provoqué :
+  seuls les processus identifiés comme ceux du banc (parent, date de création, exécutable) sont arrêtés, quoi qu'il
+  arrive (même si `nettoyage_windows.py` échoue ou dépasse son délai), un par un, identité revérifiée sur un relevé
+  récent et valide de l'observateur avant chaque arrêt, et de nouveau par le nettoyage final (identification refaite
+  si elle est absente ou partielle, identités établies conservées, défauts rapportés) ; l'absence de processus résiduels n'est conclue que
+  sur un tel relevé. Banc réussi : son rapport doit figurer dans le dossier validé par le garde, avant le dépôt
+  (`banc_windows.py --verifier-depot`).
 - Lectures impossibles sous Windows : sur le runner (administrateur, UAC désactivé), Git Bash active les privilèges
   de sauvegarde et lit à travers toute ACL (recette nº 4). Les témoins éprouvent donc le refus d'une ACL avec le garde
   lancé sans ces privilèges (`--sans-sauvegarde --delai=N` : absence prouvée par une sortie de `whoami` concluante,
@@ -51,7 +65,7 @@ exécutés sur l'application installée, chacun **réussi**, **échoué**, **par
   (lisible avant, illisible pendant, lisible après), établie seulement par la sonde elle-même (toute erreur
   d'exécution est indéterminée) ; refus reconnu seulement s'il est prononcé par le garde ; restriction levée en
   `finally` et contrôlée.
-- Windows : Python en mode UTF-8 (`PYTHONUTF8=1`, `PYTHONIOENCODING=utf-8`, posés par les trois jobs Windows) ; sans
+- Windows : Python en mode UTF-8 (`PYTHONUTF8=1`, `PYTHONIOENCODING=utf-8`, posés par les quatre jobs Windows) ; sans
   eux, chaque script du banc s'arrête au démarrage avec la cause (`commun.exiger_utf8`), au lieu d'échouer au premier
   caractère hors de cp1252. Sorties lues en UTF-8 explicite (Node, PowerShell sans BOM) ; un octet invalide est une
   erreur, jamais remplacé ; `masquer.py` en filtre conserve à l'identique les octets d'un journal non UTF-8.
@@ -76,6 +90,7 @@ exécutés sur l'application installée, chacun **réussi**, **échoué**, **par
 | `scenario_windows.py` | `--format nsis` (par utilisateur) ou `msi` (par machine) : contexte, empreintes de référence extraites des installeurs (7-Zip, installation administrative), autorité (refus attribuable à la validation du certificat, puis acceptation), installation de A, pilote de la version du moteur relue après elle, parcours ; preuves au rapport (registre, produits Windows Installer, événements, processus) ; limites déclarées (UAC, compte standard, SmartScreen et Authenticode, Windows client). |
 | `windows.py` | Outils Windows : registre (HKLM et HKCU, vues 64 et 32 bits), Windows Installer (lecture seule), observateur de processus, preuve de la relance, unicité, pilote Edge, autorité, extraction. |
 | `nettoyage_windows.py` | Fin de job Windows, quoi qu'il arrive : autorité de recette retirée (échec si elle subsiste), journalisation de Windows Installer retirée. |
+| `banc_windows.py` | Banc Windows à vide (niveau 2, ne valide pas la recette native) : environnement, privilèges, shell de session, Selenium épinglé (pip check limité aux paquets épinglés), tauri-driver 2.1.0, moteur WebView2 et pilote exact, `/status` des deux pilotes, observateur sur leurs processus réels, registre et Windows Installer en lecture seule, journalisation de Windows Installer, TLS (refus, acceptation, retrait, refus de nouveau), nettoyage après un échec provoqué, nettoyage final ; verdict strict, rapport distinct ; `--verifier-depot` : rapport réussi exigé dans le dossier validé. |
 | `exigences-windows.txt` | Selenium 4.54.0 et ses dépendances pour CPython 3.13 Windows x64, versions et empreintes. |
 | `resume.py` | Rapports JSON → tableau Markdown (`GITHUB_STEP_SUMMARY`) ; marqueur de fin, contrôles obligatoires et limites déclarées (`commun.SCENARIOS`), doublons, statuts ; verdict sur le périmètre, non couverts à part ; réussite seulement si chaque scénario attendu est réussi. |
 | `garde_artefact.sh` | Contrôle un dossier (clé PEM ou minisign, fichier de clé Tauri, fichiers de clé par leur nom, sans distinction de casse) et ne crée le dossier validé à déposer qu'en cas de succès ; structure de la source contrôlée, copie dans un dossier neuf et privé, inspection complète de cette copie, seule validée (les octets inspectés sont les octets déposés, recette nº 6) ; refuse toute inspection incomplète (code de grep autre que 0 et 1, erreur de find, lien symbolique, fichier spécial ; sous Windows, tout point d'analyse — lien, jonction — et toute erreur du parcours PowerShell) ; noms de fichiers seulement dans ses messages. |
@@ -99,6 +114,11 @@ Lot 6B.2 (Windows, déclarées « non couvert » dans chaque rapport) :
 - Compte standard : reporté au lot 6C.
 - SmartScreen et signature Authenticode des installeurs : installeurs de recette non signés.
 - Windows client (10, 11) sur un poste réel : runner `windows-2025` (Windows Server 2025) seulement ; lot 6C.
+
+Lot 6B.2b, banc Windows à vide (déclarées « non couvert » dans son rapport) : recette native, session WebDriver sur le
+moteur chargé par Fontshift, installation de A, relance par l'installeur, unicité, événements et journaux détaillés de
+Windows Installer produits par une installation, requête de mise à jour et vérificateur TLS de Fontshift (le banc
+éprouve le moteur de chaînes de Windows, pas celui de l'application), ainsi que les quatre limites ci-dessus.
 
 ## Exécution locale (machine jetable, Ubuntu, root ou sudo sans mot de passe)
 
@@ -135,4 +155,5 @@ python e2e/recette/preparer.py --tls --contraintes-nom
 python e2e/recette/scenario_windows.py --format nsis   # puis msi, sur une machine neuve
 python e2e/recette/nettoyage_windows.py               # toujours, même après un échec
 python e2e/recette/resume.py "$RECETTE_DIR/rapports" --attendus windows-nsis
+python e2e/recette/banc_windows.py                    # banc à vide (sans compilation), sur une machine neuve
 ```

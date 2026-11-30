@@ -26,6 +26,10 @@ name: Recette
 #   Windows l'attend : si elle échoue, rien n'est compilé et la campagne est en échec. Une prévalidation réussie ne
 #   valide pas la recette native : elle n'installe ni ne lance Fontshift. Prévalidation seule : aucun scénario, donc
 #   pas de résumé ; l'issue de la campagne est celle de la prévalidation.
+# - Banc Windows à vide (case « windows_a_vide », lot 6B.2b, niveau 2) : outils du banc éprouvés sur un vrai runner
+#   windows-2025 après une prévalidation réussie, sans compiler, installer ni lancer Fontshift, sans session WebDriver.
+#   Indépendant des scénarios (ni la compilation ni le résumé ne l'attendent) ; rapport et artefact distincts
+#   (banc-windows-a-vide), jamais comptés comme une recette. Un banc réussi ne valide pas la recette native.
 # Lot 6B.1 : Linux .deb (voies pkexec et sudo) et AppImage (réutilisation du banc). Lot 6B.2 : Windows NSIS et MSI
 # (windows-2025, versions de recette 1.6.0-1 → 1.6.1-1, Selenium épinglé par empreintes). Banc : e2e/recette/.
 on:
@@ -55,6 +59,10 @@ on:
         description: 'Windows : prévalidation seule du banc (témoins des gardes), sans compilation ; ne valide pas la recette native'
         type: boolean
         default: false
+      windows_a_vide:
+        description: 'Windows : banc à vide (outils du banc, sans compiler, installer ni lancer Fontshift) ; ne valide pas la recette native'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -78,6 +86,7 @@ jobs:
       linux: ${{ steps.plan.outputs.linux }}
       windows: ${{ steps.plan.outputs.windows }}
       prevalidation: ${{ steps.plan.outputs.prevalidation }}
+      a_vide: ${{ steps.plan.outputs.a_vide }}
     steps:
       - id: plan
         env:
@@ -87,16 +96,19 @@ jobs:
           WINDOWS_NSIS: ${{ inputs.windows_nsis }}
           WINDOWS_MSI: ${{ inputs.windows_msi }}
           WINDOWS_PREVALIDATION: ${{ inputs.windows_prevalidation }}
+          WINDOWS_A_VIDE: ${{ inputs.windows_a_vide }}
         run: |
-          voies=(); attendus=(); formats=(); linux=false; prevalidation=false
+          voies=(); attendus=(); formats=(); linux=false; prevalidation=false; a_vide=false
           [ "$DEB_PKEXEC" = true ] && voies+=('"pkexec"') && attendus+=(linux-deb-pkexec)
           [ "$DEB_SUDO" = true ] && voies+=('"sudo"') && attendus+=(linux-deb-sudo)
           [ "$APPIMAGE" = true ] && attendus+=(linux-appimage)
           [ ${#attendus[@]} -gt 0 ] && linux=true
           [ "$WINDOWS_NSIS" = true ] && formats+=('"nsis"') && attendus+=(windows-nsis)
           [ "$WINDOWS_MSI" = true ] && formats+=('"msi"') && attendus+=(windows-msi)
-          # Prévalidation Windows : sur demande, et obligatoire avant toute compilation Windows.
-          { [ "$WINDOWS_PREVALIDATION" = true ] || [ ${#formats[@]} -gt 0 ]; } && prevalidation=true
+          # Banc Windows à vide : jamais un scénario attendu (aucun résumé), toujours après la prévalidation.
+          [ "$WINDOWS_A_VIDE" = true ] && a_vide=true
+          # Prévalidation Windows : sur demande, et obligatoire avant toute compilation Windows et tout banc à vide.
+          { [ "$WINDOWS_PREVALIDATION" = true ] || [ ${#formats[@]} -gt 0 ] || [ "$a_vide" = true ]; } && prevalidation=true
           if [ ${#attendus[@]} -eq 0 ] && [ "$prevalidation" != true ]; then
             echo "::error::Campagne refusée : aucun scénario ni prévalidation sélectionné."
             exit 1
@@ -107,8 +119,9 @@ jobs:
             echo "linux=$linux"
             echo "windows=[$(IFS=,; echo "${formats[*]}")]"
             echo "prevalidation=$prevalidation"
+            echo "a_vide=$a_vide"
           } >> "$GITHUB_OUTPUT"
-          echo "Scénarios : ${attendus[*]:-aucun} ; prévalidation Windows : $prevalidation"
+          echo "Scénarios : ${attendus[*]:-aucun} ; prévalidation Windows : $prevalidation ; banc Windows à vide : $a_vide"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -151,6 +164,66 @@ jobs:
       - name: Témoins des gardes sous Windows (jonctions, liens, lectures impossibles, casse, espaces, Unicode)
         timeout-minutes: 10
         run: python e2e/recette/temoins.py --garde-windows
+
+  banc-windows-a-vide:
+    name: Banc Windows à vide (outils du banc, sans Fontshift ; ne valide pas la recette native)
+    needs: [plan, prevalidation-windows]
+    # Après une prévalidation réussie sur ce même run ; indépendant des scénarios (ni la compilation ni le résumé ne
+    # l'attendent). Ni Node, ni rustup, ni clé, ni installeur, ni cache, ni secret ; rapport distinct.
+    if: needs.plan.outputs.a_vide == 'true' && needs.prevalidation-windows.result == 'success'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+    steps:
+      - name: Garde (aucune variable de signature)
+        run: |
+          if env | grep -qE '^(TAURI_SIGNING_|APPLE_)'; then echo "::error::variable de signature présente"; exit 1; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: e2e/recette
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Outils de pilotage (Selenium et dépendances épinglés par empreintes, tauri-driver)
+        timeout-minutes: 20
+        run: |
+          python -m pip install --disable-pip-version-check --no-input --require-hashes --only-binary :all: --no-deps -r e2e/recette/exigences-windows.txt
+          cargo install tauri-driver --locked --version 2.1.0
+      - name: Autorité HTTPS de recette (nom unique, contraintes de noms, un jour)
+        timeout-minutes: 2
+        run: python e2e/recette/preparer.py --tls --contraintes-nom
+      - name: Banc à vide (ne valide pas la recette native)
+        id: banc
+        timeout-minutes: 10
+        run: python e2e/recette/banc_windows.py
+      - name: Nettoyage (autorité de recette, journalisation de Windows Installer)
+        if: always()
+        timeout-minutes: 3
+        run: python e2e/recette/nettoyage_windows.py
+      - name: Garde des résultats (rapport, journaux masqués)
+        id: garde-resultats
+        if: always()
+        timeout-minutes: 5
+        run: |
+          R="$RUNNER_TEMP/fontshift-recette"; O="$RUNNER_TEMP/resultats-brut"
+          mkdir -p "$O"
+          for d in rapports captures journaux; do cp -r "$R/$d" "$O/" 2>/dev/null || true; done
+          find "$O" -type f \( -iname '*.log' -o -iname '*.json' -o -iname '*.txt' \) -exec python e2e/recette/masquer.py --fichiers {} +
+          bash e2e/recette/garde_artefact.sh "$O" "$RUNNER_TEMP/resultats-valides"
+      - name: Rapport du banc dans le dossier validé (exigé si le banc a réussi)
+        if: always() && steps.banc.outcome == 'success'
+        timeout-minutes: 2
+        run: python e2e/recette/banc_windows.py --verifier-depot "$RUNNER_TEMP/resultats-valides"
+      - if: always() && steps.garde-resultats.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: banc-windows-a-vide
+          path: ${{ runner.temp }}/resultats-valides
+          retention-days: 7
+          if-no-files-found: warn
 
   compilation-linux:
     name: Compilation Linux A et B (clé de test)

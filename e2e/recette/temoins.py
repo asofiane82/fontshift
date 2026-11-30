@@ -52,7 +52,7 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 RACINE = os.path.abspath(os.path.join(ICI, '..', '..'))
 sys.path.insert(0, ICI)
 import windows as w  # noqa: E402
-from commun import ECHOUE, PARTIEL, REUSSI, SCENARIOS, exiger_utf8  # noqa: E402
+from commun import ECHOUE, NON_COUVERT, PARTIEL, REUSSI, SCENARIOS, exiger_utf8  # noqa: E402
 from masquer import masquer  # noqa: E402
 
 GARDE = os.path.join(ICI, 'garde_artefact.sh')
@@ -362,11 +362,11 @@ def temoins_workflow():
             sur = sur and evaluer(cond, {m.group(1): 'success'}, False)
             temoin(sur, f"workflow : dépôt « {e['with']['name']} » ({nom_job}) seulement si le garde « {m.group(1) if m else '?'} » "
                         'a réussi sur le même dossier (refusé pour échec, saut ou annulation du garde)')
-    temoin(depots == 7, f'workflow : {depots} dépôts d\'artefacts (Linux et Windows), tous contrôlés')
+    temoin(depots == 8, f'workflow : {depots} dépôts d\'artefacts (Linux, Windows, banc à vide), tous contrôlés')
     entrees = declencheurs['workflow_dispatch']['inputs']
-    noms_cases = ('deb_pkexec', 'deb_sudo', 'appimage', 'windows_nsis', 'windows_msi', 'windows_prevalidation')
+    noms_cases = ('deb_pkexec', 'deb_sudo', 'appimage', 'windows_nsis', 'windows_msi', 'windows_prevalidation', 'windows_a_vide')
     temoin(set(entrees) == set(noms_cases) and all(e.get('type') == 'boolean' and e.get('default') is False for e in entrees.values()),
-           'workflow : six cases (Linux, Windows, prévalidation Windows), toutes décochées par défaut')
+           'workflow : sept cases (Linux, Windows, prévalidation Windows, banc Windows à vide), toutes décochées par défaut')
     temoin('ne valide pas la recette native' in entrees.get('windows_prevalidation', {}).get('description', '')
            and 'Une prévalidation réussie ne valide pas la recette native' in re.sub(r'\n#\s*', ' ', texte.split('\non:')[0])
            and 'ne valide pas la recette native' in open(os.path.join(ICI, 'LISEZMOI.md'), encoding='utf-8').read(),
@@ -374,18 +374,21 @@ def temoins_workflow():
 
     # Plan : sorties pour chaque sélection, campagne vide refusée, prévalidation obligatoire avant toute compilation Windows.
     plan = next(e for e in w['jobs']['plan']['steps'] if e.get('id') == 'plan')
-    cles = ('DEB_PKEXEC', 'DEB_SUDO', 'APPIMAGE', 'WINDOWS_NSIS', 'WINDOWS_MSI', 'WINDOWS_PREVALIDATION')
+    cles = ('DEB_PKEXEC', 'DEB_SUDO', 'APPIMAGE', 'WINDOWS_NSIS', 'WINDOWS_MSI', 'WINDOWS_PREVALIDATION', 'WINDOWS_A_VIDE')
     selections = [
-        ((0, 0, 0, 0, 0, 0), None),
-        ((0, 0, 0, 0, 0, 1), ('[]', '', 'false', '[]', 'true')),
-        ((1, 0, 0, 0, 0, 0), ('["pkexec"]', 'linux-deb-pkexec', 'true', '[]', 'false')),
-        ((1, 1, 1, 0, 0, 0), ('["pkexec","sudo"]', 'linux-deb-pkexec,linux-deb-sudo,linux-appimage', 'true', '[]', 'false')),
-        ((0, 0, 1, 0, 0, 0), ('[]', 'linux-appimage', 'true', '[]', 'false')),
-        ((0, 0, 0, 1, 0, 0), ('[]', 'windows-nsis', 'false', '["nsis"]', 'true')),
-        ((0, 0, 0, 1, 1, 0), ('[]', 'windows-nsis,windows-msi', 'false', '["nsis","msi"]', 'true')),
-        ((0, 0, 0, 1, 1, 1), ('[]', 'windows-nsis,windows-msi', 'false', '["nsis","msi"]', 'true')),
-        ((1, 0, 0, 0, 1, 0), ('["pkexec"]', 'linux-deb-pkexec,windows-msi', 'true', '["msi"]', 'true')),
-        ((1, 0, 0, 0, 0, 1), ('["pkexec"]', 'linux-deb-pkexec', 'true', '[]', 'true')),
+        ((0, 0, 0, 0, 0, 0, 0), None),
+        ((0, 0, 0, 0, 0, 1, 0), ('[]', '', 'false', '[]', 'true', 'false')),
+        ((1, 0, 0, 0, 0, 0, 0), ('["pkexec"]', 'linux-deb-pkexec', 'true', '[]', 'false', 'false')),
+        ((1, 1, 1, 0, 0, 0, 0), ('["pkexec","sudo"]', 'linux-deb-pkexec,linux-deb-sudo,linux-appimage', 'true', '[]', 'false', 'false')),
+        ((0, 0, 1, 0, 0, 0, 0), ('[]', 'linux-appimage', 'true', '[]', 'false', 'false')),
+        ((0, 0, 0, 1, 0, 0, 0), ('[]', 'windows-nsis', 'false', '["nsis"]', 'true', 'false')),
+        ((0, 0, 0, 1, 1, 0, 0), ('[]', 'windows-nsis,windows-msi', 'false', '["nsis","msi"]', 'true', 'false')),
+        ((0, 0, 0, 1, 1, 1, 0), ('[]', 'windows-nsis,windows-msi', 'false', '["nsis","msi"]', 'true', 'false')),
+        ((1, 0, 0, 0, 1, 0, 0), ('["pkexec"]', 'linux-deb-pkexec,windows-msi', 'true', '["msi"]', 'true', 'false')),
+        ((1, 0, 0, 0, 0, 1, 0), ('["pkexec"]', 'linux-deb-pkexec', 'true', '[]', 'true', 'false')),
+        # Banc Windows à vide : prévalidation imposée, jamais un scénario attendu (aucun résumé à lui seul).
+        ((0, 0, 0, 0, 0, 0, 1), ('[]', '', 'false', '[]', 'true', 'true')),
+        ((0, 0, 0, 1, 0, 0, 1), ('[]', 'windows-nsis', 'false', '["nsis"]', 'true', 'true')),
     ]
     def executer_plan(selection):
         sortie = tempfile.NamedTemporaryFile(delete=False).name
@@ -400,15 +403,18 @@ def temoins_workflow():
         if attendu is None:
             temoin(code != 0 and 'aucun scénario' in texte_plan and not produit, 'plan : aucune case cochée → campagne refusée')
             continue
-        obtenu = tuple(produit.get(k) for k in ('voies', 'attendus', 'linux', 'windows', 'prevalidation'))
+        obtenu = tuple(produit.get(k) for k in ('voies', 'attendus', 'linux', 'windows', 'prevalidation', 'a_vide'))
         temoin(code == 0 and obtenu == attendu, f'plan : sélection {selection} → {produit.get("attendus") or "aucun scénario"}, '
-                                                f'Windows {produit.get("windows")}, prévalidation {produit.get("prevalidation")}')
+                                                f'Windows {produit.get("windows")}, prévalidation {produit.get("prevalidation")}, '
+                                                f'banc à vide {produit.get("a_vide")}')
 
     # Graphe des jobs (règles de GitHub : success() implicite, job sauté si un job requis est sauté ou en échec).
     jobs = w['jobs']
-    ordre = ['plan', 'prevalidation-windows', 'compilation-linux', 'deb', 'appimage', 'compilation-windows', 'windows', 'resume']
+    ordre = ['plan', 'prevalidation-windows', 'banc-windows-a-vide', 'compilation-linux', 'deb', 'appimage', 'compilation-windows', 'windows',
+             'resume']
     temoin(set(jobs) == set(ordre), f'workflow : jobs {sorted(jobs)}')
-    temoin(set(jobs['resume'].get('needs', [])) == set(ordre) - {'resume'}, 'workflow : le résumé attend tous les jobs')
+    temoin(set(jobs['resume'].get('needs', [])) == set(ordre) - {'resume', 'banc-windows-a-vide'},
+           'workflow : le résumé attend tous les jobs de recette, jamais le banc à vide')
     sans_condition = [j for j in ordre[1:-1] if not re.search(r'needs\.plan\.outputs\.\w+|inputs\.\w+', str(jobs[j].get('if', '')))]
     temoin(not sans_condition, 'workflow : chaque job de plateforme porte sa propre condition de sélection (pas seulement celle '
                                f'de ses dépendances) {sans_condition or ""}')
@@ -424,31 +430,40 @@ def temoins_workflow():
             res[nom] = issues.get(nom, 'success') if ok else 'skipped'
         return res
 
-    pv, cw_, w_, r_ = 'prevalidation-windows', 'compilation-windows', 'windows', 'resume'
+    pv, bv, cw_, w_, r_ = 'prevalidation-windows', 'banc-windows-a-vide', 'compilation-windows', 'windows', 'resume'
     attentes = [  # (libellé, cases, issues imposées, issues attendues, issue de la campagne)
-        ('Windows seul (NSIS et MSI)', (0, 0, 0, 1, 1, 0), {}, {pv: 'success', 'compilation-linux': 'skipped', 'deb': 'skipped',
-                                                               'appimage': 'skipped', cw_: 'success', w_: 'success', r_: 'success'}, 'success'),
-        ('Linux seul', (1, 1, 1, 0, 0, 0), {}, {pv: 'skipped', 'compilation-linux': 'success', 'deb': 'success', 'appimage': 'success',
-                                               cw_: 'skipped', w_: 'skipped', r_: 'success'}, 'success'),
-        ('AppImage seule', (0, 0, 1, 0, 0, 0), {}, {pv: 'skipped', 'compilation-linux': 'success', 'deb': 'skipped', 'appimage': 'success',
-                                                   cw_: 'skipped', w_: 'skipped', r_: 'success'}, 'success'),
-        ('mixte', (1, 0, 0, 0, 1, 0), {}, {pv: 'success', 'compilation-linux': 'success', 'deb': 'success', 'appimage': 'skipped',
-                                          cw_: 'success', w_: 'success', r_: 'success'}, 'success'),
-        ('prévalidation seule', (0, 0, 0, 0, 0, 1), {}, {pv: 'success', 'compilation-linux': 'skipped', 'deb': 'skipped',
-                                                        'appimage': 'skipped', cw_: 'skipped', w_: 'skipped', r_: 'skipped'}, 'success'),
-        ('prévalidation seule, en échec', (0, 0, 0, 0, 0, 1), {pv: 'failure'}, {cw_: 'skipped', w_: 'skipped', r_: 'skipped'}, 'failure'),
-        ('Linux et prévalidation', (1, 0, 0, 0, 0, 1), {}, {pv: 'success', 'compilation-linux': 'success', 'deb': 'success',
-                                                           cw_: 'skipped', w_: 'skipped', r_: 'success'}, 'success'),
-        ('Windows seul, prévalidation en échec', (0, 0, 0, 1, 0, 0), {pv: 'failure'}, {cw_: 'skipped', w_: 'skipped', r_: 'success'}, 'failure'),
-        ('Windows seul, prévalidation annulée', (0, 0, 0, 1, 0, 0), {pv: 'cancelled'}, {cw_: 'skipped', w_: 'skipped'}, 'failure'),
-        ('mixte, prévalidation en échec', (1, 0, 0, 0, 1, 0), {pv: 'failure'}, {'compilation-linux': 'success', 'deb': 'success',
-                                                                               cw_: 'skipped', w_: 'skipped', r_: 'success'}, 'failure'),
-        ('Windows seul, compilation Windows en échec', (0, 0, 0, 1, 0, 0), {cw_: 'failure'},
+        ('Windows seul (NSIS et MSI)', (0, 0, 0, 1, 1, 0, 0), {}, {pv: 'success', bv: 'skipped', 'compilation-linux': 'skipped', 'deb': 'skipped',
+                                                                  'appimage': 'skipped', cw_: 'success', w_: 'success', r_: 'success'}, 'success'),
+        ('Linux seul', (1, 1, 1, 0, 0, 0, 0), {}, {pv: 'skipped', bv: 'skipped', 'compilation-linux': 'success', 'deb': 'success',
+                                                  'appimage': 'success', cw_: 'skipped', w_: 'skipped', r_: 'success'}, 'success'),
+        ('AppImage seule', (0, 0, 1, 0, 0, 0, 0), {}, {pv: 'skipped', 'compilation-linux': 'success', 'deb': 'skipped', 'appimage': 'success',
+                                                      cw_: 'skipped', w_: 'skipped', r_: 'success'}, 'success'),
+        ('mixte', (1, 0, 0, 0, 1, 0, 0), {}, {pv: 'success', bv: 'skipped', 'compilation-linux': 'success', 'deb': 'success',
+                                             'appimage': 'skipped', cw_: 'success', w_: 'success', r_: 'success'}, 'success'),
+        ('prévalidation seule', (0, 0, 0, 0, 0, 1, 0), {}, {pv: 'success', bv: 'skipped', 'compilation-linux': 'skipped', 'deb': 'skipped',
+                                                           'appimage': 'skipped', cw_: 'skipped', w_: 'skipped', r_: 'skipped'}, 'success'),
+        ('prévalidation seule, en échec', (0, 0, 0, 0, 0, 1, 0), {pv: 'failure'}, {cw_: 'skipped', w_: 'skipped', r_: 'skipped'}, 'failure'),
+        ('Linux et prévalidation', (1, 0, 0, 0, 0, 1, 0), {}, {pv: 'success', 'compilation-linux': 'success', 'deb': 'success',
+                                                              cw_: 'skipped', w_: 'skipped', r_: 'success'}, 'success'),
+        ('Windows seul, prévalidation en échec', (0, 0, 0, 1, 0, 0, 0), {pv: 'failure'}, {cw_: 'skipped', w_: 'skipped', r_: 'success'}, 'failure'),
+        ('Windows seul, prévalidation annulée', (0, 0, 0, 1, 0, 0, 0), {pv: 'cancelled'}, {cw_: 'skipped', w_: 'skipped'}, 'failure'),
+        ('mixte, prévalidation en échec', (1, 0, 0, 0, 1, 0, 0), {pv: 'failure'}, {'compilation-linux': 'success', 'deb': 'success',
+                                                                                  cw_: 'skipped', w_: 'skipped', r_: 'success'}, 'failure'),
+        ('Windows seul, compilation Windows en échec', (0, 0, 0, 1, 0, 0, 0), {cw_: 'failure'},
          {pv: 'success', w_: 'skipped', 'compilation-linux': 'skipped', r_: 'success'}, 'failure'),
-        ('mixte, compilation Linux en échec', (1, 0, 0, 1, 0, 0), {'compilation-linux': 'failure'},
+        ('mixte, compilation Linux en échec', (1, 0, 0, 1, 0, 0, 0), {'compilation-linux': 'failure'},
          {'deb': 'skipped', pv: 'success', cw_: 'success', w_: 'success', r_: 'success'}, 'failure'),
-        ('mixte, scénario Windows en échec', (1, 0, 0, 1, 0, 0), {w_: 'failure'}, {'deb': 'success', r_: 'success'}, 'failure'),
-        ('campagne vide (plan en échec)', (0, 0, 0, 0, 0, 0), {'plan': 'failure'}, {j: 'skipped' for j in ordre[1:]}, 'failure'),
+        ('mixte, scénario Windows en échec', (1, 0, 0, 1, 0, 0, 0), {w_: 'failure'}, {'deb': 'success', r_: 'success'}, 'failure'),
+        ('campagne vide (plan en échec)', (0, 0, 0, 0, 0, 0, 0), {'plan': 'failure'}, {j: 'skipped' for j in ordre[1:]}, 'failure'),
+        # Banc Windows à vide : après la prévalidation, indépendant des scénarios ; jamais résumé.
+        ('banc à vide seul', (0, 0, 0, 0, 0, 0, 1), {}, {pv: 'success', bv: 'success', 'compilation-linux': 'skipped', 'deb': 'skipped',
+                                                        'appimage': 'skipped', cw_: 'skipped', w_: 'skipped', r_: 'skipped'}, 'success'),
+        ('banc à vide seul, prévalidation en échec', (0, 0, 0, 0, 0, 0, 1), {pv: 'failure'}, {bv: 'skipped', r_: 'skipped'}, 'failure'),
+        ('banc à vide seul, en échec', (0, 0, 0, 0, 0, 0, 1), {bv: 'failure'}, {pv: 'success', cw_: 'skipped', r_: 'skipped'}, 'failure'),
+        ('banc à vide et NSIS, banc en échec', (0, 0, 0, 1, 0, 0, 1), {bv: 'failure'}, {pv: 'success', cw_: 'success', w_: 'success',
+                                                                                       r_: 'success'}, 'failure'),
+        ('banc à vide et NSIS, prévalidation en échec', (0, 0, 0, 1, 0, 0, 1), {pv: 'failure'}, {bv: 'skipped', cw_: 'skipped', w_: 'skipped',
+                                                                                                r_: 'success'}, 'failure'),
     ]
     for libelle, choix, issues, attendu, campagne in attentes:
         res = simuler(executer_plan(choix)[2], choix, issues)
@@ -460,7 +475,7 @@ def temoins_workflow():
     # Jobs Windows : runner, prévalidation avant toute compilation, ordre des étapes, nettoyage toujours exécuté, outils épinglés.
     cw, jw, pw = jobs['compilation-windows'], jobs['windows'], jobs['prevalidation-windows']
     windows_jobs = sorted(j for j, x in jobs.items() if 'windows' in str(x.get('runs-on', '')))
-    temoin(windows_jobs == ['compilation-windows', 'prevalidation-windows', 'windows']
+    temoin(windows_jobs == ['banc-windows-a-vide', 'compilation-windows', 'prevalidation-windows', 'windows']
            and all(jobs[j].get('runs-on') == 'windows-2025' for j in windows_jobs), 'workflow : jobs Windows sur windows-2025 seulement')
     besoins_cw = cw.get('needs', [])
     temoin('prevalidation-windows' in besoins_cw and "needs.prevalidation-windows.result == 'success'" in str(cw.get('if', ''))
@@ -493,7 +508,7 @@ def temoins_workflow():
     pip = runs[i_out]
     temoin(all(x in pip for x in ('--require-hashes', '--only-binary :all:', '--no-deps', '-r e2e/recette/exigences-windows.txt'))
            and 'tauri-driver --locked --version 2.1.0' in pip, 'workflow Windows : Selenium et dépendances installés par empreintes seulement, tauri-driver épinglé')
-    texte_w = yaml.safe_dump(cw) + yaml.safe_dump(jw)
+    texte_w = yaml.safe_dump(cw) + yaml.safe_dump(jw) + yaml.safe_dump(jobs['banc-windows-a-vide'])
     temoin('apt-get' not in texte_w and 'sudo ' not in texte_w and 'SSL_CERT_FILE' not in texte_w, 'workflow Windows : aucune commande Linux, aucun contournement TLS')
     m = re.search(r'preparer\.py --cle --formats (\S+) --versions (\S+)', yaml.safe_dump(cw, width=1000))
     from preparer import valider_versions
@@ -1212,15 +1227,15 @@ def temoins_encodage(tmp):
     import yaml
     jobs = yaml.safe_load(open(os.path.join(RACINE, '.github', 'workflows', 'recette.yml'), encoding='utf-8'))['jobs']
     jobs_w = [j for j, x in jobs.items() if 'windows' in str(x.get('runs-on', ''))]
-    temoin(len(jobs_w) == 3 and all(jobs[j].get('env', {}).get('PYTHONUTF8') == '1' and jobs[j].get('env', {}).get('PYTHONIOENCODING') == 'utf-8'
-                                    for j in jobs_w), 'encodage : PYTHONUTF8=1 et PYTHONIOENCODING=utf-8 sur les trois jobs Windows (dont la prévalidation)')
+    temoin(len(jobs_w) == 4 and all(jobs[j].get('env', {}).get('PYTHONUTF8') == '1' and jobs[j].get('env', {}).get('PYTHONIOENCODING') == 'utf-8'
+                                    for j in jobs_w), 'encodage : PYTHONUTF8=1 et PYTHONIOENCODING=utf-8 sur les quatre jobs Windows (prévalidation et banc à vide compris)')
     fichiers = ('windows.py', 'scenario_windows.py', 'parcours_windows.py', 'nettoyage_windows.py', 'preparer.py', 'publier.py', 'masquer.py',
-                'temoins.py', 'garde_artefact.sh')
+                'temoins.py', 'garde_artefact.sh', 'banc_windows.py')
     textes = {f: open(os.path.join(ICI, f), encoding='utf-8').read() for f in fichiers}
     motif = '|'.join((r"errors\s*=\s*['\"]" + 'replace', r", '" + r"replace'\)", 'text' + '=True', r'OutputEncoding = \[Text\.Encoding\]::' + 'UTF8'))
     fautes = [f for f, t in textes.items() if re.search(motif, t)]
     temoin(not fautes, f'encodage : aucun remplacement silencieux, aucun décodage implicite, aucune sortie PowerShell avec BOM {fautes or ""}')
-    sans_garde = [f for f in ('scenario_windows.py', 'preparer.py', 'publier.py') if 'exiger_utf8()' not in textes[f]]
+    sans_garde = [f for f in ('scenario_windows.py', 'preparer.py', 'publier.py', 'banc_windows.py') if 'exiger_utf8()' not in textes[f]]
     temoin(not sans_garde and "exiger_utf8()\n            temoins_garde_windows(tmp)" in textes['temoins.py'],
            f'encodage : garde au démarrage de chaque script lancé sous Windows, sauf le nettoyage {sans_garde or ""}')
     temoins_nettoyage_encodage(tmp, python)
@@ -2037,6 +2052,360 @@ def temoins_recette7(tmp):
     temoin(masque.endswith('validé(s) dans ‹tmp›/valide 9') and 'fontshift-temoins' not in masque
            and masquer_tmp('/tmp/rec4/valide 9', variantes) == '/tmp/rec4/valide 9',
            f'masquage : forme « /tmp/fontshift-temoins-… » de Git Bash masquée ; autres chemins /tmp intacts ({masque[-40:]})')
+
+
+def temoins_banc_a_vide(tmp):
+    # Banc Windows à vide (lot 6B.2b, niveau 2) : job, rapport distinct, équivalence avec la recette native, verdict
+    # sans succès par omission, processus du banc identifiés, pip check limité aux paquets épinglés.
+    import fnmatch
+    import yaml
+    import banc_windows as b
+    jobs = yaml.safe_load(open(os.path.join(RACINE, '.github', 'workflows', 'recette.yml'), encoding='utf-8'))['jobs']
+    entrees = yaml.safe_load(open(os.path.join(RACINE, '.github', 'workflows', 'recette.yml'), encoding='utf-8'))[True]['workflow_dispatch']['inputs']
+    jb, jw = jobs['banc-windows-a-vide'], jobs['windows']
+    etapes = jb.get('steps', [])
+    runs = [str(e.get('run', '')) for e in etapes]
+    texte_jb = yaml.safe_dump(jb, width=1000, allow_unicode=True)
+    interdits = [m for m in ('setup-node', 'npm ', 'rustup', 'compiler.sh', 'preparer.py --cle', 'download-artifact', 'actions/cache', 'secrets.',
+                             'scenario_windows.py', 'TAURI_SIGNING_PRIVATE', 'permissions') if m in texte_jb]
+    temoin(str(jb.get('if')) == "needs.plan.outputs.a_vide == 'true' && needs.prevalidation-windows.result == 'success'"
+           and jb.get('needs') == ['plan', 'prevalidation-windows'] and jb.get('runs-on') == 'windows-2025' and not interdits
+           and isinstance(jb.get('timeout-minutes'), int) and jb['timeout-minutes'] <= 45,
+           f'banc à vide : après une prévalidation réussie, windows-2025, 45 min au plus ; ni compilation, ni clé, ni installeur, ni secret {interdits or ""}')
+
+    def indice(motif):
+        return next((i for i, r in enumerate(runs) if motif in r), -1)
+    i_out, i_tls, i_banc, i_net, i_gar = (indice(m) for m in ('exigences-windows.txt', 'preparer.py --tls --contraintes-nom', 'banc_windows.py',
+                                                              'nettoyage_windows.py', 'garde_artefact.sh'))
+    co = next((e for e in etapes if 'actions/checkout' in str(e.get('uses', ''))), {})
+    pip_w = next((r for r in (str(e.get('run', '')) for e in jw['steps']) if 'exigences-windows.txt' in r), None)
+    bornes = all(isinstance(etapes[i].get('timeout-minutes'), int) and etapes[i]['timeout-minutes'] <= m
+                 for i, m in ((i_out, 20), (i_tls, 2), (i_banc, 10), (i_net, 3), (i_gar, 5), (indice('--verifier-depot'), 2)) if i >= 0)
+    temoin(-1 < i_out < i_tls < i_banc < i_net < i_gar and 'TAURI_SIGNING_' in runs[0] and runs[i_out] == pip_w and bornes
+           and str(etapes[i_net].get('if')) == 'always()' and str(etapes[i_gar].get('if')) == 'always()'
+           and co.get('with', {}).get('persist-credentials') is False and co.get('with', {}).get('sparse-checkout') == 'e2e/recette',
+           'banc à vide : garde des variables d\'abord, outils identiques au job windows, autorité, banc, nettoyage et garde always() ; étapes bornées')
+    depot = next((e for e in etapes if 'upload-artifact' in str(e.get('uses', ''))), {})
+    i_dep, i_up = indice('--verifier-depot'), etapes.index(depot) if depot else -1
+    valide = re.search(r'garde_artefact\.sh\s+"[^"]+"\s+"([^"]+)"', runs[i_gar] if i_gar >= 0 else '')
+    temoin(i_gar < i_dep < i_up and etapes[i_banc].get('id') == 'banc' and str(etapes[i_dep].get('if')) == "always() && steps.banc.outcome == 'success'"
+           and bool(valide) and runs[i_dep].strip() == f'python e2e/recette/banc_windows.py --verifier-depot "{valide.group(1)}"',
+           'banc à vide : banc réussi → rapport exigé dans le dossier validé par le garde, avant le dépôt (étape always(), bornée)')
+    motif_resume = next(e['with']['pattern'] for e in jobs['resume']['steps'] if 'download-artifact' in str(e.get('uses', '')))
+    nom = depot.get('with', {}).get('name', '')
+    temoin(nom == 'banc-windows-a-vide' and not fnmatch.fnmatch(nom, motif_resume) and 'banc-windows-a-vide' not in str(jobs['resume'].get('needs'))
+           and 'ne valide pas la recette native' in str(jb.get('name')) and 'ne valide pas la recette native' in entrees['windows_a_vide']['description'],
+           f'banc à vide : artefact « {nom} » jamais téléchargé par le résumé ({motif_resume}) ; « ne valide pas la recette native » (job, case)')
+
+    # Rapport distinct : scénario inconnu du résumé, « recette-native » non couvert en premier ; refusé par resume.py.
+    rec = os.path.join(tmp, 'banc')
+    r = b.nouveau_rapport(os.path.join(rec, 'a', 'banc-windows-a-vide.json'))
+    d = json.load(open(r.chemin, encoding='utf-8'))
+    temoin(d['scenario'] == b.SCENARIO and b.SCENARIO not in SCENARIOS and d['controles'][0] == {
+        'id': 'recette-native', 'statut': 'non couvert', 'libelle': b.NON_COUVERTS['recette-native'], 'detail': 'hors du périmètre du banc à vide'}
+           and 'ne valide pas la recette native' in d['meta']['nature'] and set(('uac-dialogue', 'compte-standard', 'smartscreen-authenticode',
+                                                                                   'windows-client')) <= set(b.NON_COUVERTS),
+           'banc à vide : rapport vierge distinct (scénario inconnu du résumé, recette native non couverte, nature déclarée, limites natives)')
+    for ident in b.CONTROLES:
+        r.ajouter(ident, REUSSI, ident)
+    r.terminer()
+    os.makedirs(os.path.join(rec, 'b'))
+    with open(os.path.join(rec, 'b', 'nsis.json'), 'w', encoding='utf-8') as f:
+        json.dump(rapport('windows-nsis'), f, ensure_ascii=False)
+    env = {k: v for k, v in os.environ.items() if k != 'GITHUB_STEP_SUMMARY'}
+    code1, sortie1 = lancer([sys.executable, os.path.join(ICI, 'resume.py'), rec, '--attendus', 'windows-nsis'], env=env)
+    code2, sortie2 = lancer([sys.executable, os.path.join(ICI, 'resume.py'), os.path.join(rec, 'a'), '--attendus', b.SCENARIO], env=env)
+    temoin(code1 == 1 and 'rapport inattendu' in sortie1 and code2 == 1 and 'inconnus' in sortie2,
+           'banc à vide : un rapport du banc entièrement réussi n\'est jamais compté par le résumé (inattendu parmi les recettes, inconnu seul)')
+
+    # Équivalence avec la recette native : mêmes critères et même commande de tauri-driver (aucune dérive).
+    textes = {f: open(os.path.join(ICI, f), encoding='utf-8').read() for f in ('banc_windows.py', 'scenario_windows.py', 'commun.py')}
+    privilege = "ctx.get('eleve') and (ctx.get('EnableLUA') == 0 or ctx.get('ConsentPromptBehaviorAdmin') == 0)"
+    contraintes = "'critical' in ca['controle_openssl'] and 'DNS:localhost' in ca['controle_openssl'] and 'IP:127.0.0.1' in ca['controle_openssl']"
+    arguments = ("os.environ.get('TAURI_DRIVER', 'tauri-driver')", "'--port', str(port), '--native-port', str(port + 1)", "'--native-driver', natif")
+    pilote = os.environ.get('TAURI_DRIVER', 'tauri-driver')
+    temoin(all(x in textes['banc_windows.py'] and x in textes['scenario_windows.py'] for x in (privilege, contraintes))
+           and all(x in textes['banc_windows.py'] and x in textes['commun.py'] for x in arguments) and 'port=4464' in textes['scenario_windows.py']
+           and b.commande_pilote(b.PORT_PILOTE, 'natif.exe') == [pilote, '--port', '4464', '--native-port', '4465', '--native-driver', 'natif.exe'],
+           'banc à vide : critères des privilèges et des contraintes de noms, commande et port de tauri-driver identiques à la recette native')
+
+    # Verdict : chaque contrôle attendu présent une seule fois avec un statut admis ; jamais de succès par omission.
+    complet = [{'id': i, 'statut': (NON_COUVERT if i in b.NON_COUVERTS else REUSSI), 'libelle': i} for i in b.STATUTS_ADMIS]
+    def avec(**statuts):
+        return [dict(c, statut=statuts.get(c['id'].replace('-', '_'), c['statut'])) for c in complet]
+    sans = lambda i: [c for c in complet if c['id'] != i]  # noqa: E731
+    for libelle, controles, attendu in (
+            ('complet', complet, True),
+            ('shell de session partiel (constat accepté au niveau 2)', avec(shell_session=PARTIEL), True),
+            ('nettoyage final absent (succès par omission)', sans('nettoyage-final'), False),
+            ('contrôle « recette-native » absent', sans('recette-native'), False),
+            ('rapport sans aucun contrôle', [], False),
+            ('contrôle en double', complet + [dict(complet[-1])], False),
+            ('contrôle échoué', avec(selenium=ECHOUE), False),
+            ('contrôle partiel hors shell', avec(observateur=PARTIEL), False),
+            ('shell de session échoué', avec(shell_session=ECHOUE), False),
+            ('recette native comptée réussie', avec(recette_native=REUSSI), False),
+            ('limite déclarée comptée réussie', avec(windows_client=REUSSI), False),
+            ('contrôle attendu non couvert', avec(tls_retrait=NON_COUVERT), False),
+            ('statut inconnu', avec(registre='ok'), False),
+            ('arrêt du banc (contrôle inattendu)', complet + [{'id': 'arret', 'statut': ECHOUE, 'libelle': 'arrêt'}], False),
+            ('élément illisible', complet + ['x'], False)):
+        ok, defauts = b.verdict(controles)
+        temoin(ok is attendu, f'banc à vide, verdict : {libelle} → {"réussi" if attendu else "échoué"}' + (f' ({defauts[0][:60]})' if defauts else ''))
+    attendus = ('environnement', 'privileges', 'shell-session', 'selenium', 'tauri-driver', 'webview2-pilote', 'pilotes-status', 'observateur',
+                'registre', 'windows-installer', 'journalisation-msi', 'tls-negatif', 'tls-positif', 'tls-retrait', 'tls-apres-retrait',
+                'nettoyage-apres-echec', 'nettoyage-final')
+    banc = textes['banc_windows.py']
+    temoin(b.CONTROLES == attendus and all(banc.count(f"controle(r, '{i}',") == 1 for i in attendus)
+           and 'ok, defauts = verdict(r.data[\'controles\'])' in banc and '    resume_etape(r, ok, defauts)\n    sys.exit(0 if ok else 1)\n' in banc,
+           'banc à vide : 17 contrôles attendus, chacun exécuté une fois ; code de sortie donné par le seul verdict')
+
+    # Processus laissés par l'enfant interrompu : identité exigée (parent, date de création, exécutable), PID non suffisant.
+    banc_pid, enfant = 100, 200
+    tauri_exe, natif_exe = r'C:\Users\r\.cargo\bin\tauri-driver.exe', r'C:\outils\edgedriver-1\msedgedriver.exe'
+    base = [releve(banc_pid, 1, 'python.exe', 900.0), releve(enfant, banc_pid, 'python.exe', 1000.0),
+            releve(300, enfant, 'python.exe', 1001.0, cmd=r'python e2e\recette\serveur_https.py site srv.pem srv.key'),
+            releve(400, enfant, 'tauri-driver.exe', 1002.0, exe=tauri_exe), releve(500, 400, 'msedgedriver.exe', 1003.0, exe=natif_exe)]
+    def sauf(pid):
+        return [h for h in base if h['pid'] != pid]
+    tous = ['msedgedriver', 'serveur', 'tauri-driver']
+    for libelle, hist, ecrits, roles, defaut in (
+            ('PID du serveur seul écrit (enfant interrompu avant les autres)', base, {'serveur': 300}, tous, None),
+            ('aucun PID écrit', base, {}, tous, None),
+            ('casse et séparateurs de chemin différents', base, {}, tous, None),
+            ('PID réutilisé (même parent, créé avant l\'enfant)', base + [releve(401, enfant, 'tauri-driver.exe', 990.0, exe=tauri_exe)], {}, tous, None),
+            ('tauri-driver étranger (autre parent)', base + [releve(402, 999, 'tauri-driver.exe', 1005.0, exe=tauri_exe)], {}, tous, None),
+            ('PID écrit étranger au rôle', base, {'serveur': 301}, tous, 'PID écrit pour serveur'),
+            ('PID écrit d\'un tauri-driver étranger', base + [releve(402, 999, 'tauri-driver.exe', 1005.0, exe=tauri_exe)], {'tauri-driver': 402},
+             tous, 'PID écrit pour tauri-driver'),
+            ('msedgedriver d\'un autre exécutable', sauf(500) + [releve(500, 400, 'msedgedriver.exe', 1003.0, exe=r'C:\autre\msedgedriver.exe')], {},
+             ['serveur', 'tauri-driver'], 'msedgedriver : 0'),
+            ('tauri-driver d\'un autre exécutable', sauf(400) + [releve(400, enfant, 'tauri-driver.exe', 1002.0, exe=r'C:\autre\tauri-driver.exe')], {},
+             ['serveur'], 'tauri-driver : 0'),
+            ('deux serveurs candidats', base + [releve(301, enfant, 'python.exe', 1004.0, cmd='python serveur_https.py')], {},
+             ['msedgedriver', 'tauri-driver'], 'serveur : 2'),
+            ('enfant non lancé par le banc', [dict(h, ppid=1) if h['pid'] == enfant else h for h in base], {'serveur': 300}, [], 'enfant 200')):
+        exe = tauri_exe.upper().replace('\\', '/') if libelle.startswith('casse') else tauri_exe
+        identifies, defauts = b.processus_du_banc(hist, enfant, banc_pid, ecrits, exe, natif_exe)
+        ok = sorted(identifies) == roles and (not defauts if defaut is None else any(defaut in x for x in defauts))
+        ok = ok and all(identifies[r_]['pid'] == p for r_, p in (('serveur', 300), ('tauri-driver', 400), ('msedgedriver', 500)) if r_ in identifies)
+        temoin(ok, f'banc à vide, processus du banc : {libelle} → {sorted(identifies) or "aucun"}' + (f' ; {defauts[0][:50]}' if defauts else ''))
+
+    # Arrêt des processus de l'enfant : identité exacte revérifiée (PID, création, parent, nom, exécutable).
+    ident = {'serveur': base[2], 'tauri-driver': base[3], 'msedgedriver': base[4]}
+    for libelle, vivants, attendu in (
+            ('identité identique', base, [('msedgedriver', 500), ('serveur', 300), ('tauri-driver', 400)]),
+            ('casse et séparateurs de l\'exécutable différents', [dict(h, exe=str(h['exe'] or '').upper().replace('\\', '/')) for h in base],
+             [('msedgedriver', 500), ('serveur', 300), ('tauri-driver', 400)]),
+            ('PID réutilisé (création différente)', sauf(400) + [dict(base[3], debut=2000.0)], [('msedgedriver', 500), ('serveur', 300)]),
+            ('parent différent', sauf(400) + [dict(base[3], ppid=1)], [('msedgedriver', 500), ('serveur', 300)]),
+            ('exécutable différent', sauf(400) + [dict(base[3], exe=r'C:\autre\tauri-driver.exe')], [('msedgedriver', 500), ('serveur', 300)]),
+            ('nom différent', sauf(400) + [dict(base[3], nom='autre.exe')], [('msedgedriver', 500), ('serveur', 300)]),
+            ('processus terminés', [], [])):
+        temoin(b.processus_a_arreter(vivants, ident) == attendu, f'banc à vide, arrêt : {libelle} → {[p for _, p in attendu] or "aucun"}')
+
+    # Doubles d'exécution (observateur, sous-processus, outils Windows) : arrêt garanti, état conservé, relevé frais exigé.
+    class ObsFactice:
+        def __init__(self, hist, frais=True):
+            self.hist, self.frais, self.morts = [dict(h) for h in hist], frais, set()
+
+        def attendre_releve(self, delai=10):
+            return self.frais
+
+        def instantane(self):
+            return [dict(h) for h in self.hist]
+
+        def vivants(self, filtre):
+            return [dict(h) for h in self.hist if h.get('fin') is None and (h['pid'], h['debut']) not in self.morts and filtre(h)]
+
+    soi = os.getpid()
+    vie = [releve(enfant, soi, 'python.exe', 1000.0, fin=1010.0), base[2], base[3], base[4]]
+    import types
+    g = vars(b)
+    anciens = {k: g[k] for k in ('subprocess', 'w', 'politique_msi', 'port_ouvert', 'DELAI_RESIDUS')}
+
+    nos = {(h['pid'], h['debut']) for h in base[2:5]}  # serveur, tauri-driver, msedgedriver de l'enfant (ports 8443 et 4464)
+
+    def doubles(obs, run=None, autorites=('Cert:\\LocalMachine\\Root AB',), politique='voicewarmupx'):
+        tues = []
+
+        def tuer(pid, arbre=True):  # taskkill : le processus qui porte ce PID, et sa descendance avec /T
+            tues.append(pid)
+            cibles = {(h['pid'], h['debut']) for h in obs.hist if h['pid'] == pid and h.get('fin') is None}
+            while arbre:
+                fils = {(h['pid'], h['debut']) for h in obs.hist if h.get('fin') is None and any(h['ppid'] == c[0] for c in cibles)} - cibles
+                if not fils:
+                    break
+                cibles |= fils
+            obs.morts |= cibles
+
+        def vivant(cle):
+            return any((h['pid'], h['debut']) == cle and h.get('fin') is None and cle not in obs.morts for h in obs.hist)
+
+        class Enfant:
+            pid = enfant
+
+            def wait(self, delai=None):
+                return 3
+
+            def kill(self):
+                pass
+        g.update(subprocess=types.SimpleNamespace(Popen=lambda *a, **k: Enfant(), run=run, TimeoutExpired=subprocess.TimeoutExpired,
+                                                  STDOUT=subprocess.STDOUT, DEVNULL=subprocess.DEVNULL),
+                 w=types.SimpleNamespace(tuer=tuer, autorites_presentes=lambda: list(autorites) if not tues else [], decoder=w.decoder,
+                                         PILOTES=w.PILOTES, politique_journal_msi=lambda activer: None, retirer_autorites=lambda: []),
+                 politique_msi=lambda: {'valeur': politique if not tues else None}, port_ouvert=lambda port: any(vivant(c) for c in nos),
+                 DELAI_RESIDUS=0.2)
+        return tues
+
+    def lever(exc):
+        def run(*a, **k):
+            raise exc
+        return run
+    rec = os.path.join(tmp, 'banc-doubles')
+    os.makedirs(os.path.join(rec, 'journaux', 'banc'))
+    try:
+        for libelle, run in (('nettoyage_windows.py réussi', lambda *a, **k: types.SimpleNamespace(returncode=0, stdout=b'autorite de recette : absente')),
+                             ('nettoyage_windows.py hors délai', lever(subprocess.TimeoutExpired('nettoyage_windows.py', 120))),
+                             ('nettoyage_windows.py non lancé (OSError)', lever(OSError('lancement impossible'))),
+                             ('nettoyage_windows.py en échec (code 1)', lambda *a, **k: types.SimpleNamespace(returncode=1, stdout=b'::error::autorite')),
+                             ('sortie du nettoyage illisible (exception)', lambda *a, **k: types.SimpleNamespace(returncode=0, stdout=b'\xff\xfe\xfa'))):
+            obs = ObsFactice(vie)
+            tues = doubles(obs, run)
+            etat = {'obs': obs, 'exe_tauri': tauri_exe, 'pilote': {'chemin': natif_exe}, 't_debut': 0}
+            try:
+                statut, detail = b.nettoyage_apres_echec(etat, rec)
+            except Exception as e:  # noqa: BLE001
+                statut, detail = 'exception', type(e).__name__
+            attendu = 'exception' if 'exception' in libelle else REUSSI if 'réussi' in libelle else ECHOUE
+            marque = {'nettoyage_windows.py réussi': 'nettoyage_windows.py : 0 ', 'nettoyage_windows.py hors délai': 'nettoyage_windows.py : TimeoutExpired', 'nettoyage_windows.py non lancé (OSError)':
+                      'nettoyage_windows.py : OSError', 'nettoyage_windows.py en échec (code 1)': 'nettoyage_windows.py : 1 '}.get(libelle, 'RuntimeError')
+            ok = (sorted(tues) == [300, 400, 500] and sorted(etat['enfant']['identifies']) == ['msedgedriver', 'serveur', 'tauri-driver']
+                  and statut == attendu and marque in detail)
+            temoin(ok, f'banc à vide, échec provoqué : {libelle} → processus de l\'enfant arrêtés {sorted(tues)}, état conservé, {statut}')
+
+        # Nettoyage final : processus de l'enfant encore vivants arrêtés après revérification ; PID réutilisé épargné ;
+        # absence de résidus conclue seulement sur un relevé frais.
+        identifies = {'serveur': base[2], 'tauri-driver': base[3], 'msedgedriver': base[4]}
+        cas_final = (
+            ('processus de l\'enfant encore vivants', vie, True, True, REUSSI, [300, 400, 500]),
+            ('PID réutilisé par un processus étranger', [dict(base[2], fin=1500.0), dict(base[3], fin=1500.0), dict(base[4], fin=1500.0),
+                                                          releve(300, 1, 'python.exe', 2000.0, exe=r'C:\autre\python.exe')], True, True, REUSSI, []),
+            ('identification manquée, refaite avant l\'arrêt', vie, True, 'manquee', REUSSI, [300, 400, 500]),
+            ('relevé périmé (enfant connu)', vie, False, True, ECHOUE, []),
+            ('relevé périmé, aucun enfant', [], False, False, ECHOUE, []))
+        for libelle, hist, frais, avec_enfant, attendu, attendus_tues in cas_final:
+            obs = ObsFactice(hist, frais)
+            tues = doubles(obs, politique=None)
+            etat = {'obs': obs, 't_debut': 999.0}
+            if avec_enfant:
+                etat['enfant'] = {'pid': enfant, 'fichier': os.path.join(rec, 'absent.txt'),
+                                  'identifies': {} if avec_enfant == 'manquee' else dict(identifies)}
+                etat.update(exe_tauri=tauri_exe, pilote={'chemin': natif_exe})
+            statut, detail = b.nettoyage_final(etat)
+            ok = statut == attendu and sorted(tues) == attendus_tues and (frais or 'relevé récent et valide' in detail)
+            temoin(ok, f'banc à vide, nettoyage final : {libelle} → {statut}, arrêtés {sorted(tues) or "aucun"}')
+
+        # Arrêt un par un : relevé frais et identité revérifiés avant chaque arrêt ; identification partielle refaite,
+        # identités établies conservées, défauts d'identification rapportés.
+        class ObsChangeante(ObsFactice):  # au 3e relevé, le serveur se termine et son PID est repris par un processus étranger
+            def __init__(self, hist):
+                super().__init__(hist)
+                self.appels = 0
+
+            def attendre_releve(self, delai=10):
+                self.appels += 1
+                if self.appels == 3:
+                    self.hist = [dict(h, fin=1500.0) if h['pid'] == 300 else h for h in self.hist]
+                    self.hist.append(releve(300, 1, 'python.exe', 3000.0, exe=r'C:\autre\python.exe'))
+                return True
+        complets = {'serveur': base[2], 'tauri-driver': base[3], 'msedgedriver': base[4]}
+        autre_serveur = releve(301, enfant, 'python.exe', 1001.5, cmd='python serveur_https.py site srv.pem srv.key')
+        cas_arret = (
+            ('PID repris entre deux arrêts (revérification avant chaque arrêt)', ObsChangeante(vie), dict(complets), [400, 500], False),
+            ('identification partielle refaite (serveur seul établi)', ObsFactice(vie), {'serveur': base[2]}, [300, 400, 500], False),
+            ('identité établie conservée malgré une identification divergente',
+             ObsFactice([vie[0], autre_serveur, base[3], base[4]]), {'serveur': base[2]}, [400, 500], 'identification divergente'),
+            ('défaut d\'identification rapporté (pilote d\'un autre exécutable)',
+             ObsFactice(vie[:3] + [dict(base[4], exe=r'C:\autre\msedgedriver.exe')]), {'serveur': base[2]}, [300, 400], 'msedgedriver : 0'))
+        for libelle, obs, etablies, attendus_tues, defaut in cas_arret:
+            tues = doubles(obs)
+            etat = {'obs': obs, 'exe_tauri': tauri_exe, 'pilote': {'chemin': natif_exe},
+                    'enfant': {'pid': enfant, 'fichier': os.path.join(rec, 'absent.txt'), 'identifies': etablies}}
+            arretes, defauts = b.arreter_enfant(etat)
+            conserve = all(b.cle_processus(etat['enfant']['identifies'][r_]) == b.cle_processus(h) for r_, h in etablies.items())
+            ok = (sorted(tues) == attendus_tues and sorted(p for _, p in arretes) == attendus_tues and conserve
+                  and (not defauts if defaut is False else any(defaut in x for x in defauts)))
+            temoin(ok, f'banc à vide, arrêt de l\'enfant : {libelle} → arrêtés {sorted(tues)}' + (f' ; {defauts[0][:50]}' if defauts else ''))
+
+        # Observateur : fin des pilotes conclue seulement sur un relevé frais.
+        for libelle, frais, attendu in (('relevé frais', True, REUSSI), ('relevé périmé', False, ECHOUE)):
+            hist = [releve(410, soi, 'tauri-driver.exe', 1002.0, exe=tauri_exe), releve(510, 410, 'msedgedriver.exe', 1003.0, exe=natif_exe)]
+            obs = ObsFactice(hist, frais)
+            tues = doubles(obs)
+            etat = {'obs': obs, 'proc_pilote': types.SimpleNamespace(pid=410), 'exe_tauri': tauri_exe, 'pilote': {'chemin': natif_exe}, 't_pilote': 1000.0}
+            obs.illisibles = obs.releves = obs.erreurs = 0
+            statut, detail = b.observateur(etat)
+            temoin(statut == attendu, f'banc à vide, observateur : fin des pilotes sur {libelle} → {statut}')
+    finally:
+        g.update(anciens)
+
+    # Relevé frais exigé avant toute conclusion d'absence (attente bornée).
+    for libelle, frais, hist, attendu in (('relevé frais, aucun résidu', True, [], ([], True)),
+                                          ('relevé périmé, aucun résidu visible', False, [], ([], False)),
+                                          ('relevé frais, résidu', True, [base[3]], (1, True))):
+        restants, f = b.residus_observes(ObsFactice(hist, frais), lambda h: True, delai=0.1)
+        temoin((len(restants) if isinstance(attendu[0], int) else restants) == attendu[0] and f is attendu[1],
+               f'banc à vide, résidus : {libelle} → absence {"conclue" if not restants and f else "non conclue"}')
+
+    # Rapport du banc exigé dans le dossier validé destiné au dépôt.
+    def depot(nom, modifier=None, contenu=None):
+        d = os.path.join(tmp, 'depots', nom)
+        os.makedirs(os.path.join(d, 'rapports'))
+        if contenu is not None:
+            with open(os.path.join(d, 'rapports', f'{b.SCENARIO}.json'), 'w', encoding='utf-8') as f:
+                f.write(contenu)
+        elif modifier is not None:
+            rr = b.nouveau_rapport(os.path.join(d, 'rapports', f'{b.SCENARIO}.json'))
+            for ident in b.CONTROLES:
+                rr.ajouter(ident, REUSSI, ident)
+            rr.terminer()
+            rr.preuve('verdict', {'reussi': b.verdict(rr.data['controles'])[0]})
+            modifier(rr.data)
+            rr._ecrire()
+        return d
+    for libelle, d, attendu in (
+            ('rapport réussi présent', depot('ok', lambda x: None), True),
+            ('rapport absent', depot('absent'), False),
+            ('rapport illisible', depot('illisible', contenu='{ tronqué'), False),
+            ('autre scénario', depot('autre', lambda x: x.update(scenario='windows-nsis')), False),
+            ('marqueur de fin absent', depot('sans-fin', lambda x: x.pop('fin')), False),
+            ('verdict enregistré échoué', depot('verdict', lambda x: x['preuves'].update(verdict={'reussi': False})), False),
+            ('verdict enregistré réussi, contrôle manquant', depot('manquant', lambda x: x.update(controles=x['controles'][:-1])), False)):
+        ok, cause = b.rapport_depose(d)
+        temoin(ok is attendu, f'banc à vide, rapport déposé : {libelle} → {"accepté" if attendu else "refusé"} ({cause[:60]})')
+    codes = [lancer([sys.executable, os.path.join(ICI, 'banc_windows.py'), '--verifier-depot', d])[0]
+             for d in (os.path.join(tmp, 'depots', 'ok'), os.path.join(tmp, 'depots', 'absent'))]
+    temoin(codes == [0, 1], f'banc à vide : --verifier-depot → code 0 si le rapport réussi est déposé, 1 sinon {codes}')
+
+    # pip check : seuls les constats des paquets épinglés sont bloquants ; tout constat illisible l'est aussi.
+    epingles = b.epingles(open(os.path.join(ICI, 'exigences-windows.txt'), encoding='utf-8').read())
+    temoin(len(epingles) == 17 and epingles.get('selenium') == '4.54.0' and epingles.get('trio-websocket') == '0.12.2'
+           and epingles.get('typing-extensions') == '4.16.0', f'banc à vide : {len(epingles)} paquets épinglés lus (noms normalisés)')
+    noms = set(epingles)
+    for libelle, code, sortie, bloquants, etrangers in (
+            ('aucun constat', 0, 'No broken requirements found.\n', 0, 0),
+            ('dépendance épinglée absente', 1, 'selenium 4.54.0 requires trio, which is not installed.\n', 1, 0),
+            ('version épinglée incompatible (casse et tiret bas)', 1, 'Trio_Websocket 0.12.2 has requirement wsproto>=0.14, but you have wsproto 0.1.\n', 1, 0),
+            ('paquet préinstallé étranger aux exigences', 1, 'azure-cli 2.0 requires foo, which is not installed.\n', 0, 1),
+            ('épinglé et étranger', 1, 'azure-cli 2.0 requires foo, which is not installed.\nurllib3 2.8.0 is not supported on this platform.\n', 1, 1),
+            ('ligne non reconnue', 1, 'Traceback (most recent call last):\n', 1, 0),
+            ('code 1 sans constat', 1, '', 1, 0),
+            ('code inattendu', 2, 'ERROR: unknown\n', 1, 0),
+            ('code 0, sortie inattendue', 0, 'selenium 4.54.0 requires trio, which is not installed.\n', 1, 0)):
+        bl, et = b.constats_pip_check(code, sortie, noms)
+        temoin((len(bl) >= 1) == (bloquants >= 1) and len(et) == etrangers,
+               f'banc à vide, pip check : {libelle} → {len(bl)} bloquant(s), {len(et)} étranger(s) signalé(s)')
 
 
 # --- 8. gardes sous Windows -------------------------------------------------------------------------------------
@@ -2926,6 +3295,7 @@ def main():
             temoins_lecture_impossible(tmp)
             temoins_recette6(tmp)
             temoins_recette7(tmp)
+            temoins_banc_a_vide(tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print(f'\ntémoins : {sum(resultats)}/{len(resultats)} réussis')

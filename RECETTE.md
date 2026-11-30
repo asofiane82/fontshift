@@ -1218,3 +1218,55 @@ les verrous (dont le verrou en écriture), levée effective des deux restriction
   détectées au total depuis le lot 6B.1, sans rejeu intégral ; pyflakes, contrôle de confidentialité. Workflow,
   garde et application inchangés. Comportement réel de SetSecurityInfo pendant la normalisation à éprouver par la
   prochaine campagne en prévalidation seule.
+
+## Lot 6B.2a : recette GitHub nº 8 (`2710045`), niveau 1 validé
+
+Recette nº 8, 30 novembre 2026, sur `2710045`, prévalidation Windows seule (run 46476024922, conclusion « success ») :
+plan Ubuntu 430 sur 430 (24 secondes) ; prévalidation 16 sur 16 sur un vrai runner `windows-2025`, en 25 secondes
+(témoins 16 secondes), sans aucune compilation ; jobs de compilation et de scénario sautés comme prévu.
+- DACL des fixtures normalisées puis restaurées à l'identique sur les trois objets (3 sur 3), chemins de nouveau
+  lisibles ; aucun chemin temporaire resté en clair dans le journal.
+- Le niveau 1 (gardes des artefacts et témoins des lectures impossibles sous Windows) est validé définitivement et
+  clos : gardes et témoins des gardes ne sont plus modifiés sans incident réel. Une prévalidation réussie ne valide
+  pas la recette native.
+
+## Lot 6B.2b : banc Windows à vide (niveau 2), implémentation
+
+Plan de conception validé (arbitrages A1 à A10), implémenté avec cinq ajustements : job borné à 45 minutes ;
+`pip check` limité aux paquets épinglés (un constat d'un paquet préinstallé étranger aux exigences est signalé sans
+être bloquant, aucun contrôle des dépendances épinglées assoupli) ; nettoyage après échec provoqué limité aux
+processus identifiés comme ceux du banc, y compris si l'enfant s'interrompt avant d'écrire tous ses PID, et absence
+de stratégie de journalisation résiduelle vérifiée ; shell de session absent : partiel accepté au niveau 2, arbitrage
+obligatoire avant toute campagne NSIS ; succès du banc seulement si chaque contrôle attendu figure une seule fois avec
+un statut admis (aucun succès par omission).
+- Case `windows_a_vide` (décochée par défaut) : impose la prévalidation, n'ajoute jamais de scénario attendu. Job
+  `banc-windows-a-vide` sur `windows-2025`, après une prévalidation réussie du même run, indépendant des scénarios
+  (ni la compilation ni le résumé ne l'attendent) ; ni Node, ni rustup, ni clé, ni installeur, ni cache, ni secret ;
+  outils installés par la même ligne que le job `windows` ; nettoyage et garde des résultats `always()` ; artefact
+  `banc-windows-a-vide`, hors du motif que télécharge le résumé.
+- `banc_windows.py` : 17 contrôles exécutés par les fonctions de la recette native (environnement, privilèges, shell
+  de session, Selenium, tauri-driver 2.1.0, moteur WebView2 et pilote exact, `/status` des deux pilotes, observateur
+  sur leurs processus réels, registre, Windows Installer en lecture seule, journalisation de Windows Installer, TLS
+  en quatre temps, nettoyage après un échec provoqué, nettoyage final) ; chacun exige une valeur relue égale à
+  l'attendue. Aucun installeur, aucune application de substitution, aucune session WebDriver. Critères des privilèges
+  et des contraintes de noms, commande et port de tauri-driver identiques à ceux de la recette native (témoin
+  statique). Rapport distinct : scénario inconnu du résumé, « recette-native » et dix autres limites toujours non
+  couvertes ; résumé d'étape « ne valide pas la recette native ».
+- Inchangés : application, gardes acquis et leurs témoins, scénarios natifs, `windows.py`, `commun.py`,
+  `nettoyage_windows.py`, `preparer.py`, `resume.py`, chemins Linux.
+- Finition après revue : processus de l'enfant interrompu arrêtés quoi qu'il arrive (bloc `finally`), même si
+  `nettoyage_windows.py` échoue ou dépasse son délai ; leur identité (PID, date de création, parent, nom, exécutable)
+  est conservée dans l'état du banc et revérifiée sur un relevé récent et valide de l'observateur avant chaque arrêt,
+  de nouveau par le nettoyage final (identification refaite si elle est absente ou partielle, identités établies
+  conservées, défauts d'identification rapportés), jamais un processus étranger au banc ; fenêtre de course
+  résiduelle de taskkill (arrêt par PID) acceptée sur le runner jetable ; absence de processus résiduels conclue seulement sur un tel relevé ; banc réussi : son rapport doit
+  figurer, avec un verdict réussi, dans le dossier validé par le garde avant le dépôt (`--verifier-depot`).
+- Contrôles : témoins 516 sur 516 sous root et 516 sur 516 sous un compte non-root (mêmes témoins ; 86 de plus que
+  `2710045`, avec les témoins du workflow étendus : plan, graphe, structure du job, rapport non confondable,
+  équivalence avec la recette native, verdict, processus du banc, arrêt revérifié, relevé frais, rapport déposé,
+  pip check) ; 65 mutations nouvelles, 9 recalées (ancres devenues ambiguës ou déplacées) et les mutations existantes
+  directement concernées, rejouées sous les deux comptes, toutes détectées ; 295 mutations distinctes détectées au total
+  depuis le lot 6B.1, sans rejeu intégral ; actionlint, pyflakes, contrôle de confidentialité.
+- Non éprouvé hors d'un runner Windows : chaque contrôle d'exécution du banc (il lit l'état réel de Windows). Prochaine
+  étape : campagne « banc seul » (case `windows_a_vide`, prévalidation comprise). Un banc réussi ne valide pas la
+  recette native.
