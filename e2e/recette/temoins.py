@@ -41,6 +41,7 @@ import json
 import os
 import re
 import secrets
+import shlex
 import shutil
 import subprocess
 import sys
@@ -134,7 +135,7 @@ def temoins_garde_inspection(tmp):
     os.chmod(garde, 0o755)
     n = [0]
 
-    def cas(libelle, preparer, outil=None, autre_compte=False, motif=None, accepte=False, env_sup=None):
+    def cas(libelle, preparer, outil=None, autre_compte=False, motif=None, accepte=False, env_sup=None, sans=None):
         n[0] += 1
         src, parent = os.path.join(base, f'src{n[0]}'), os.path.join(base, f'p{n[0]}')
         os.makedirs(os.path.join(src, 'rapports'))
@@ -155,16 +156,20 @@ def temoins_garde_inspection(tmp):
             os.chmod(os.path.join(bin_, nom), 0o755)
             os.chmod(bin_, 0o755)
             env['PATH'] = bin_ + os.pathsep + env['PATH']
+        env['TEMOIN_SOURCE'] = src  # pour les outils simulés qui modifient la source pendant le contrôle
         cmd = ['bash', garde, src, os.path.join(parent, 'valide')]
         if autre_compte and os.geteuid() == 0:  # root lit tout : lecture refusée éprouvée sous le compte nobody
             cmd = ['setpriv', '--reuid=65534', '--regid=65534', '--clear-groups'] + cmd
         code, sortie = lancer(cmd, env=env)
         restaurer()
+        residu = [x for x in os.listdir(parent) if x.startswith('.garde.')]  # copie privée toujours supprimée
         if accepte:
-            temoin(code == 0 and os.path.isdir(os.path.join(parent, 'valide')), f'garde : {libelle} → validé')
+            temoin(code == 0 and os.path.isdir(os.path.join(parent, 'valide')) and not residu, f'garde : {libelle} → validé')
             return
-        temoin(code != 0 and not os.path.exists(os.path.join(parent, 'valide')) and absent(sortie) and motif in sortie,
-               f'garde : {libelle} → dépôt refusé (« {motif} »), dossier validé absent, valeur non affichée')
+        temoin(code != 0 and not os.path.exists(os.path.join(parent, 'valide')) and absent(sortie) and motif in sortie and not residu
+               and (sans is None or sans not in sortie),
+               f'garde : {libelle} → dépôt refusé (« {motif} »), dossier validé absent, copie supprimée, valeur non affichée'
+               + (f', sans « {sans} »' if sans else ''))
 
     def fichier_illisible(src):
         p = os.path.join(src, 'rapports', 'illisible.log')
@@ -191,6 +196,7 @@ def temoins_garde_inspection(tmp):
         os.mkfifo(os.path.join(src, 'rapports', 'tube'))
 
     lecture, parcours, special = "erreur de lecture pendant l'inspection (grep, code 2)", 'parcours incomplet', 'non inspectable'
+    copie = 'erreur de lecture pendant la copie'
     cas('dossier propre inspecté sous le compte de contrôle', lambda s: None, autre_compte=True, accepte=True)
     # grep simulé (arguments du garde : -rlaE -- <motifs> <dossier>) : erreur de lecture, avec ou sans motif trouvé.
     cas('grep en erreur (code 2) sans motif trouvé', lambda s: None,
@@ -199,22 +205,45 @@ def temoins_garde_inspection(tmp):
         ('grep', 'echo "$4/rapports/propre.json"\necho "grep: rapports/x: Input/output error" >&2\nexit 2\n'), motif=lecture)
     cas('find en erreur (parcours incomplet)', lambda s: None,
         ('find', 'echo "find: rapports/x: Permission denied" >&2\nexit 1\n'), motif=parcours)
-    cas('fichier illisible (lecture refusée au compte)', fichier_illisible, autre_compte=True, motif=lecture)
+    cas('fichier illisible (lecture refusée au compte)', fichier_illisible, autre_compte=True, motif=copie)
     cas('dossier illisible (parcours refusé au compte)', dossier_illisible, autre_compte=True, motif=parcours)
     cas('lien symbolique vers un fichier extérieur contenant une clé', lien, motif=special)
     cas('fichier spécial (tube nommé)', fifo, motif=special)
 
+    # Recette nº 6 : la source change pendant le contrôle. Seule la copie inspectée est déposée.
+    cle = os.path.join(base, 'cle-injectee.pem')
+    with open(cle, 'w') as f:
+        f.write(FAUX_PEM)
+    os.chmod(cle, 0o644)
+    cp_reel, grep_reel = shutil.which('cp'), shutil.which('grep')
+    injecter = f'cat {shlex.quote(cle)} >> "$TEMOIN_SOURCE/rapports/propre.json"\n'
+    cas('source modifiée juste avant la copie (clé ajoutée)', lambda s: None,
+        ('cp', injecter + f'exec {shlex.quote(cp_reel)} "$@"\n'), motif='matière de clé dans ')
+    cas('source modifiée pendant l\'inspection de la copie (clé ajoutée)', lambda s: None,
+        ('grep', injecter + f'exec {shlex.quote(grep_reel)} "$@"\n'), accepte=True)
+    depot = os.path.join(base, f'p{n[0]}', 'valide', 'rapports', 'propre.json')
+    depose_avant_lien = open(depot).read() if os.path.exists(depot) else None
+    source = os.path.join(base, f'src{n[0]}', 'rapports', 'propre.json')
+    depose = open(depot).read() if os.path.exists(depot) else None
+    temoin(depose == depose_avant_lien == '{"ok": true}' and FAUX_PEM in open(source).read(),
+           'garde : clé ajoutée à la source après la copie → absente du dépôt (seule la copie inspectée est validée)')
+    cas('copie contenant un lien (outil de copie simulé) : refus immédiat, contenu non inspecté', lambda s: None,
+        ('cp', f'{shlex.quote(cp_reel)} "$@" || exit $?\nln -s {shlex.quote(cle)} "${{@: -1}}/rapports/lien.key"\n'),
+        motif=special, sans='fichier de clé')
+
     # Branche Windows (OS=Windows_NT), PowerShell simulé : point d'analyse, parcours en erreur, PowerShell absent.
     trace = os.path.join(base, 'trace-powershell')
     win = {'OS': 'Windows_NT'}
-    ps = 'printf "%s\\n" "$GARDE_SOURCE" "$@" > ' + trace + '\n'
+    ps = 'printf "%s\\n" "$GARDE_SOURCE" "$@" >> ' + trace + '\n'
     cas('Windows : parcours PowerShell sans point d\'analyse', lambda s: None, ('powershell.exe', ps + 'exit 0\n'), env_sup=win, accepte=True)
     vu = open(trace).read().split('\n') if os.path.exists(trace) else []
     script = ''
     if '-EncodedCommand' in vu:
         script = base64.b64decode(vu[vu.index('-EncodedCommand') + 1]).decode('utf-16-le')
-    temoin(vu and vu[0].endswith(f'src{n[0]}') and 'ReparsePoint' in script and 'EnumerateFileSystemInfos' in script and 'exit 4' in script,
-           'garde (Windows) : PowerShell reçoit le dossier contrôlé et le script encodé (points d\'analyse non traversés, erreurs fatales)')
+    appels = [vu[i - 5] for i, x in enumerate(vu) if x == '-EncodedCommand' and i >= 5]  # dossier parcouru, par appel
+    temoin(len(appels) == 2 and appels[0].endswith(f'src{n[0]}') and appels[1].endswith('/copie') and '.garde.' in appels[1]
+           and 'ReparsePoint' in script and 'EnumerateFileSystemInfos' in script and 'exit 4' in script,
+           'garde (Windows) : PowerShell parcourt la source, puis la copie inspectée (points d\'analyse non traversés, erreurs fatales)')
     cas('Windows : jonction ou lien signalé par PowerShell (code 3)', lambda s: None,
         ('powershell.exe', 'echo "C:\\recette\\src\\jonction"\nexit 3\n'), env_sup=win, motif="point d'analyse")
     cas('Windows : parcours PowerShell en erreur (accès refusé)', lambda s: None,
@@ -1350,8 +1379,9 @@ def temoins_lecture_impossible(tmp):
                                         'garde:sans-sauvegarde', 'lever', 'sonder:sans-sauvegarde'],
            'lecture impossible : ACL → précondition, garde et levée sans privilège de sauvegarde, diagnostic du workflow')
     ok, _, j = eprouver(verrou())
-    temoin(ok == [True, True] and j == ['sonder:workflow', 'appliquer', 'sonder:workflow', 'garde:workflow', 'lever',
-                                        'sonder:workflow'], 'lecture impossible : verrou → garde lancé comme dans le workflow')
+    temoin(ok == [True, True] and j == ['sonder:workflow', 'appliquer', 'sonder:workflow', 'sonder:sans-sauvegarde', 'garde:workflow',
+                                        'lever', 'sonder:workflow'],
+           'lecture impossible : verrou → garde lancé comme dans le workflow, contexte sans sauvegarde sondé pour comparer')
     ok, t, _ = eprouver(Double(False, ('workflow',)))
     temoin(ok == [False, True] and 'précondition non établie' in t and 'git-bash' in t and 'défaillance' not in t,
            'lecture impossible : recette nº 4 reproduite (ACL contournée par le privilège de sauvegarde) → préparation en cause, pas le garde')
@@ -1727,6 +1757,165 @@ def temoins_sondes(tmp):
         os.environ['PATH'] = chemin_avant
 
 
+# --- 7 ter. recette nº 6 : verrou en lecture, restauration exacte des descripteurs, masquage des chemins -------------
+def temoins_recette6(tmp):
+    L, I = {'git-bash': True, 'powershell': True}, {'git-bash': False, 'powershell': False}
+    lu = {'git-bash': True, 'powershell': False}  # Git Bash lit malgré le verrou (intention de sauvegarde)
+    motif = 'erreur de lecture'
+    refus = 'garde : erreur de lecture pendant la copie de s (cp, code 1)\n::error::garde : dépôt refusé pour s (fichiers ci-dessus)\n'
+    for libelle, args, attendu in (
+            ('lu par Git Bash, copie validée identique', (L, lu, 0, 'garde : s contrôlé\n', True, motif, True), True),
+            ('lu par Git Bash, copie validée différente', (L, lu, 0, 'garde : s contrôlé\n', True, motif, False), False),
+            ('lu par Git Bash, copie validée non comparée', (L, lu, 0, 'garde : s contrôlé\n', True, motif, None), False),
+            ('lu par Git Bash, code 0 sans dossier validé', (L, lu, 0, '', False, motif, True), False),
+            ('lu par Git Bash, refus attribuable (acceptation non imposée)', (L, lu, 1, refus, False, motif, None), True),
+            ('lu par Git Bash, refus non attribuable', (L, lu, 1, '::error::garde : dépôt refusé pour s\n', False, motif, None), False),
+            ('lecture réellement impossible, refus attribuable', (L, I, 1, refus, False, motif, None), True),
+            ('lecture réellement impossible, copie validée (même identique)', (L, I, 0, 'garde : s contrôlé\n', True, motif, True), False),
+            ('verrou sans effet sur le lecteur natif', (L, L, 0, 'garde : s contrôlé\n', True, motif, True), False),
+            ('lecteur natif indéterminé', (L, {'git-bash': True, 'powershell': None}, 0, '', True, motif, True), False),
+            ('Git Bash indéterminé', (L, {'git-bash': None, 'powershell': False}, 0, '', True, motif, True), False),
+            ('sonde inopérante avant le verrou', ({'git-bash': False, 'powershell': True}, lu, 0, '', True, motif, True), False)):
+        ok, cause = verdict_verrou_lecture(*args)
+        temoin(ok is attendu, f'verrou en lecture : {libelle} → {"réussi" if attendu else "échec"} ({cause[:70]})')
+
+    class DoubleLecture:  # verrou en lecture : Git Bash lit, PowerShell non ; diagnostics propres à la restriction
+        sans_sauvegarde, lecture_toleree = False, True
+
+        def __init__(self):
+            self.diagnostics, self.pose = ['descripteur pendant x : D:(D;;FR;;;S-1-5-21-1111111111-2222222222-3333333333-500)'], False
+
+        def appliquer(self):
+            self.pose = True
+
+        def lever(self):
+            self.pose = False
+            return True
+
+    r, lignes = DoubleLecture(), []
+    res = eprouver_illisible('verrou en lecture', r, lambda c: (dict(lu) if r.pose else dict(L), {}), lambda c: (0, 'garde : s contrôlé\n'),
+                             lambda: True, motif, lignes.append, identique=lambda: True)
+    texte = '\n'.join(diagnostic(x) for x in lignes)
+    temoin([ok for ok, _ in res] == [True, True] and 'copie validée identique' in res[0][1]
+           and 'descripteur pendant x' in texte and '1111111111' not in texte and 'S-1-5-21-‹masqué›-500' in texte,
+           'verrou en lecture : déroulé avec copie identique ; diagnostics de la restriction affichés et masqués')
+    r2 = DoubleLecture()
+    res = eprouver_illisible('verrou en lecture', r2, lambda c: (dict(lu) if r2.pose else dict(L), {}),
+                             lambda c: (0, 'garde : s contrôlé\n'), lambda: True, motif, lambda x: None,
+                             identique=lambda: (_ for _ in ()).throw(OSError('copie')))
+    temoin(res[0][0] is False, 'verrou en lecture : comparaison des octets en erreur → jamais une réussite')
+    temoin(Verrou('x', False).lecture_toleree and not Verrou('x', False, ecriture=True).lecture_toleree
+           and not Verrou('x', True).lecture_toleree and not getattr(RefusAcl, 'lecture_toleree', False),
+           'verrous : lecture tolérée pour le seul fichier tenu en lecture ; écriture, dossier et ACL : refus exigé')
+
+    # Restauration exacte des descripteurs (fonction pure ; écriture et lecture simulées).
+    racine = os.path.join(tmp, 'fixtures6')
+    d, f = os.path.join(racine, 'captures'), os.path.join(racine, 'captures', 'a.png')
+    origine = {f: 'D:AI(A;ID;FA;;;BA)', d: 'D:AI(A;OICIID;FA;;;BA)'}
+
+    def sans_plantage(*args):  # un plantage de la fonction est un échec du témoin, jamais un arrêt de la suite
+        try:
+            return restaurer_descripteurs(*args)
+        except Exception as e:
+            return None, [f'exception {type(e).__name__}']
+
+    def systeme(refuse=(), perdu=()):
+        etat, journal = {d: 'D:AI(D;OICI;0x1200a9;;;S-1-5-21-1-2-3-500)(A;OICIID;FA;;;BA)', f: 'D:AI(D;ID;0x1200a9;;;S-1-5-21-1-2-3-500)'}, []
+
+        def ecrire(p, sddl):
+            journal.append(p)
+            if p in refuse:
+                raise PermissionError(5, 'Accès refusé')
+            if p not in perdu:
+                etat[p] = sddl
+
+        return etat, journal, ecrire, (lambda p: etat[p])
+
+    etat, journal, ecrire, lire = systeme()
+    ok, lignes = sans_plantage(origine, lire, ecrire, racine)
+    temoin(ok and journal == [d, f] and etat == origine and all('identique' in x for x in lignes),
+           'descripteurs : dossier restauré avant son contenu, chaque objet relu identique à l\'original')
+    etat, journal, ecrire, lire = systeme(refuse={d})
+    ok, lignes = sans_plantage(origine, lire, ecrire, racine)
+    temoin(not ok and journal == [d, f] and etat[f] == origine[f] and any('non restauré captures' in x for x in lignes),
+           'descripteurs : un échec n\'interrompt pas les autres restaurations, et la levée échoue')
+    etat, journal, ecrire, lire = systeme(perdu={f})
+    ok, lignes = sans_plantage(origine, lire, ecrire, racine)
+    temoin(not ok and any('non restauré' in x and 'a.png' in x for x in lignes),
+           'descripteurs : écriture sans effet → détectée à la relecture, levée en échec')
+    etat, journal, ecrire, lire = systeme()
+    dehors = os.path.join(tmp, 'ailleurs', 'x')
+    ok, lignes = sans_plantage({**origine, dehors: 'D:(A;;FA;;;BA)'}, lire, ecrire, racine)
+    temoin(not ok and journal == [] and 'hors des fixtures' in lignes[0],
+           'descripteurs : un objet hors des fixtures → aucune écriture, levée en échec')
+
+    def lire_en_erreur(p):
+        raise OSError('illisible')
+
+    etat, journal, ecrire, _ = systeme()
+    ok, _ = sans_plantage(origine, lire_en_erreur, ecrire, racine)
+    temoin(not ok, 'descripteurs : relecture impossible → levée en échec')
+    def marcheur_en_erreur(p, onerror=None):
+        yield p, ['sous'], []
+        if onerror:
+            onerror(PermissionError(13, 'Permission refusée', os.path.join(p, 'sous')))
+        yield os.path.join(p, 'sous'), [], ['a.png']
+    os.makedirs(d, exist_ok=True)  # fixtures réelles : l'énumération parcourt bien un dossier existant
+    with open(f, 'w') as fd:
+        fd.write('x')
+    try:
+        enumerer_objets(racine, marcheur_en_erreur)
+        enumeration = 'acceptée'
+    except OSError:
+        enumeration = 'bloquante'
+    temoin(enumeration == 'bloquante' and enumerer_objets(racine) == [racine, d, f],
+           f'ACL : énumération des objets complète et ordonnée ; toute erreur d\'énumération est bloquante ({enumeration})')
+    marque = os.path.join(tmp, 'icacls-appele')
+    faux = os.path.join(tmp, 'faux-icacls')
+    with open(faux, 'w') as fd:
+        fd.write(f'#!/bin/sh\ntouch {shlex.quote(marque)}\nexit 0\n')
+    os.chmod(faux, 0o755)
+    g = globals()
+    anciens = {k: g[k] for k in ('lire_dacl', 'lire_descripteur_diag')}
+    issues = []
+    try:
+        for libelle, illisible in (('incomplète', f), ('complète', None)):
+            def lire(p, infos=0x4, illisible=illisible):
+                if p == illisible:
+                    raise PermissionError(5, 'Accès refusé', p)
+                return 'D:AI(A;ID;FA;;;BA)'
+            g['lire_dacl'], g['lire_descripteur_diag'] = lire, (lambda p: 'simulé')
+            if os.path.exists(marque):
+                os.remove(marque)
+            acl = RefusAcl(d, '(OI)(CI)(RX)', 'S-1-5-21-1-2-3-500', racine)
+            acl.icacls = faux
+            try:
+                acl.appliquer()
+                leve = False
+            except Exception:
+                leve = True
+            issues.append((libelle, leve, os.path.exists(marque), sorted(acl.origine)))
+    finally:
+        g.update(anciens)
+    temoin(issues == [('incomplète', True, False, []), ('complète', False, True, sorted([d, f]))],
+           f'ACL : refus posé seulement après une sauvegarde complète des descripteurs ; sauvegarde incomplète → icacls jamais appelé {issues}')
+    temoin(dans_racine(f, racine) and not dans_racine(racine, racine) and not dans_racine(racine + '-voisin', racine)
+           and not dans_racine(os.path.join(racine, '..', 'x'), racine), 'descripteurs : fixtures strictement sous la racine des témoins')
+
+    # Masquage des chemins temporaires Windows (recette nº 6 : formes longue et courte 8.3, séparateurs).
+    courte, longue = r'C:\Users\RUNNER~1\AppData\Local\Temp\fontshift-temoins-ab_12', r'C:\Users\runneradmin\AppData\Local\Temp\fontshift-temoins-ab_12'
+    dossier_court = r'C:\Users\RUNNER~1\AppData\Local\Temp\FONTSH~1'
+    variantes = variantes_tmp(courte, longue, dossier_court)
+    textes = [courte + r'\src 6 é\x', courte.replace('\\', '\\\\') + r'\\src 7 \303\251\\captures', longue + r'\src 7 é\captures',
+              courte.replace('\\', '/') + '/src/x', '/c' + longue[2:].replace('\\', '/') + '/x',  # forme MSYS de la forme longue
+              dossier_court + r'\SRC6~1\x', r'C:\Users\Jean Dupont\AppData\Local\Temp\fontshift-temoins-zz9\x']
+    masques = [masquer_tmp(t, variantes) for t in textes]
+    restes = [m for m in masques if any(x in m for x in ('RUNNER~1', 'runneradmin', 'fontshift-temoins', 'FONTSH~1', 'Jean Dupont'))]
+    temoin(not restes and all(m.startswith('‹tmp›') for m in masques)
+           and masquer_tmp(r'D:\a\_temp/resultats-brut', variantes) == r'D:\a\_temp/resultats-brut',
+           f'masquage : dossier temporaire masqué sous ses formes longue, courte 8.3, « \\\\ », « / », MSYS, profil à espaces, nom court du dossier ; D:\\a\\_temp intact {restes or ""}')
+
+
 # --- 8. gardes sous Windows -------------------------------------------------------------------------------------
 # Recette nº 4 : le runner GitHub exécute les jobs sous un compte administrateur, UAC désactivé (jeton élevé). Le
 # runtime MSYS2 de Git Bash active SeBackupPrivilege et SeRestorePrivilege au démarrage de chaque processus et ouvre
@@ -1759,6 +1948,49 @@ def prefixe(contexte, delai):
 def sid_masque(texte):
     """SID de compte local ou de domaine : identifiant de la machine masqué, RID conservé."""
     return re.sub(r'S-1-5-21(?:-\d+){3}', 'S-1-5-21-‹masqué›', texte)
+
+
+MOTIF_TMP = re.compile(r"(?:[A-Za-z]:|/[A-Za-z](?=/))(?:[\\/]{1,2}[^\\/'\"\n]*?)*?[\\/]{1,2}fontshift-temoins-[A-Za-z0-9_]+")
+
+
+def variantes_tmp(*formes):
+    """Formes du dossier temporaire des témoins (telle quelle, longue, courte 8.3) déclinées en séparateurs « \\ »,
+    « \\\\ » (citation de find), « / » et en forme MSYS « /c/… » ; les plus longues d'abord."""
+    variantes = set()
+    for forme in formes:
+        if not forme:
+            continue
+        base = forme.rstrip('\\/').replace('/', '\\')
+        variantes |= {base, base.replace('\\', '/'), base.replace('\\', '\\\\')}
+        if re.match(r'[A-Za-z]:\\', base):
+            variantes.add('/' + base[0].lower() + base[2:].replace('\\', '/'))
+    return sorted(variantes, key=len, reverse=True)
+
+
+def masquer_tmp(texte, variantes):
+    """Dossier temporaire des témoins abrégé en ‹tmp› : variantes exactes (dont le nom court du dossier lui-même),
+    puis tout préfixe de chemin menant au dossier unique « fontshift-temoins-… »."""
+    for variante in variantes:
+        texte = texte.replace(variante, '‹tmp›')
+    return MOTIF_TMP.sub('‹tmp›', texte)
+
+
+def formes_windows(chemin):
+    """Formes longue et courte (8.3) de chemin sous Windows ; (None, None) ailleurs ou en cas d'échec."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+        formes = []
+        for fonction in (k32.GetLongPathNameW, k32.GetShortPathNameW):
+            fonction.argtypes = [wintypes.LPCWSTR, wintypes.LPWSTR, wintypes.DWORD]
+            fonction.restype = wintypes.DWORD
+            tampon = ctypes.create_unicode_buffer(1024)
+            n = fonction(chemin, tampon, 1024)
+            formes.append(tampon.value if 0 < n < 1024 else None)
+        return tuple(formes)
+    except Exception:
+        return None, None
 
 
 def diagnostic(texte):
@@ -1838,12 +2070,41 @@ def verdict_illisible(avant, pendant, code, sortie, valide, motif):
     return True, f'refus attribuable à la lecture impossible (code {code})'
 
 
-def eprouver_illisible(libelle, restriction, sonder, garde, valide, motif, diag):
+def verdict_verrou_lecture(avant, pendant, code, sortie, valide, motif, identique):
+    """Verdict d'un fichier verrouillé en lecture seule (aucun partage). Le verrou doit arrêter le lecteur natif
+    (PowerShell). Si la lecture est réellement impossible pour tous les lecteurs du garde, le refus attribuable est
+    exigé (verdict_illisible, jamais assoupli). Si Git Bash lit malgré le verrou (privilège de sauvegarde sur le
+    runner), le garde peut valider, mais seulement une copie identique octet pour octet à la source, ou refuser de
+    façon attribuable ; l'acceptation n'est jamais imposée."""
+    if not avant or not all(v is True for v in avant.values()):
+        return False, 'sonde inopérante : chemin non lisible avant la restriction'
+    if set(pendant) != set(avant):
+        return False, 'préparation : précondition non relevée'
+    if pendant.get('powershell') is not False:
+        return False, 'préparation : verrou sans effet établi pour le lecteur natif (PowerShell)'
+    if all(v is False for v in pendant.values()):
+        return verdict_illisible(avant, pendant, code, sortie, valide, motif)
+    if pendant.get('git-bash') is not True:
+        return False, 'préparation : lecture par Git Bash indéterminée'
+    if valide or code == 0:
+        if type(code) is int and code == 0 and valide and identique is True:
+            return True, 'lu par le garde malgré le verrou (privilège de sauvegarde) : copie validée identique octet pour octet'
+        return False, f'défaillance du garde : validation sans copie identique à la source (code {code}, identique : {identique})'
+    if refus_effectif(code, sortie, motif):
+        return True, f'refus attribuable à la lecture (code {code})'
+    return False, f'garde : refus (code {code}) non attribuable à la lecture'
+
+
+def eprouver_illisible(libelle, restriction, sonder, garde, valide, motif, diag, identique=None):
     """Déroulé d'un cas de lecture impossible, indépendant du système (éprouvé sous Linux avec des doubles).
-    restriction : appliquer(), lever() → bool, sans_sauvegarde ; sonder(contexte) → ({lecteur : lisible},
-    {lecteur : erreur}) ; garde(contexte) → (code, sortie) ; valide() → dossier validé présent.
-    Renvoie [(réussi, libellé)] : refus du garde, puis levée de la restriction (toujours tentée, en finally)."""
+    restriction : appliquer(), lever() → bool, sans_sauvegarde, et facultativement lecture_toleree (verrou en
+    lecture : voir verdict_verrou_lecture) et diagnostics (lignes affichées après la levée) ; sonder(contexte) →
+    ({lecteur : lisible}, {lecteur : erreur}) ; garde(contexte) → (code, sortie) ; valide() → dossier validé présent ;
+    identique() → copie déposée identique à la source (True, False ou None).
+    Renvoie [(réussi, libellé)] : issue du garde, puis levée de la restriction (toujours tentée, en finally)."""
     contexte = 'sans-sauvegarde' if restriction.sans_sauvegarde else 'workflow'
+    autre = 'workflow' if contexte != 'workflow' else 'sans-sauvegarde'
+    tolere = getattr(restriction, 'lecture_toleree', False) is True
 
     def relever(c):  # sonde en erreur : relevé vide, qui ne peut établir aucune précondition
         try:
@@ -1852,12 +2113,11 @@ def eprouver_illisible(libelle, restriction, sonder, garde, valide, motif, diag)
             return {}, {'sonde': type(e).__name__}
 
     avant, e_avant = relever(contexte)
-    pendant, e_pendant, temoin_workflow, code, sortie, erreur, leve = {}, {}, None, None, '', None, False
+    pendant, e_pendant, temoin_autre, code, sortie, erreur, leve = {}, {}, None, None, '', None, False
     try:
         restriction.appliquer()
         pendant, e_pendant = relever(contexte)
-        if contexte != 'workflow':  # diagnostic : le même chemin pour le garde tel que lancé par le workflow
-            temoin_workflow = relever('workflow')
+        temoin_autre = relever(autre)  # diagnostic : le même chemin dans l'autre contexte de privilèges
         code, sortie = garde(contexte)
     except Exception as e:  # préparation ou exécution impossible : jamais une réussite
         erreur = type(e).__name__
@@ -1870,25 +2130,47 @@ def eprouver_illisible(libelle, restriction, sonder, garde, valide, motif, diag)
     present = valide()
     if erreur:
         ok, cause = False, f'préparation ou exécution impossible ({erreur})'
+    elif tolere:
+        try:
+            pareil = identique() if identique else None
+        except Exception:
+            pareil = None
+        ok, cause = verdict_verrou_lecture(avant, pendant, code, sortie, present, motif, pareil)
     else:
         ok, cause = verdict_illisible(avant, pendant, code, sortie, present, motif)
     diag(f'{libelle} : {CONTEXTES[contexte]}')
     diag(f'  précondition avant : {resume_sonde(avant, e_avant)}')
     diag(f'  précondition pendant : {resume_sonde(pendant, e_pendant)}')
-    if temoin_workflow:
-        diag(f'  même chemin, garde lancé comme dans le workflow : {resume_sonde(*temoin_workflow)}')
+    if temoin_autre:
+        diag(f'  même chemin, {CONTEXTES[autre]} : {resume_sonde(*temoin_autre)}')
     diag(f'  garde : code {code}, dossier validé {"présent" if present else "absent"}')
     for ligne in (sortie or '').splitlines()[:20]:
         diag('  | ' + ligne)
+    for ligne in list(getattr(restriction, 'diagnostics', None) or [])[:40]:
+        diag('  ' + str(ligne))
     diag(f'  levée de la restriction : {"réussie" if leve else "en échec"} ; après : {resume_sonde(apres, e_apres)}')
     retabli = leve and bool(apres) and set(apres) == set(avant) and all(v is True for v in apres.values())
-    return [(ok, f'garde (Windows) : {libelle} → refusé, dossier validé absent ({cause})'),
+    attendu = 'refus attribuable, ou copie validée identique octet pour octet' if tolere else 'refusé, dossier validé absent'
+    return [(ok, f'garde (Windows) : {libelle} → {attendu} ({cause})'),
             (retabli, f'garde (Windows) : {libelle} → restriction levée (finally), chemin de nouveau lisible')]
 
 
 def retirer_privileges_sauvegarde():
     """Retire SeBackupPrivilege et SeRestorePrivilege du jeton de ce processus : définitif pour lui et ses enfants
     (le runtime MSYS2 ne peut plus les activer). OSError en cas d'échec."""
+    ajuster_privileges_sauvegarde(0x00000004)  # SE_PRIVILEGE_REMOVED
+
+
+def activer_privileges_sauvegarde():
+    """Active SeBackupPrivilege et SeRestorePrivilege dans le jeton de ce processus (les témoins) s'il les porte, pour
+    lire et restaurer les descripteurs sans dépendre de l'héritage depuis Git Bash. → état lisible, pour diagnostic."""
+    absents = ajuster_privileges_sauvegarde(0x00000002)  # SE_PRIVILEGE_ENABLED
+    return ', '.join(f'{p} {"absent du jeton" if p in absents else "activé"}' for p in PRIVILEGES_SAUVEGARDE)
+
+
+def ajuster_privileges_sauvegarde(attribut):
+    """Applique attribut (retrait ou activation) aux deux privilèges de sauvegarde du jeton de ce processus.
+    → privilèges absents du jeton (code 1300). OSError pour toute autre erreur."""
     import ctypes
     from ctypes import wintypes
 
@@ -1912,19 +2194,24 @@ def retirer_privileges_sauvegarde():
     jeton = wintypes.HANDLE()
     if not a32.OpenProcessToken(k32.GetCurrentProcess(), 0x0020 | 0x0008, ctypes.byref(jeton)):  # ADJUST | QUERY
         raise ctypes.WinError(ctypes.get_last_error())
+    absents = []
     try:
         for nom in PRIVILEGES_SAUVEGARDE:
             luid = Luid()
             if not a32.LookupPrivilegeValueW(None, nom, ctypes.byref(luid)):
                 raise ctypes.WinError(ctypes.get_last_error())
-            retrait = Privileges(1, (LuidAttributs * 1)(LuidAttributs(luid, 0x00000004)))  # SE_PRIVILEGE_REMOVED
+            retrait = Privileges(1, (LuidAttributs * 1)(LuidAttributs(luid, attribut)))
             ctypes.set_last_error(0)
             if not a32.AdjustTokenPrivileges(jeton, False, ctypes.byref(retrait), 0, None, None):
                 raise ctypes.WinError(ctypes.get_last_error())
-            if ctypes.get_last_error() not in (0, 1300):  # 1300 : privilège absent du jeton, donc déjà retiré
-                raise ctypes.WinError(ctypes.get_last_error())
+            erreur = ctypes.get_last_error()
+            if erreur == 1300:  # privilège absent du jeton : déjà retiré, ou impossible à activer
+                absents.append(nom)
+            elif erreur:
+                raise ctypes.WinError(erreur)
     finally:
         k32.CloseHandle(jeton)
+    return absents
 
 
 def verifier_absence(sortie):
@@ -2007,9 +2294,169 @@ def sans_sauvegarde(args, systeme=None, retirer=None, lister=None, executer=None
     return (executer or executer_borne)(cmd, delai)
 
 
-def verrou_exclusif(chemin, dossier, essais=50):
-    """Ouvre chemin en lecture sans aucun partage et tient le descripteur : toute autre ouverture en lecture échoue
-    (violation de partage), quels que soient les privilèges. Renvoie la fonction de libération (True si libéré)."""
+def dans_racine(chemin, racine):
+    """chemin strictement sous racine (fixtures des témoins), sans tenir compte de la casse sous Windows."""
+    c, r = os.path.normcase(os.path.abspath(chemin)), os.path.normcase(os.path.abspath(racine))
+    return c.startswith(r.rstrip('\\/') + os.sep)
+
+
+def enumerer_objets(chemin, marcher=os.walk):
+    """chemin et tous ses descendants, dans un ordre stable ; toute erreur d'énumération est bloquante (OSError) :
+    jamais de sauvegarde partielle."""
+    liste = [chemin]
+    if os.path.isdir(chemin):
+        def bloquer(erreur):
+            raise erreur
+        for d, ds, fs in marcher(chemin, onerror=bloquer):
+            liste += [os.path.join(d, x) for x in sorted(ds) + sorted(fs)]
+    return liste
+
+
+def nom_fixture(chemin, racine):
+    return os.path.relpath(chemin, racine) if dans_racine(chemin, racine) else '‹hors fixtures›'
+
+
+def restaurer_descripteurs(origine, lire, ecrire, racine):
+    """Restaure chaque descripteur sauvegardé {chemin : SDDL de la DACL}, dossiers d'abord, en tentant chaque objet,
+    puis vérifie que chacun relu est identique à l'original. Tout chemin hors des fixtures est refusé (rien n'est
+    écrit). → (réussi, lignes de diagnostic). Ne lève pas."""
+    objets = sorted(origine, key=lambda x: os.path.normpath(x).count(os.sep))
+    if not objets or not all(dans_racine(x, racine) for x in objets):
+        return False, ['restauration refusée : objet hors des fixtures des témoins (rien n\'est écrit)']
+    ok, lignes = True, []
+    for chemin in objets:
+        try:
+            ecrire(chemin, origine[chemin])
+        except Exception as e:
+            ok = False
+            lignes.append(f'restauration de {nom_fixture(chemin, racine)} : échec ({type(e).__name__} {getattr(e, "winerror", "")})')
+    for chemin in objets:
+        try:
+            relu = lire(chemin)
+        except Exception as e:
+            relu = f'illisible ({type(e).__name__})'
+        if relu != origine[chemin]:
+            ok = False
+            lignes.append(f'descripteur non restauré {nom_fixture(chemin, racine)} : attendu {origine[chemin]} ; relu {relu}')
+        else:
+            lignes.append(f'descripteur restauré à l\'identique {nom_fixture(chemin, racine)}')
+    return ok, lignes
+
+
+def sortie_outil(r):
+    """Sortie d'un outil Windows (page de code OEM) pour diagnostic : octets non ASCII rendus visibles, une ligne."""
+    texte = (r.stdout + b' ' + r.stderr).decode('ascii', 'backslashreplace')
+    return ' / '.join(l.strip() for l in texte.splitlines() if l.strip())[:400]
+
+
+def _api_securite():
+    import ctypes
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    a32 = ctypes.WinDLL('advapi32', use_last_error=True)
+    pp = ctypes.POINTER(ctypes.c_void_p)
+    k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                                wintypes.DWORD, wintypes.HANDLE]
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    k32.LocalFree.argtypes = [ctypes.c_void_p]
+    k32.LocalFree.restype = ctypes.c_void_p
+    a32.GetSecurityInfo.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.DWORD, pp, pp, pp, pp, pp]
+    a32.GetSecurityInfo.restype = wintypes.DWORD
+    a32.SetSecurityInfo.argtypes = [wintypes.HANDLE, ctypes.c_int, wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p,
+                                    ctypes.c_void_p, ctypes.c_void_p]
+    a32.SetSecurityInfo.restype = wintypes.DWORD
+    a32.ConvertSecurityDescriptorToStringSecurityDescriptorW.argtypes = [ctypes.c_void_p, wintypes.DWORD, wintypes.DWORD,
+                                                                        pp, ctypes.POINTER(wintypes.ULONG)]
+    a32.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, pp,
+                                                                        ctypes.POINTER(wintypes.ULONG)]
+    a32.GetSecurityDescriptorDacl.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.BOOL), pp, ctypes.POINTER(wintypes.BOOL)]
+    a32.GetSecurityDescriptorControl.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.WORD), ctypes.POINTER(wintypes.DWORD)]
+    return ctypes, wintypes, k32, a32
+
+
+def _ouvrir_securite(api, chemin, acces):
+    """Descripteur de fichier ou de dossier en intention de sauvegarde (privilèges de sauvegarde et de restauration
+    pris en compte s'ils sont actifs), partage total."""
+    ctypes, wintypes, k32, _ = api
+    h = k32.CreateFileW(chemin, acces, 7, None, 3, 0x02000000, None)  # OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS
+    if h in (None, wintypes.HANDLE(-1).value):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return h
+
+
+def lire_dacl(chemin, infos=0x4):
+    """SDDL du descripteur de chemin (par défaut, DACL et ses bits de contrôle : protégée, auto-héritée), lu par
+    GetSecurityInfo sur un descripteur ouvert en intention de sauvegarde (READ_CONTROL)."""
+    api = _api_securite()
+    ctypes, _, k32, a32 = api
+    h = _ouvrir_securite(api, chemin, 0x00020000)  # READ_CONTROL
+    sd, texte = ctypes.c_void_p(), ctypes.c_void_p()
+    try:
+        erreur = a32.GetSecurityInfo(h, 1, infos, None, None, None, None, ctypes.byref(sd))  # SE_FILE_OBJECT
+        if erreur:
+            raise ctypes.WinError(erreur)
+        if not a32.ConvertSecurityDescriptorToStringSecurityDescriptorW(sd, 1, infos, ctypes.byref(texte), None):
+            raise ctypes.WinError(ctypes.get_last_error())
+        return ctypes.wstring_at(texte.value)
+    finally:
+        if texte.value:
+            k32.LocalFree(texte)
+        if sd.value:
+            k32.LocalFree(sd)
+        k32.CloseHandle(h)
+
+
+def lire_descripteur_diag(chemin):
+    try:
+        return lire_dacl(chemin, 0x1 | 0x4)  # propriétaire et DACL
+    except Exception as e:
+        return f'illisible ({type(e).__name__} {getattr(e, "winerror", "")})'
+
+
+def ecrire_dacl(chemin, sddl):
+    """Restaure la DACL sauvegardée par SetSecurityInfo (déconseillé pour les fichiers : SetKernelObjectSecurity),
+    avec maîtrise de l'héritage : DACL protégée si elle l'était, sinon non protégée (les ACE héritées sont alors
+    recalculées depuis le parent, déjà restauré). Descripteur ouvert en intention de sauvegarde (WRITE_DAC)."""
+    api = _api_securite()
+    ctypes, wintypes, k32, a32 = api
+    sd = ctypes.c_void_p()
+    if not a32.ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, 1, ctypes.byref(sd), None):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        presente, defaut, dacl = wintypes.BOOL(), wintypes.BOOL(), ctypes.c_void_p()
+        if not a32.GetSecurityDescriptorDacl(sd, ctypes.byref(presente), ctypes.byref(dacl), ctypes.byref(defaut)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        if not presente:
+            raise ValueError('DACL absente du descripteur sauvegardé')
+        controle, revision = wintypes.WORD(), wintypes.DWORD()
+        if not a32.GetSecurityDescriptorControl(sd, ctypes.byref(controle), ctypes.byref(revision)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        heritage = 0x80000000 if controle.value & 0x1000 else 0x20000000  # (UN)PROTECTED_DACL_SECURITY_INFORMATION
+        h = _ouvrir_securite(api, chemin, 0x00040000 | 0x00020000)  # WRITE_DAC | READ_CONTROL
+        try:
+            erreur = a32.SetSecurityInfo(h, 1, 0x4 | heritage, None, None, dacl, None)
+            if erreur:
+                raise ctypes.WinError(erreur)
+        finally:
+            k32.CloseHandle(h)
+    finally:
+        k32.LocalFree(sd)
+
+
+def octets_identiques(source, copie):
+    """Copie déposée identique octet pour octet à la source : True, False, ou None si l'une est illisible."""
+    try:
+        with open(source, 'rb') as a, open(copie, 'rb') as b:
+            return a.read() == b.read()
+    except OSError:
+        return None
+
+
+def verrou_exclusif(chemin, dossier, essais=50, ecriture=False):
+    """Ouvre chemin sans aucun partage, en lecture (ou en lecture et écriture), et tient le descripteur. Sur le
+    runner, l'intention de sauvegarde de Git Bash passe un détenteur qui ne fait que lire, pas un détenteur qui
+    écrit (recette nº 6). Renvoie la fonction de libération (True si libéré)."""
     import ctypes
     import time
     from ctypes import wintypes
@@ -2021,7 +2468,8 @@ def verrou_exclusif(chemin, dossier, essais=50):
     invalide = wintypes.HANDLE(-1).value
     erreur = 0
     for _ in range(essais):  # un analyseur peut tenir un instant le fichier qui vient d'être écrit
-        h = k32.CreateFileW(chemin, 0x80000000, 0, None, 3, 0x02000000 if dossier else 0x80, None)  # GENERIC_READ,
+        acces = 0xC0000000 if ecriture else 0x80000000  # GENERIC_READ (| GENERIC_WRITE)
+        h = k32.CreateFileW(chemin, acces, 0, None, 3, 0x02000000 if dossier else 0x80, None)
         if h not in (None, invalide):  # aucun partage, OPEN_EXISTING, BACKUP_SEMANTICS (dossier) ou NORMAL
             return lambda: bool(k32.CloseHandle(h))
         erreur = ctypes.get_last_error()
@@ -2032,31 +2480,57 @@ def verrou_exclusif(chemin, dossier, essais=50):
 
 
 class RefusAcl:
-    """ACL de refus pour le compte du jeton (désigné par son SID), posée et levée par icacls (System32)."""
+    """ACL de refus pour le compte du jeton (désigné par son SID), posée par icacls (System32). Levée par
+    restauration exacte des descripteurs sauvegardés avant le refus (l'objet et ses descendants, que l'héritage a
+    pu toucher), puis vérification ; limitée aux fixtures des témoins (racine). icacls /remove:d échouait (recette
+    nº 6)."""
     sans_sauvegarde = True  # sous Git Bash élevé, SeBackupPrivilege lit à travers toute ACL
 
-    def __init__(self, chemin, droits, sid):
-        self.chemin, self.droits, self.sid = chemin, droits, sid
+    def __init__(self, chemin, droits, sid, racine):
+        self.chemin, self.droits, self.sid, self.racine = chemin, droits, sid, racine
         self.icacls = os.path.join(w.racine_systeme(), 'System32', 'icacls.exe')
+        self.origine, self.diagnostics = {}, []
+
+    def objets(self):
+        return enumerer_objets(self.chemin)
 
     def appliquer(self):
-        subprocess.run([self.icacls, self.chemin, '/deny', f'*{self.sid}:{self.droits}'], check=True,
-                       capture_output=True, timeout=60)
+        objets = self.objets()  # liste figée avant le refus ; toute erreur d'énumération est bloquante
+        if not all(dans_racine(p, self.racine) for p in objets):
+            raise ValueError('restriction hors des fixtures des témoins')
+        origine = {p: lire_dacl(p) for p in objets}  # sauvegarde complète exigée avant toute pose du refus
+        self.origine = origine
+        for p in objets:
+            self.diagnostics.append(f'descripteur initial {nom_fixture(p, self.racine)} : {lire_descripteur_diag(p)}')
+        r = subprocess.run([self.icacls, self.chemin, '/deny', f'*{self.sid}:{self.droits}'], capture_output=True,
+                           timeout=60)
+        self.diagnostics.append(f'icacls /deny : code {r.returncode} : {sortie_outil(r)}')
+        for p in objets:
+            self.diagnostics.append(f'descripteur pendant {nom_fixture(p, self.racine)} : {lire_descripteur_diag(p)}')
+        if r.returncode:
+            raise OSError(f'icacls /deny : code {r.returncode}')
 
-    def lever(self):  # sans effet si aucune entrée de refus n'a été posée
-        return subprocess.run([self.icacls, self.chemin, '/remove:d', f'*{self.sid}'], capture_output=True,
-                              timeout=60).returncode == 0
+    def lever(self):  # rien à restaurer si aucune sauvegarde (refus jamais posé)
+        if not self.origine:
+            return True
+        self.diagnostics.append('privilèges du processus qui restaure : ' + activer_privileges_sauvegarde())
+        ok, lignes = restaurer_descripteurs(self.origine, lire_dacl, ecrire_dacl, self.racine)
+        self.diagnostics += lignes
+        return ok
 
 
 class Verrou:
-    """Ouverture exclusive tenue par le processus des témoins (cas réel : journal tenu ouvert par l'application)."""
-    sans_sauvegarde = False  # aucun privilège ne lève un verrou : garde lancé exactement comme dans le workflow
+    """Ouverture exclusive tenue par le processus des témoins (cas réel : journal tenu ouvert par l'application).
+    Fichier tenu en lecture seule : Git Bash peut le lire (intention de sauvegarde) ; la lecture est alors tolérée
+    (verdict_verrou_lecture : copie validée identique, ou refus attribuable)."""
+    sans_sauvegarde = False  # garde lancé exactement comme dans le workflow ; l'autre contexte est sondé pour comparer
 
-    def __init__(self, chemin, dossier):
-        self.chemin, self.dossier, self.liberer = chemin, dossier, None
+    def __init__(self, chemin, dossier, ecriture=False):
+        self.chemin, self.dossier, self.ecriture, self.liberer = chemin, dossier, ecriture, None
+        self.lecture_toleree = not dossier and not ecriture
 
     def appliquer(self):
-        self.liberer = verrou_exclusif(self.chemin, self.dossier)
+        self.liberer = verrou_exclusif(self.chemin, self.dossier, ecriture=self.ecriture)
 
     def lever(self):
         return self.liberer() if self.liberer else True
@@ -2142,8 +2616,10 @@ def temoins_garde_windows(tmp):
         return
     n = [0]
 
-    def diag(texte):  # dossier temporaire (profil du compte) abrégé en ‹tmp›
-        for ligne in diagnostic(texte.replace(tmp, '‹tmp›')).splitlines():
+    variantes = variantes_tmp(tmp, *formes_windows(tmp))
+
+    def diag(texte):  # dossier temporaire (profil du compte), sous toutes ses formes, abrégé en ‹tmp›
+        for ligne in diagnostic(masquer_tmp(texte, variantes)).splitlines():
             print('diag   ' + ligne, flush=True)
 
     whoami = os.path.join(w.racine_systeme(), 'System32', 'whoami.exe')
@@ -2207,10 +2683,12 @@ def temoins_garde_windows(tmp):
             os.makedirs(cible)
             with open(os.path.join(cible, 'a.png'), 'w') as f:
                 f.write('x')
+        copie = os.path.join(dest, 'illisible.log')
         for ok, texte in eprouver_illisible(
                 libelle, fabrique(cible), lambda c: sonder_windows(bash, cible, nature, c),
                 lambda c: lancer(prefixe(c, 300) + [bash, GARDE, src, dest], timeout=300 + MARGE),
-                lambda: os.path.exists(dest), motif, diag):
+                lambda: os.path.exists(dest), motif, diag,
+                identique=(lambda: octets_identiques(cible, copie)) if nature == 'fichier' else None):
             temoin(ok, texte)
 
     def dehors():
@@ -2234,15 +2712,16 @@ def temoins_garde_windows(tmp):
         with open(os.path.join(src, 'SERVEUR.KEY'), 'w') as f:
             f.write('anodin\n')
 
-    lecture, parcours, lien = "erreur de lecture pendant l'inspection", 'parcours', 'non inspectable'
+    lecture, parcours, lien = 'erreur de lecture', 'parcours', 'non inspectable'  # lecture : inspection ou copie
     cas('dossier propre (espaces, Unicode)', lambda s: None, accepte=True)
     cas('dossier propre, garde sans privilège de sauvegarde', lambda s: None, accepte=True, contexte='sans-sauvegarde')
     cas('lien symbolique vers un fichier extérieur', lien_fichier, motif=lien)
     cas('lien symbolique vers un dossier extérieur', lien_dossier, motif=lien)
     cas('jonction vers un dossier extérieur', jonction, motif=lien)
-    illisible('fichier illisible (accès refusé par ACL)', 'fichier', lambda c: RefusAcl(c, '(R)', sid), lecture)
-    illisible('dossier illisible (accès refusé par ACL)', 'dossier', lambda c: RefusAcl(c, '(OI)(CI)(RX)', sid), parcours)
-    illisible('fichier verrouillé (ouverture exclusive)', 'fichier', lambda c: Verrou(c, False), lecture)
+    illisible('fichier illisible (accès refusé par ACL)', 'fichier', lambda c: RefusAcl(c, '(R)', sid, tmp), lecture)
+    illisible('dossier illisible (accès refusé par ACL)', 'dossier', lambda c: RefusAcl(c, '(OI)(CI)(RX)', sid, tmp), parcours)
+    illisible('fichier verrouillé en écriture (ouverture exclusive)', 'fichier', lambda c: Verrou(c, False, ecriture=True), lecture)
+    illisible('fichier verrouillé en lecture (ouverture exclusive)', 'fichier', lambda c: Verrou(c, False), lecture)
     illisible('dossier verrouillé (ouverture exclusive)', 'dossier', lambda c: Verrou(c, True), parcours)
     cas('fichier de clé en majuscules (SERVEUR.KEY)', nom_majuscules, motif='fichier de clé')
 
@@ -2279,6 +2758,7 @@ def main():
             temoins_extraction_plan()
             temoins_encodage(tmp)
             temoins_lecture_impossible(tmp)
+            temoins_recette6(tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print(f'\ntémoins : {sum(resultats)}/{len(resultats)} réussis')

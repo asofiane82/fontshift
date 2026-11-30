@@ -1159,3 +1159,37 @@ Recette nº 5, 30 novembre 2026, sur `f636c71`, prévalidation Windows seule (ru
   des sondes) ; 198 mutations distinctes détectées au total depuis le lot 6B.1 (196 au correctif nº 4, plus 2), sans
   rejeu intégral ; pyflakes ; contrôle de confidentialité. Workflow, garde et application inchangés. Prochaine
   étape : relancer la campagne en prévalidation seule.
+
+## Lot 6B.2a : recette GitHub nº 6 (`3df26f2`), incident et correctif
+
+Recette nº 6, 30 novembre 2026, sur `3df26f2`, prévalidation Windows seule (run 46427786559, job 141879397240) :
+plan Ubuntu 383 sur 383 ; prévalidation 11 sur 14, en 30 secondes, sans aucune compilation. Acquis : privilèges de
+sauvegarde effectivement retirés par le lanceur ; refus attribuables par ACL (fichier et dossier) ; verrou de
+dossier refusé puis levé.
+- Levée des ACL en échec : `icacls /remove:d` échouait, refus resté en place. Cause exacte non relevée (sortie
+  d'icacls non capturée) ; hypothèse principale : icacls ne peut plus rouvrir l'objet après son propre refus
+  (READ_CONTROL, SYNCHRONIZE). Correctif : refus toujours posé par icacls ; objet et descendants énumérés (toute
+  erreur d'énumération bloquante) et leurs DACL sauvegardées en entier avant toute pose ; levée par restauration exacte
+  (`SetSecurityInfo` sur un descripteur ouvert en intention de sauvegarde, héritage maîtrisé, privilèges activés
+  explicitement, fixtures des témoins seulement), vérifiée par relecture identique puis par les sondes ; diagnostics
+  masqués (descripteurs, sortie d'icacls, privilèges du processus qui restaure).
+- Verrou de fichier lu par Git Bash : le runtime MSYS2 ouvre en lecture avec l'intention de sauvegarde et un partage
+  total, sans traitement de la violation de partage ; sur le runner, Windows laisse passer un détenteur qui ne fait
+  que lire, pas un détenteur qui écrit (observation publiée concordante). Aucune fuite : le garde avait réellement lu,
+  inspecté puis copié le contenu. Nouveau témoin de verrou en écriture (refus exigé) ; verrou en lecture conservé
+  (copie validée identique octet pour octet, ou refus attribuable ; refus exigé si la lecture est réellement
+  impossible) ; les deux contextes de privilèges sont comparés en diagnostic.
+- Garde : décalage possible entre l'inspection de la source et sa copie. Désormais : structure de la source
+  contrôlée (aucun lien copié), copie dans un dossier neuf et privé à côté du dossier validé, inspection complète de
+  cette copie (refus immédiat si sa structure est invalide), validation de cette seule copie ; toute erreur est un refus
+  explicite, sans dossier validé, et la copie privée est supprimée. Aucun contrôle natif supplémentaire.
+- Masquage : 9 occurrences du dossier temporaire restées en clair (formes longue et 8.3, séparateurs doublés).
+  Désormais motif de préfixe, et variantes littérales longue et courte (dont le nom court du dossier), séparateurs et
+  forme MSYS.
+- Contrôles : témoins 411 sur 411 sous root et 411 sur 411 sous un compte non-root (mêmes témoins) ; 16 témoins
+  Windows en prévalidation, éprouvés en simulation (16 sur 16 avec un verrou réellement bloquant ; garde affaibli,
+  garde qui valide l'illisible ou garde hors délai : échecs attendus) ; 22 mutations nouvelles, plus les mutations du
+  garde et du déroulé rejouées (sous les deux comptes pour le garde), toutes détectées ; 220 mutations distinctes
+  détectées au total depuis le lot 6B.1, sans rejeu intégral ; ShellCheck, pyflakes, contrôle de confidentialité.
+  Workflow et application inchangés. Non éprouvés hors d'un runner Windows : descripteurs de sécurité, verrou en
+  écriture, formes des chemins, `cygpath` et `mktemp` dans le garde. Prochaine étape : campagne en prévalidation seule.

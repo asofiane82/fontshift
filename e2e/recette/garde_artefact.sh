@@ -5,8 +5,13 @@
 #
 # Le dossier validé (seul chemin donné à upload-artifact) n'est créé que si le contrôle réussit ; en cas de refus il
 # n'existe pas et le dépôt, conditionné en plus à la réussite de cette étape, n'a lieu ni ne trouve de fichier.
+# Séquence (recette nº 6) : structure de la source contrôlée (aucun lien, fichier spécial ni point d'analyse n'est
+# copié), copie dans un dossier neuf et privé créé à côté du dossier validé, inspection complète de cette copie
+# (structure, contenu, noms), puis validation de cette seule copie : les octets inspectés sont les octets déposés,
+# même si la source change pendant le contrôle.
 # Toute inspection incomplète est un refus : erreur de lecture ou de parcours (code de grep différent de 0 et 1, code
-# de find non nul), lien symbolique ou fichier spécial (non inspecté par grep -r, suivi par upload-artifact).
+# de find non nul, copie en échec), lien symbolique ou fichier spécial (non inspecté par grep -r, suivi par
+# upload-artifact).
 # Noms de fichiers de clé : sans distinction de casse (systèmes de fichiers Windows et macOS).
 # Windows (Git Bash, OS=Windows_NT) : en plus, tout point d'analyse (lien symbolique, jonction, point de montage, que
 # find ne signale pas toujours) est refusé, par un parcours PowerShell qui ne les traverse pas ; toute erreur de ce
@@ -15,6 +20,13 @@
 set -euo pipefail
 SOURCE=${1:?dossier à contrôler}
 VALIDE=${2:?dossier validé}
+WINDOWS=false
+if [ "${OS:-}" = Windows_NT ] && command -v cygpath >/dev/null; then
+  WINDOWS=true
+  VALIDE=$(cygpath -u "$VALIDE")  # dirname ne reconnaît pas « \ » sous Git Bash
+elif [ "${OS:-}" = Windows_NT ]; then
+  WINDOWS=true
+fi
 rm -rf "$VALIDE"
 [ -d "$SOURCE" ] || { echo "garde : $SOURCE absent ; rien à déposer" >&2; exit 1; }
 
@@ -23,23 +35,37 @@ rm -rf "$VALIDE"
 B64=$(printf 'untrusted comment: rsign encrypted secret key' | base64 | tr -d '\n=')
 MOTIFS="PRIVATE KEY-----|encrypted secret key|RWRTY0Iy[A-Za-z0-9+/]{40,}|${B64:0:56}"
 refus=0
+COPIE_DIR=''
 LISTE=$(mktemp)
 ERREURS=$(mktemp)
-trap 'rm -f "$LISTE" "$ERREURS"; rm -rf "$VALIDE.tmp"' EXIT
-signaler() { sed "s/^/garde : $1/" "$2" >&2; }
+trap 'rm -f "$LISTE" "$ERREURS"; if [ -n "$COPIE_DIR" ]; then rm -rf "$COPIE_DIR"; fi' EXIT
+BASE=''  # copie en cours d'inspection : ses chemins sont affichés comme ceux de la source
+signaler() {
+  local ligne
+  while IFS= read -r ligne || [ -n "$ligne" ]; do
+    if [ -n "$BASE" ] && [ "${ligne#"$BASE"}" != "$ligne" ]; then ligne="$SOURCE${ligne#"$BASE"}"; fi
+    printf 'garde : %s%s\n' "$1" "$ligne" >&2
+  done < "$2"
+}
+refuser() {
+  echo "::error::garde : dépôt refusé pour $SOURCE (fichiers ci-dessus ; contenu non affiché)" >&2
+  exit 1
+}
 
-# 1. Seuls fichiers ordinaires et dossiers sont inspectables (grep -r ne suit pas les liens ; upload-artifact, si).
-code=0
-find "$SOURCE" ! -type f ! -type d >"$LISTE" 2>"$ERREURS" || code=$?
-if [ "$code" -ne 0 ]; then
-  echo "garde : parcours incomplet de $SOURCE (find, code $code)" >&2; signaler '' "$ERREURS"; refus=1
-fi
-if [ -s "$LISTE" ]; then signaler 'lien symbolique ou fichier spécial non inspectable : ' "$LISTE"; refus=1; fi
-if [ "${OS:-}" = Windows_NT ]; then
-  WSOURCE=$SOURCE
-  if command -v cygpath >/dev/null; then WSOURCE=$(cygpath -w "$SOURCE"); fi
-  # Script passé encodé (UTF-16LE, base64) : aucune interprétation des guillemets entre bash et PowerShell.
-  PARCOURS=$(cat <<'PS1'
+# Structure : seuls fichiers ordinaires et dossiers sont inspectables (grep -r ne suit pas les liens ; upload-artifact,
+# si). Sous Windows, points d'analyse en plus, par un parcours PowerShell qui ne les traverse pas.
+structure() {
+  local dossier=$1 code=0 wdossier parcours encode
+  find "$dossier" ! -type f ! -type d >"$LISTE" 2>"$ERREURS" || code=$?
+  if [ "$code" -ne 0 ]; then
+    echo "garde : parcours incomplet de $SOURCE (find, code $code)" >&2; signaler '' "$ERREURS"; refus=1
+  fi
+  if [ -s "$LISTE" ]; then signaler 'lien symbolique ou fichier spécial non inspectable : ' "$LISTE"; refus=1; fi
+  if [ "$WINDOWS" = true ]; then
+    wdossier=$dossier
+    if command -v cygpath >/dev/null; then wdossier=$(cygpath -w "$dossier"); fi
+    # Script passé encodé (UTF-16LE, base64) : aucune interprétation des guillemets entre bash et PowerShell.
+    parcours=$(cat <<'PS1'
 $ErrorActionPreference = 'Stop'; [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $racine = [IO.DirectoryInfo]::new($env:GARDE_SOURCE); $n = 0
 if (-not $racine.Exists) { [Console]::Error.WriteLine('absent : ' + $racine.FullName); exit 4 }
@@ -56,42 +82,63 @@ while ($pile.Count) {
 if ($n) { exit 3 }
 PS1
 )
-  ENCODE=$(printf '%s' "$PARCOURS" | iconv -f UTF-8 -t UTF-16LE | base64 | tr -d '\n')
-  code=0
-  GARDE_SOURCE="$WSOURCE" powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand "$ENCODE" \
-    >"$LISTE" 2>"$ERREURS" || code=$?
+    encode=$(printf '%s' "$parcours" | iconv -f UTF-8 -t UTF-16LE | base64 | tr -d '\n')
+    code=0
+    GARDE_SOURCE="$wdossier" powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand "$encode" \
+      >"$LISTE" 2>"$ERREURS" || code=$?
+    case "$code" in
+      0) ;;
+      3) signaler "point d'analyse (lien, jonction) non inspectable : " "$LISTE"; refus=1 ;;
+      *) echo "garde : parcours Windows incomplet de $SOURCE (PowerShell, code $code)" >&2; signaler '' "$ERREURS"; refus=1 ;;
+    esac
+  fi
+}
+
+# Contenu et noms. grep : 0 = motif trouvé, 1 = aucun motif et lecture complète, autre = erreur (refus, même si des
+# fichiers ont été lus : l'inspection n'est pas complète).
+contenu() {
+  local dossier=$1 code=0
+  grep -rlaE -- "$MOTIFS" "$dossier" >"$LISTE" 2>"$ERREURS" || code=$?
   case "$code" in
-    0) ;;
-    3) signaler "point d'analyse (lien, jonction) non inspectable : " "$LISTE"; refus=1 ;;
-    *) echo "garde : parcours Windows incomplet de $SOURCE (PowerShell, code $code)" >&2; signaler '' "$ERREURS"; refus=1 ;;
+    0) signaler 'matière de clé dans ' "$LISTE"; refus=1 ;;
+    1) ;;
+    *) echo "garde : erreur de lecture pendant l'inspection (grep, code $code)" >&2
+       signaler '' "$ERREURS"; signaler 'matière de clé dans ' "$LISTE"; refus=1 ;;
   esac
-fi
+  local NOMS=( -iname '*.key' -o -iname '*.p12' -o -iname '*.pfx' -o -iname '*.p8' -o -iname '*.jks' -o -iname '*.keystore'
+               -o -iname '.env' -o -iname '.env.*' -o -iname 'id_rsa*' -o -iname 'id_ed25519*' -o -iname '*.srl' )
+  code=0
+  find "$dossier" \( "${NOMS[@]}" \) >"$LISTE" 2>"$ERREURS" || code=$?
+  if [ "$code" -ne 0 ]; then
+    echo "garde : parcours incomplet de $SOURCE (find, code $code)" >&2; signaler '' "$ERREURS"; refus=1
+  fi
+  if [ -s "$LISTE" ]; then signaler 'fichier de clé ' "$LISTE"; refus=1; fi
+}
 
-# 2. Contenu. grep : 0 = motif trouvé, 1 = aucun motif et lecture complète, autre = erreur (refus, même si des
-#    fichiers ont été lus : l'inspection n'est pas complète).
-code=0
-grep -rlaE -- "$MOTIFS" "$SOURCE" >"$LISTE" 2>"$ERREURS" || code=$?
-case "$code" in
-  0) signaler 'matière de clé dans ' "$LISTE"; refus=1 ;;
-  1) ;;
-  *) echo "garde : erreur de lecture pendant l'inspection (grep, code $code)" >&2
-     signaler '' "$ERREURS"; signaler 'matière de clé dans ' "$LISTE"; refus=1 ;;
-esac
+# 1. Structure de la source : un lien ou un point d'analyse n'est jamais copié.
+structure "$SOURCE"
+[ "$refus" -eq 0 ] || refuser
 
-# 3. Noms de fichiers de clé.
-NOMS=( -iname '*.key' -o -iname '*.p12' -o -iname '*.pfx' -o -iname '*.p8' -o -iname '*.jks' -o -iname '*.keystore'
-       -o -iname '.env' -o -iname '.env.*' -o -iname 'id_rsa*' -o -iname 'id_ed25519*' -o -iname '*.srl' )
+# 2. Copie dans un dossier neuf et privé (mktemp -d, mode 700), sur le volume du dossier validé : le déplacement final
+#    est un renommage. Une copie incomplète est un refus.
+PARENT=$(dirname -- "$VALIDE")
+mkdir -p "$PARENT"
+COPIE_DIR=$(mktemp -d "$PARENT/.garde.XXXXXX")
+COPIE="$COPIE_DIR/copie"
 code=0
-find "$SOURCE" \( "${NOMS[@]}" \) >"$LISTE" 2>"$ERREURS" || code=$?
+cp -a "$SOURCE" "$COPIE" 2>"$ERREURS" || code=$?
 if [ "$code" -ne 0 ]; then
-  echo "garde : parcours incomplet de $SOURCE (find, code $code)" >&2; signaler '' "$ERREURS"; refus=1
+  echo "garde : erreur de lecture pendant la copie de $SOURCE (cp, code $code)" >&2; signaler '' "$ERREURS"; refuser
 fi
-if [ -s "$LISTE" ]; then signaler 'fichier de clé ' "$LISTE"; refus=1; fi
-if [ "$refus" -ne 0 ]; then
-  echo "::error::garde : dépôt refusé pour $SOURCE (fichiers ci-dessus ; contenu non affiché)" >&2
-  exit 1
-fi
-mkdir -p "$(dirname "$VALIDE")"
-cp -a "$SOURCE" "$VALIDE.tmp"   # lignes séparées : un échec de copie arrête le script (set -e)
-mv "$VALIDE.tmp" "$VALIDE"
-echo "garde : $SOURCE contrôlé, $(find "$VALIDE" -type f | wc -l) fichier(s) validé(s) dans $VALIDE"
+
+# 3. Inspection complète de la copie, seule déposée.
+BASE=$COPIE
+structure "$COPIE"
+[ "$refus" -eq 0 ] || refuser  # structure invalide : refus immédiat, contenu non inspecté
+contenu "$COPIE"
+BASE=''
+[ "$refus" -eq 0 ] || refuser
+
+# 4. Validation de la copie inspectée.
+mv "$COPIE" "$VALIDE"
+echo "garde : $SOURCE contrôlé (copie inspectée), $(find "$VALIDE" -type f | wc -l) fichier(s) validé(s) dans $VALIDE"

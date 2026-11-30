@@ -44,7 +44,10 @@ exécutés sur l'application installée, chacun **réussi**, **échoué**, **par
   de sauvegarde et lit à travers toute ACL (recette nº 4). Les témoins éprouvent donc le refus d'une ACL avec le garde
   lancé sans ces privilèges (`--sans-sauvegarde --delai=N` : absence prouvée par une sortie de `whoami` concluante,
   sinon code 125 sans rien exécuter ; commande bornée, 124 au-delà), et le refus d'un fichier ou dossier verrouillé
-  (ouverture exclusive) avec le garde lancé comme dans le workflow ; précondition relevée par les lecteurs du garde
+  (ouverture exclusive) avec le garde lancé comme dans le workflow. L'ACL est levée par restauration exacte des
+  descripteurs sauvegardés (SetSecurityInfo, héritage maîtrisé, fixtures des témoins seulement), vérifiée par
+  relecture. Un fichier tenu en lecture seule reste lisible par Git Bash (intention de sauvegarde) : copie validée
+  identique octet pour octet, ou refus attribuable ; tenu en écriture : refus exigé. Précondition relevée par les lecteurs du garde
   (lisible avant, illisible pendant, lisible après), établie seulement par la sonde elle-même (toute erreur
   d'exécution est indéterminée) ; refus reconnu seulement s'il est prononcé par le garde ; restriction levée en
   `finally` et contrôlée.
@@ -75,9 +78,9 @@ exécutés sur l'application installée, chacun **réussi**, **échoué**, **par
 | `nettoyage_windows.py` | Fin de job Windows, quoi qu'il arrive : autorité de recette retirée (échec si elle subsiste), journalisation de Windows Installer retirée. |
 | `exigences-windows.txt` | Selenium 4.54.0 et ses dépendances pour CPython 3.13 Windows x64, versions et empreintes. |
 | `resume.py` | Rapports JSON → tableau Markdown (`GITHUB_STEP_SUMMARY`) ; marqueur de fin, contrôles obligatoires et limites déclarées (`commun.SCENARIOS`), doublons, statuts ; verdict sur le périmètre, non couverts à part ; réussite seulement si chaque scénario attendu est réussi. |
-| `garde_artefact.sh` | Contrôle un dossier (clé PEM ou minisign, fichier de clé Tauri, fichiers de clé par leur nom, sans distinction de casse) et ne crée le dossier validé à déposer qu'en cas de succès ; refuse toute inspection incomplète (code de grep autre que 0 et 1, erreur de find, lien symbolique, fichier spécial ; sous Windows, tout point d'analyse — lien, jonction — et toute erreur du parcours PowerShell) ; noms de fichiers seulement dans ses messages. |
+| `garde_artefact.sh` | Contrôle un dossier (clé PEM ou minisign, fichier de clé Tauri, fichiers de clé par leur nom, sans distinction de casse) et ne crée le dossier validé à déposer qu'en cas de succès ; structure de la source contrôlée, copie dans un dossier neuf et privé, inspection complète de cette copie, seule validée (les octets inspectés sont les octets déposés, recette nº 6) ; refuse toute inspection incomplète (code de grep autre que 0 et 1, erreur de find, lien symbolique, fichier spécial ; sous Windows, tout point d'analyse — lien, jonction — et toute erreur du parcours PowerShell) ; noms de fichiers seulement dans ses messages. |
 | `masquer.py` | Masque toute suite de type clé et tout en-tête de clé secrète dans un texte ou des fichiers. |
-| `temoins.py` | Témoins négatifs du banc (garde, masquage, compilation simulée, conditions du workflow, plan et graphe des jobs, résumé, contrôle de publication, versions, autorité, unicité, preuve de la relance) ; lancés par le job « plan » avant toute compilation ; `--garde-windows` : gardes éprouvés sur le runner Windows (jonctions, liens, lectures impossibles par ACL et par verrou, casse, espaces, Unicode ; diagnostics masqués), dans le job de prévalidation, avant toute compilation Windows. |
+| `temoins.py` | Témoins négatifs du banc (garde, masquage, compilation simulée, conditions du workflow, plan et graphe des jobs, résumé, contrôle de publication, versions, autorité, unicité, preuve de la relance) ; lancés par le job « plan » avant toute compilation ; `--garde-windows` : gardes éprouvés sur le runner Windows (jonctions, liens, lectures impossibles par ACL et par verrous en lecture et en écriture, casse, espaces, Unicode ; diagnostics masqués), dans le job de prévalidation, avant toute compilation Windows. |
 | `../../scripts/controle-publication.py` | Avant un push : inspection de tous les commits, de chaque chemin ajouté ou modifié (même objet dédupliqué) et des nouveaux objets (fichiers supprimés ensuite compris), sans afficher de valeur. |
 
 Dossier de travail : `RECETTE_DIR`, sinon `$RUNNER_TEMP/fontshift-recette`, sinon `/tmp/fontshift-recette`.
