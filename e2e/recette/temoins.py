@@ -36,6 +36,7 @@ qu'aucune valeur n'apparaît dans la sortie. Aucune compilation, aucun réseau, 
                                                      casse, espaces et Unicode ; rien d'autre)
 """
 import base64
+import csv
 import json
 import os
 import re
@@ -334,21 +335,28 @@ def temoins_workflow():
                         'a réussi sur le même dossier (refusé pour échec, saut ou annulation du garde)')
     temoin(depots == 7, f'workflow : {depots} dépôts d\'artefacts (Linux et Windows), tous contrôlés')
     entrees = declencheurs['workflow_dispatch']['inputs']
-    temoin(set(entrees) == {'deb_pkexec', 'deb_sudo', 'appimage', 'windows_nsis', 'windows_msi'}
-           and all(e.get('type') == 'boolean' and e.get('default') is False for e in entrees.values()),
-           'workflow : cinq cases (Linux et Windows), toutes décochées par défaut')
+    noms_cases = ('deb_pkexec', 'deb_sudo', 'appimage', 'windows_nsis', 'windows_msi', 'windows_prevalidation')
+    temoin(set(entrees) == set(noms_cases) and all(e.get('type') == 'boolean' and e.get('default') is False for e in entrees.values()),
+           'workflow : six cases (Linux, Windows, prévalidation Windows), toutes décochées par défaut')
+    temoin('ne valide pas la recette native' in entrees.get('windows_prevalidation', {}).get('description', '')
+           and 'Une prévalidation réussie ne valide pas la recette native' in re.sub(r'\n#\s*', ' ', texte.split('\non:')[0])
+           and 'ne valide pas la recette native' in open(os.path.join(ICI, 'LISEZMOI.md'), encoding='utf-8').read(),
+           'workflow : une prévalidation réussie ne valide pas la recette native (case, en-tête du workflow, LISEZMOI)')
 
-    # Plan : sorties pour chaque sélection, campagne vide refusée.
+    # Plan : sorties pour chaque sélection, campagne vide refusée, prévalidation obligatoire avant toute compilation Windows.
     plan = next(e for e in w['jobs']['plan']['steps'] if e.get('id') == 'plan')
-    cles = ('DEB_PKEXEC', 'DEB_SUDO', 'APPIMAGE', 'WINDOWS_NSIS', 'WINDOWS_MSI')
+    cles = ('DEB_PKEXEC', 'DEB_SUDO', 'APPIMAGE', 'WINDOWS_NSIS', 'WINDOWS_MSI', 'WINDOWS_PREVALIDATION')
     selections = [
-        ((0, 0, 0, 0, 0), None),
-        ((1, 0, 0, 0, 0), ('["pkexec"]', 'linux-deb-pkexec', 'true', '[]')),
-        ((1, 1, 1, 0, 0), ('["pkexec","sudo"]', 'linux-deb-pkexec,linux-deb-sudo,linux-appimage', 'true', '[]')),
-        ((0, 0, 1, 0, 0), ('[]', 'linux-appimage', 'true', '[]')),
-        ((0, 0, 0, 1, 0), ('[]', 'windows-nsis', 'false', '["nsis"]')),
-        ((0, 0, 0, 1, 1), ('[]', 'windows-nsis,windows-msi', 'false', '["nsis","msi"]')),
-        ((1, 0, 0, 0, 1), ('["pkexec"]', 'linux-deb-pkexec,windows-msi', 'true', '["msi"]')),
+        ((0, 0, 0, 0, 0, 0), None),
+        ((0, 0, 0, 0, 0, 1), ('[]', '', 'false', '[]', 'true')),
+        ((1, 0, 0, 0, 0, 0), ('["pkexec"]', 'linux-deb-pkexec', 'true', '[]', 'false')),
+        ((1, 1, 1, 0, 0, 0), ('["pkexec","sudo"]', 'linux-deb-pkexec,linux-deb-sudo,linux-appimage', 'true', '[]', 'false')),
+        ((0, 0, 1, 0, 0, 0), ('[]', 'linux-appimage', 'true', '[]', 'false')),
+        ((0, 0, 0, 1, 0, 0), ('[]', 'windows-nsis', 'false', '["nsis"]', 'true')),
+        ((0, 0, 0, 1, 1, 0), ('[]', 'windows-nsis,windows-msi', 'false', '["nsis","msi"]', 'true')),
+        ((0, 0, 0, 1, 1, 1), ('[]', 'windows-nsis,windows-msi', 'false', '["nsis","msi"]', 'true')),
+        ((1, 0, 0, 0, 1, 0), ('["pkexec"]', 'linux-deb-pkexec,windows-msi', 'true', '["msi"]', 'true')),
+        ((1, 0, 0, 0, 0, 1), ('["pkexec"]', 'linux-deb-pkexec', 'true', '[]', 'true')),
     ]
     def executer_plan(selection):
         sortie = tempfile.NamedTemporaryFile(delete=False).name
@@ -363,12 +371,13 @@ def temoins_workflow():
         if attendu is None:
             temoin(code != 0 and 'aucun scénario' in texte_plan and not produit, 'plan : aucune case cochée → campagne refusée')
             continue
-        obtenu = tuple(produit.get(k) for k in ('voies', 'attendus', 'linux', 'windows'))
-        temoin(code == 0 and obtenu == attendu, f'plan : sélection {selection} → {produit.get("attendus")}, Windows {produit.get("windows")}')
+        obtenu = tuple(produit.get(k) for k in ('voies', 'attendus', 'linux', 'windows', 'prevalidation'))
+        temoin(code == 0 and obtenu == attendu, f'plan : sélection {selection} → {produit.get("attendus") or "aucun scénario"}, '
+                                                f'Windows {produit.get("windows")}, prévalidation {produit.get("prevalidation")}')
 
     # Graphe des jobs (règles de GitHub : success() implicite, job sauté si un job requis est sauté ou en échec).
     jobs = w['jobs']
-    ordre = ['plan', 'compilation-linux', 'deb', 'appimage', 'compilation-windows', 'windows', 'resume']
+    ordre = ['plan', 'prevalidation-windows', 'compilation-linux', 'deb', 'appimage', 'compilation-windows', 'windows', 'resume']
     temoin(set(jobs) == set(ordre), f'workflow : jobs {sorted(jobs)}')
     temoin(set(jobs['resume'].get('needs', [])) == set(ordre) - {'resume'}, 'workflow : le résumé attend tous les jobs')
     sans_condition = [j for j in ordre[1:-1] if not re.search(r'needs\.plan\.outputs\.\w+|inputs\.\w+', str(jobs[j].get('if', '')))]
@@ -381,42 +390,75 @@ def temoins_workflow():
             job = jobs[nom]
             needs = job.get('needs', [])
             needs = [needs] if isinstance(needs, str) else needs
-            entrees_ctx = {k: bool(v) for k, v in zip(('deb_pkexec', 'deb_sudo', 'appimage', 'windows_nsis', 'windows_msi'), choix)}
+            entrees_ctx = {k: bool(v) for k, v in zip(noms_cases, choix)}
             ok = evaluer_job(job.get('if'), {n: res[n] for n in needs}, sorties, entrees_ctx)
             res[nom] = issues.get(nom, 'success') if ok else 'skipped'
         return res
 
-    attentes = [
-        ('Windows seul (NSIS et MSI)', (0, 0, 0, 1, 1), {}, {'compilation-linux': 'skipped', 'deb': 'skipped', 'appimage': 'skipped',
-                                                            'compilation-windows': 'success', 'windows': 'success', 'resume': 'success'}),
-        ('Linux seul', (1, 1, 1, 0, 0), {}, {'compilation-linux': 'success', 'deb': 'success', 'appimage': 'success',
-                                            'compilation-windows': 'skipped', 'windows': 'skipped', 'resume': 'success'}),
-        ('AppImage seule', (0, 0, 1, 0, 0), {}, {'compilation-linux': 'success', 'deb': 'skipped', 'appimage': 'success',
-                                                'compilation-windows': 'skipped', 'windows': 'skipped', 'resume': 'success'}),
-        ('mixte', (1, 0, 0, 0, 1), {}, {'compilation-linux': 'success', 'deb': 'success', 'appimage': 'skipped',
-                                       'compilation-windows': 'success', 'windows': 'success', 'resume': 'success'}),
-        ('Windows seul, compilation Windows en échec', (0, 0, 0, 1, 0), {'compilation-windows': 'failure'},
-         {'windows': 'skipped', 'compilation-linux': 'skipped', 'resume': 'success'}),
-        ('mixte, compilation Linux en échec', (1, 0, 0, 1, 0), {'compilation-linux': 'failure'},
-         {'deb': 'skipped', 'compilation-windows': 'success', 'windows': 'success', 'resume': 'success'}),
-        ('mixte, scénario Windows en échec', (1, 0, 0, 1, 0), {'windows': 'failure'}, {'deb': 'success', 'resume': 'success'}),
-        ('campagne vide (plan en échec)', (0, 0, 0, 0, 0), {'plan': 'failure'}, {j: 'skipped' for j in ordre[1:]}),
+    pv, cw_, w_, r_ = 'prevalidation-windows', 'compilation-windows', 'windows', 'resume'
+    attentes = [  # (libellé, cases, issues imposées, issues attendues, issue de la campagne)
+        ('Windows seul (NSIS et MSI)', (0, 0, 0, 1, 1, 0), {}, {pv: 'success', 'compilation-linux': 'skipped', 'deb': 'skipped',
+                                                               'appimage': 'skipped', cw_: 'success', w_: 'success', r_: 'success'}, 'success'),
+        ('Linux seul', (1, 1, 1, 0, 0, 0), {}, {pv: 'skipped', 'compilation-linux': 'success', 'deb': 'success', 'appimage': 'success',
+                                               cw_: 'skipped', w_: 'skipped', r_: 'success'}, 'success'),
+        ('AppImage seule', (0, 0, 1, 0, 0, 0), {}, {pv: 'skipped', 'compilation-linux': 'success', 'deb': 'skipped', 'appimage': 'success',
+                                                   cw_: 'skipped', w_: 'skipped', r_: 'success'}, 'success'),
+        ('mixte', (1, 0, 0, 0, 1, 0), {}, {pv: 'success', 'compilation-linux': 'success', 'deb': 'success', 'appimage': 'skipped',
+                                          cw_: 'success', w_: 'success', r_: 'success'}, 'success'),
+        ('prévalidation seule', (0, 0, 0, 0, 0, 1), {}, {pv: 'success', 'compilation-linux': 'skipped', 'deb': 'skipped',
+                                                        'appimage': 'skipped', cw_: 'skipped', w_: 'skipped', r_: 'skipped'}, 'success'),
+        ('prévalidation seule, en échec', (0, 0, 0, 0, 0, 1), {pv: 'failure'}, {cw_: 'skipped', w_: 'skipped', r_: 'skipped'}, 'failure'),
+        ('Linux et prévalidation', (1, 0, 0, 0, 0, 1), {}, {pv: 'success', 'compilation-linux': 'success', 'deb': 'success',
+                                                           cw_: 'skipped', w_: 'skipped', r_: 'success'}, 'success'),
+        ('Windows seul, prévalidation en échec', (0, 0, 0, 1, 0, 0), {pv: 'failure'}, {cw_: 'skipped', w_: 'skipped', r_: 'success'}, 'failure'),
+        ('Windows seul, prévalidation annulée', (0, 0, 0, 1, 0, 0), {pv: 'cancelled'}, {cw_: 'skipped', w_: 'skipped'}, 'failure'),
+        ('mixte, prévalidation en échec', (1, 0, 0, 0, 1, 0), {pv: 'failure'}, {'compilation-linux': 'success', 'deb': 'success',
+                                                                               cw_: 'skipped', w_: 'skipped', r_: 'success'}, 'failure'),
+        ('Windows seul, compilation Windows en échec', (0, 0, 0, 1, 0, 0), {cw_: 'failure'},
+         {pv: 'success', w_: 'skipped', 'compilation-linux': 'skipped', r_: 'success'}, 'failure'),
+        ('mixte, compilation Linux en échec', (1, 0, 0, 1, 0, 0), {'compilation-linux': 'failure'},
+         {'deb': 'skipped', pv: 'success', cw_: 'success', w_: 'success', r_: 'success'}, 'failure'),
+        ('mixte, scénario Windows en échec', (1, 0, 0, 1, 0, 0), {w_: 'failure'}, {'deb': 'success', r_: 'success'}, 'failure'),
+        ('campagne vide (plan en échec)', (0, 0, 0, 0, 0, 0), {'plan': 'failure'}, {j: 'skipped' for j in ordre[1:]}, 'failure'),
     ]
-    for libelle, choix, issues, attendu in attentes:
+    for libelle, choix, issues, attendu, campagne in attentes:
         res = simuler(executer_plan(choix)[2], choix, issues)
         ecarts = {k: res[k] for k, v in attendu.items() if res[k] != v}
-        temoin(not ecarts, f'graphe des jobs : {libelle} → ' + ', '.join(f'{k} {res[k]}' for k in ordre[1:]) + (f' ; écarts {ecarts}' if ecarts else ''))
+        issue = issue_campagne(res)
+        temoin(not ecarts and issue == campagne, f'graphe des jobs : {libelle} → ' + ', '.join(f'{k} {res[k]}' for k in ordre[1:])
+               + f' ; campagne {issue}' + (f' ; écarts {ecarts}' if ecarts else ''))
 
-    # Jobs Windows : runner, ordre des étapes, nettoyage toujours exécuté, outils épinglés.
-    cw, jw = jobs['compilation-windows'], jobs['windows']
-    temoin(cw.get('runs-on') == 'windows-2025' and jw.get('runs-on') == 'windows-2025', 'workflow : jobs Windows sur windows-2025 seulement')
+    # Jobs Windows : runner, prévalidation avant toute compilation, ordre des étapes, nettoyage toujours exécuté, outils épinglés.
+    cw, jw, pw = jobs['compilation-windows'], jobs['windows'], jobs['prevalidation-windows']
+    windows_jobs = sorted(j for j, x in jobs.items() if 'windows' in str(x.get('runs-on', '')))
+    temoin(windows_jobs == ['compilation-windows', 'prevalidation-windows', 'windows']
+           and all(jobs[j].get('runs-on') == 'windows-2025' for j in windows_jobs), 'workflow : jobs Windows sur windows-2025 seulement')
+    besoins_cw = cw.get('needs', [])
+    temoin('prevalidation-windows' in besoins_cw and "needs.prevalidation-windows.result == 'success'" in str(cw.get('if', ''))
+           and not re.search(r'always\(\)|failure\(\)|cancelled\(\)', str(cw.get('if', ''))),
+           'workflow Windows : compilation seulement après une prévalidation réussie sur le même run (aucune condition always())')
+    texte_pv = yaml.safe_dump(pw, width=1000, allow_unicode=True)
+    etapes_pv = pw.get('steps', [])
+    co_pv = next((e for e in etapes_pv if 'actions/checkout' in str(e.get('uses', ''))), {})
+    tem_pv = [e for e in etapes_pv if 'temoins.py --garde-windows' in str(e.get('run', ''))]
+    interdits = [m for m in ('upload-artifact', 'download-artifact', 'actions/cache', 'setup-node', 'npm ', 'cargo', 'rustup',
+                             'compiler.sh', 'preparer.py', 'scenario_windows.py', 'secrets.', 'TAURI_SIGNING_PRIVATE', 'permissions')
+                 if m in texte_pv]
+    temoin(not interdits and str(pw.get('if', '')) == "needs.plan.outputs.prevalidation == 'true'" and pw.get('needs') == 'plan',
+           f'prévalidation Windows : sur demande ou avant toute compilation Windows ; ni compilation, ni clé, ni secret, ni artefact, ni cache {interdits or ""}')
+    temoin(co_pv.get('with', {}).get('persist-credentials') is False and co_pv.get('with', {}).get('sparse-checkout') == 'e2e/recette'
+           and any('TAURI_SIGNING_' in str(e.get('run', '')) for e in etapes_pv[:1]),
+           'prévalidation Windows : garde des variables de signature d\'abord, extraction partielle (banc seul) sans identifiants persistés')
+    temoin(isinstance(pw.get('timeout-minutes'), int) and pw['timeout-minutes'] <= 15 and len(tem_pv) == 1
+           and isinstance(tem_pv[0].get('timeout-minutes'), int) and tem_pv[0]['timeout-minutes'] <= 10,
+           'prévalidation Windows : bornée dans le temps (job 15 min au plus, témoins 10 min au plus)')
     runs = [str(e.get('run', '')) for e in jw['steps']]
     def indice(motif):
         return next((i for i, r in enumerate(runs) if motif in r), -1)
-    i_tem, i_out, i_tls, i_sc, i_net, i_gar = (indice(m) for m in ('temoins.py --garde-windows', 'exigences-windows.txt',
-                                                                    'preparer.py --tls --contraintes-nom', 'scenario_windows.py',
-                                                                    'nettoyage_windows.py', 'garde_artefact.sh'))
-    temoin(-1 < i_tem < i_out < i_tls < i_sc < i_net < i_gar, 'workflow Windows : témoins des gardes, outils, autorité, scénario, nettoyage, garde (dans cet ordre)')
+    i_out, i_tls, i_sc, i_net, i_gar = (indice(m) for m in ('exigences-windows.txt', 'preparer.py --tls --contraintes-nom',
+                                                             'scenario_windows.py', 'nettoyage_windows.py', 'garde_artefact.sh'))
+    temoin(-1 < i_out < i_tls < i_sc < i_net < i_gar and indice('temoins.py') == -1,
+           'workflow Windows : outils, autorité, scénario, nettoyage, garde (dans cet ordre) ; témoins des gardes en prévalidation')
     temoin(str(jw['steps'][i_net].get('if')) == 'always()' and str(jw['steps'][i_gar].get('if')) == 'always()',
            'workflow Windows : nettoyage de l\'autorité et garde des résultats exécutés quoi qu\'il arrive (always())')
     pip = runs[i_out]
@@ -428,6 +470,11 @@ def temoins_workflow():
     from preparer import valider_versions
     temoin(m and m.group(1) == 'nsis,msi' and valider_versions(m.group(1).split(','), *m.group(2).split(',')) is None
            and m.group(2) == '1.6.0-1,1.6.1-1', f'workflow Windows : versions de recette {m and m.group(2)} acceptées (montée de version MSI réelle)')
+
+
+def issue_campagne(res):
+    """Issue d'un run GitHub : en échec dès qu'un job a échoué ou a été annulé (jobs sautés exclus)."""
+    return 'failure' if any(r in ('failure', 'cancelled') for r in res.values()) else 'success'
 
 
 def evaluer_job(condition, needs, sorties, entrees):
@@ -442,12 +489,15 @@ def evaluer_job(condition, needs, sorties, entrees):
             if any(r != 'success' for r in needs.values()):
                 return False
             continue
-        m = re.fullmatch(r"(needs\.plan\.outputs\.\w+|needs\.plan\.result|inputs\.\w+)(?:\s*(==|!=)\s*'([^']*)')?", t)
+        m = re.fullmatch(r"(needs\.plan\.outputs\.\w+|needs\.[\w-]+\.result|inputs\.\w+)(?:\s*(==|!=)\s*'([^']*)')?", t)
         if not m:
             raise ValueError(f'condition non prise en charge par le témoin : {t}')
         ref, op, val = m.groups()
-        if ref == 'needs.plan.result':
-            v = needs.get('plan')
+        if ref.endswith('.result'):
+            nom = ref.split('.')[1]
+            if nom not in needs:
+                raise ValueError(f'condition sur un job non requis : {t}')
+            v = needs[nom]
         elif ref.startswith('needs.plan.outputs.'):
             v = sorties.get(ref.rsplit('.', 1)[1], '')
         else:
@@ -1132,8 +1182,9 @@ def temoins_encodage(tmp):
     # Statique : variables sur les deux jobs Windows, sorties PowerShell sans BOM, aucun remplacement silencieux.
     import yaml
     jobs = yaml.safe_load(open(os.path.join(RACINE, '.github', 'workflows', 'recette.yml'), encoding='utf-8'))['jobs']
-    temoin(all(jobs[j].get('env', {}).get('PYTHONUTF8') == '1' and jobs[j].get('env', {}).get('PYTHONIOENCODING') == 'utf-8'
-               for j in ('compilation-windows', 'windows')), 'encodage : PYTHONUTF8=1 et PYTHONIOENCODING=utf-8 sur les deux jobs Windows')
+    jobs_w = [j for j, x in jobs.items() if 'windows' in str(x.get('runs-on', ''))]
+    temoin(len(jobs_w) == 3 and all(jobs[j].get('env', {}).get('PYTHONUTF8') == '1' and jobs[j].get('env', {}).get('PYTHONIOENCODING') == 'utf-8'
+                                    for j in jobs_w), 'encodage : PYTHONUTF8=1 et PYTHONIOENCODING=utf-8 sur les trois jobs Windows (dont la prévalidation)')
     fichiers = ('windows.py', 'scenario_windows.py', 'parcours_windows.py', 'nettoyage_windows.py', 'preparer.py', 'publier.py', 'masquer.py',
                 'temoins.py', 'garde_artefact.sh')
     textes = {f: open(os.path.join(ICI, f), encoding='utf-8').read() for f in fichiers}
@@ -1239,32 +1290,863 @@ def temoins_nettoyage_encodage(tmp, python):
            'nettoyage : aucun arrêt avant le retrait, encodage vérifié après, messages en ASCII')
 
 
-# --- 8. gardes sous Windows (runner Windows seulement) -----------------------------------------------------------
+# --- 7 bis. lecture impossible sous Windows : déroulé, verdicts et outils, éprouvés ici avec des doubles -------------
+def temoins_lecture_impossible(tmp):
+    """Recette nº 4 : précondition relevée par les lecteurs du garde, restriction levée en finally et contrôlée,
+    préparation du témoin distinguée d'une défaillance du garde, diagnostics masqués, lanceur sans sauvegarde."""
+    motif = "erreur de lecture pendant l'inspection"
+    refus = f"garde : {motif} (grep, code 2)\n::error::garde : dépôt refusé pour s (fichiers ci-dessus)\n"
+
+    class Double:
+        def __init__(self, sans_sauvegarde, contournable=(), echec_appliquer=None, leve=True, retablit=True):
+            self.sans_sauvegarde, self.contournable = sans_sauvegarde, set(contournable)
+            self.echec_appliquer, self.leve, self.retablit = echec_appliquer, leve, retablit
+            self.restreint, self.journal = False, []
+
+        def appliquer(self):
+            self.journal.append('appliquer')
+            if self.echec_appliquer:
+                raise self.echec_appliquer
+            self.restreint = True
+
+        def lever(self):  # leve : valeur rendue (ou exception levée) ; retablit : chemin rendu lisible
+            self.journal.append('lever')
+            if isinstance(self.leve, BaseException):
+                raise self.leve
+            if self.retablit:
+                self.restreint = False
+            return self.leve
+
+        def lisible(self, contexte):
+            return not self.restreint or contexte in self.contournable
+
+    def eprouver(r, garde=None, sonde=None, valide=False, lignes=None):
+        def sonder(c):
+            r.journal.append('sonder:' + c)
+            if sonde:
+                return sonde(r, c)
+            v = r.lisible(c)
+            return {'git-bash': v, 'powershell': v}, ({} if v else {'git-bash': 'code 1 : Permission denied'})
+
+        def garde_defaut(c):  # garde conforme : refus si un lecteur échoue dans son contexte
+            r.journal.append('garde:' + c)
+            return (0, 'garde : s contrôlé\n') if r.lisible(c) else (1, refus)
+
+        def garde_journal(c):
+            r.journal.append('garde:' + c)
+            return garde(c)
+
+        sortie = lignes if lignes is not None else []
+        try:
+            res = eprouver_illisible('cas', r, sonder, garde_journal if garde else garde_defaut, lambda: valide, motif,
+                                     sortie.append)
+        except Exception as e:  # un plantage est un échec du témoin, jamais un arrêt des témoins
+            return [None, None], f'exception {type(e).__name__}', r.journal
+        return [ok for ok, _ in res], ' | '.join(t for _, t in res), r.journal
+
+    acl, verrou = (lambda **k: Double(True, ('workflow',), **k)), (lambda **k: Double(False, (), **k))
+    ok, _, j = eprouver(acl())
+    temoin(ok == [True, True] and j == ['sonder:sans-sauvegarde', 'appliquer', 'sonder:sans-sauvegarde', 'sonder:workflow',
+                                        'garde:sans-sauvegarde', 'lever', 'sonder:sans-sauvegarde'],
+           'lecture impossible : ACL → précondition, garde et levée sans privilège de sauvegarde, diagnostic du workflow')
+    ok, _, j = eprouver(verrou())
+    temoin(ok == [True, True] and j == ['sonder:workflow', 'appliquer', 'sonder:workflow', 'garde:workflow', 'lever',
+                                        'sonder:workflow'], 'lecture impossible : verrou → garde lancé comme dans le workflow')
+    ok, t, _ = eprouver(Double(False, ('workflow',)))
+    temoin(ok == [False, True] and 'précondition non établie' in t and 'git-bash' in t and 'défaillance' not in t,
+           'lecture impossible : recette nº 4 reproduite (ACL contournée par le privilège de sauvegarde) → préparation en cause, pas le garde')
+    ok, t, _ = eprouver(verrou(), garde=lambda c: (0, 'garde : s contrôlé\n'), valide=True)
+    temoin(ok == [False, True] and 'défaillance du garde' in t, 'lecture impossible : chemin illisible accepté → défaillance du garde')
+    ok, t, _ = eprouver(verrou(), garde=lambda c: (1, refus), valide=True)
+    temoin(ok[0] is False and 'défaillance du garde' in t, 'lecture impossible : refus mais dossier validé présent → défaillance du garde')
+    ok, t, _ = eprouver(verrou(), garde=lambda c: (1, '::error::garde : dépôt refusé pour s\n'))
+    temoin(ok[0] is False and 'non attribuable' in t, 'lecture impossible : refus pour une autre cause → non attribuable, échec')
+    ok, t, _ = eprouver(verrou(), garde=lambda c: (1, f'garde : {motif}\n'))
+    temoin(ok[0] is False and 'non attribuable' in t, 'lecture impossible : refus final absent de la sortie → échec')
+    r = verrou(echec_appliquer=OSError('icacls'))
+    ok, t, j = eprouver(r)
+    temoin(ok == [False, True] and 'OSError' in t and 'lever' in j and 'garde:workflow' not in j,
+           'lecture impossible : restriction impossible → échec, garde non lancé, levée tentée quand même')
+
+    def interrompu(c):
+        raise KeyboardInterrupt
+
+    r = verrou()
+    try:
+        eprouver(r, garde=interrompu)
+        propage = False
+    except KeyboardInterrupt:
+        propage = True
+    temoin(propage and r.journal[-1] == 'lever' and not r.restreint,
+           'lecture impossible : interruption pendant le garde → restriction levée (finally), interruption propagée')
+    ok, t, j = eprouver(verrou(), garde=lambda c: (_ for _ in ()).throw(subprocess.TimeoutExpired('garde', 300)))
+    temoin(ok == [False, True] and 'TimeoutExpired' in t and 'lever' in j, 'lecture impossible : garde hors délai → échec, restriction levée')
+    ok, _, _ = eprouver(verrou(leve=False))
+    temoin(ok == [True, False], 'lecture impossible : levée signalée en échec (chemin pourtant lisible) → témoin de levée en échec')
+    ok, _, _ = eprouver(verrou(retablit=False))
+    temoin(ok == [True, False], 'lecture impossible : levée annoncée mais chemin toujours illisible → témoin de levée en échec')
+    ok, _, _ = eprouver(verrou(leve=OSError('icacls')))
+    temoin(ok == [True, False], 'lecture impossible : levée en exception → témoin de levée en échec, sans arrêt des témoins')
+    ok, t, _ = eprouver(verrou(), sonde=lambda r, c: ({'git-bash': False, 'powershell': True}, {}))
+    temoin(ok == [False, False] and 'sonde inopérante' in t, 'lecture impossible : chemin illisible avant la restriction → sonde inopérante')
+    ok, t, _ = eprouver(verrou(), sonde=lambda r, c: ({'git-bash': None, 'powershell': False} if r.restreint
+                                                      else {'git-bash': True, 'powershell': True}, {}))
+    temoin(ok[0] is False and 'précondition non établie' in t and 'indéterminé : git-bash' in t,
+           'lecture impossible : lecteur indéterminé (délai) → précondition non établie, cause « indéterminé »')
+    ok, t, _ = eprouver(verrou(), sonde=lambda r, c: ({'git-bash': False} if r.restreint
+                                                      else {'git-bash': True, 'powershell': True}, {}))
+    temoin(ok[0] is False and 'non relevée' in t, 'lecture impossible : lecteur absent du relevé → précondition non relevée')
+
+    def sonde_cassee(r, c):
+        raise OSError('bash introuvable')
+
+    ok, t, _ = eprouver(verrou(), sonde=sonde_cassee)
+    temoin(ok == [False, False] and 'sonde inopérante' in t, 'lecture impossible : sonde en exception → échec, sans arrêt des témoins')
+    machine = 'S-1-5-21-1111111111-2222222222-3333333333'
+    lignes = []
+    eprouver(verrou(), garde=lambda c: (1, refus + f'garde : {machine}-1001 {FAUX_PEM}'), lignes=lignes)
+    texte = '\n'.join(diagnostic(x) for x in lignes)
+    temoin(all(m in texte for m in ('précondition avant : git-bash lisible', 'précondition pendant : git-bash illisible (code 1',
+                                    'garde : code 1, dossier validé absent', 'levée de la restriction : réussie'))
+           and machine not in texte and 'S-1-5-21-‹masqué›-1001' in texte and absent(texte),
+           'lecture impossible : diagnostics (précondition, code, dossier validé, levée) masqués : SID et matière de clé')
+    temoin(RefusAcl.sans_sauvegarde is True and Verrou.sans_sauvegarde is False and prefixe('workflow', 60) == []
+           and prefixe('sans-sauvegarde', 60)[-2:] == ['--sans-sauvegarde', '--delai=60'],
+           'lecture impossible : ACL éprouvée sans privilège de sauvegarde, verrou dans le contexte du workflow')
+    priv = (b'"SeBackupPrivilege","Back up files and directories","Enabled"\r\n'
+            b'"SeRestorePrivilege","Restore files and directories","Disabled"\r\n'
+            b'"SeChangeNotifyPrivilege","Bypass traverse checking","Enabled"\r\n')
+    temoin(privileges(priv) == {'SeBackupPrivilege': 'Enabled', 'SeRestorePrivilege': 'Disabled',
+                                'SeChangeNotifyPrivilege': 'Enabled'} and privileges(b'') == {},
+           'lecture impossible : privilèges lus dans la sortie de whoami /priv')
+    user = f'"runner\\\\compte","{machine}-1001"\r\n'.encode()
+    groupes = (b'"BUILTIN\\\\Administrators","Alias","S-1-5-32-544","Mandatory group, Enabled by default, Enabled group, Group owner"\r\n'
+               b'"Mandatory Label\\\\High Mandatory Level","Label","S-1-16-12288",""\r\n')
+    try:
+        sid_utilisateur(user + user)
+        double = False
+    except ValueError:
+        double = True
+    try:
+        sid_utilisateur(b'"x"')
+        aucun = False
+    except ValueError:
+        aucun = True
+    resume = identite(user, groupes)
+    temoin(sid_utilisateur(user) == f'{machine}-1001' and double and aucun and machine not in resume
+           and 'S-1-5-21-‹masqué›-1001' in resume and 'élevé (S-1-16-12288)' in resume and 'Enabled group' in resume
+           and 'compte' in resume and 'runner' not in resume,
+           'lecture impossible : identité effective (SID masqué, Administrateurs, intégrité) ; SID unique exigé')
+    temoins_refus_et_lanceur(tmp, refus, motif, eprouver, verrou)
+
+
+def temoins_refus_et_lanceur(tmp, refus, motif, eprouver, verrou):
+    """Recette nº 4, compléments : refus effectif et attribuable du garde (jamais un délai dépassé ni une erreur du
+    lanceur) ; preuve d'absence des privilèges concluante ; aiguillage du lanceur et récursion bornés dans le temps."""
+    fin, lien = '::error::garde : dépôt refusé pour s (fichiers ci-dessus)\n', 'non inspectable'
+    for libelle, code, sortie, valide, attendu in (
+            ('délai dépassé (code None)', None, 'garde non terminé (TimeoutExpired)', False, False),
+            ('erreur du lanceur (125)', 125, 'sans-sauvegarde : absence non prouvee (sortie de whoami vide) ; commande non executee\n', False, False),
+            ('erreur du lanceur (125), sortie de refus', 125, f'garde : {lien}\n' + fin, False, False),
+            ('code booléen', True, f'garde : {lien}\n' + fin, False, False),
+            ('arrêt du script (code 2)', 2, f'garde : {lien}\n' + fin, False, False),
+            ('refus final absent', 1, f'garde : lien symbolique ou fichier spécial {lien} : x\n', False, False),
+            ('motif du cas absent', 1, 'garde : fichier de clé x\n' + fin, False, False),
+            ('dossier validé présent', 1, f'garde : {lien}\n' + fin, True, False),
+            ('refus effectif et attribuable', 1, f"garde : point d'analyse (lien, jonction) {lien} : x\n" + fin, False, True)):
+        temoin(verdict_cas(False, code, sortie, valide, lien) is attendu,
+               f'refus du garde (Windows) : {libelle} → ' + ('refus reconnu' if attendu else 'jamais un refus'))
+    temoin(not verdict_cas(False, 1, f'garde : {lien}\n' + fin, False, None) and not verdict_cas(False, 1, fin, False, ''),
+           'refus du garde (Windows) : motif du cas obligatoire')
+    temoin(verdict_cas(True, 0, '', True, conserve=True) and not verdict_cas(True, 0, '', True, conserve=False)
+           and not verdict_cas(True, None, '', False, conserve=True) and not verdict_cas(True, False, '', True, conserve=True),
+           'validation du garde (Windows) : code 0 entier et fichier conservé exigés')
+    ok, t, _ = eprouver(verrou(), garde=lambda c: (125, refus))
+    temoin(ok[0] is False and 'non attribuable' in t, 'lecture impossible : erreur du lanceur (125) avec texte de refus → non attribuable')
+
+    retire = (b'"SeShutdownPrivilege","Shut down the system","Disabled"\r\n'
+              b'"SeChangeNotifyPrivilege","Bypass traverse checking","Enabled"\r\n'
+              b'"SeUndockPrivilege","Remove computer from docking station","Disabled"\r\n')
+    for libelle, sortie, attendu in (
+            ('sortie vide', b'', False), ('blancs seuls', b'\r\n  \r\n', False), ('sortie absente', None, False),
+            ("message d'erreur de whoami", b"ERROR: Invalid argument/option - 'C:/Program Files/Git/priv'.\r\n", False),
+            ('en-tête de tableau (sans /nh)', b'"Privilege Name","Description","State"\r\n' + retire, False),
+            ('ligne à deux champs', retire + b'"SeTimeZonePrivilege","Change the time zone"\r\n', False),
+            ('ligne tronquée', retire + b'"SeTimeZonePri', False),
+            ('SeChangeNotifyPrivilege absent', b'"SeShutdownPrivilege","Shut down the system","Disabled"\r\n', False),
+            ('SeBackupPrivilege présent, désactivé', retire + b'"SeBackupPrivilege","Back up files and directories","Disabled"\r\n', False),
+            ('SeRestorePrivilege présent', retire + b'"SeRestorePrivilege","Restore files and directories","Enabled"\r\n', False),
+            ('concluante, privilèges retirés', retire, True),
+            ('concluante, description localisée', retire + '"SeTimeZonePrivilege","Changer le fuseau","Désactivé"\r\n'.encode('cp850'), True)):
+        prouve, cause = verifier_absence(sortie)
+        temoin(prouve is attendu and (attendu or (cause and all(ord(c) < 128 for c in cause))),
+               f'lanceur : whoami, {libelle} → ' + ('absence prouvée' if attendu else f'non concluant ({cause})'))
+
+    def lanceur(sortie=retire, retrait=None, echec_liste=None, cmd=('commande',), systeme='nt', delai=('--delai=45',)):
+        import contextlib
+        import io
+        appels = []
+
+        def retirer():
+            appels.append('retirer')
+            if retrait:
+                raise retrait
+
+        def lister():
+            appels.append('lister')
+            if echec_liste:
+                raise echec_liste
+            return sortie
+
+        def executer(c, d):
+            appels.append('executer')
+            appels.append(('delai', d))
+            return 7
+        err = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(err):
+                code = sans_sauvegarde(list(delai) + list(cmd), systeme, retirer, lister, executer)
+        except Exception as e:  # un plantage du lanceur est un échec du témoin, jamais un arrêt des témoins
+            code = f'exception {type(e).__name__}'
+        return code, appels, err.getvalue()
+
+    code, appels, _ = lanceur()
+    temoin(code == 7 and appels == ['retirer', 'lister', 'executer', ('delai', 45)],
+           'lanceur (Windows simulé) : retrait, puis preuve d\'absence, puis commande bornée au délai demandé ; code transmis')
+    for libelle, k in (('sortie de whoami vide', {'sortie': b''}), ('sortie mal formée', {'sortie': b'ERROR: Access is denied.\r\n'}),
+                       ('sortie absente', {'sortie': None}), ('privilège restant', {'sortie': retire + b'"SeBackupPrivilege","x","Disabled"\r\n'}),
+                       ('retrait en échec (OSError)', {'retrait': OSError(5, 'refus')}), ('retrait en échec (autre erreur)', {'retrait': ValueError('x')}),
+                       ('whoami en échec', {'echec_liste': subprocess.CalledProcessError(1, 'whoami')}),
+                       ('whoami hors délai', {'echec_liste': subprocess.TimeoutExpired('whoami', 60)})):
+        code, appels, err = lanceur(**k)
+        temoin(code == 125 and 'executer' not in appels and 'non executee' in err and all(ord(c) < 128 for c in err),
+               f'lanceur (Windows simulé) : {libelle} → code 125, commande non exécutée, message ASCII')
+    for libelle, delai in (('délai absent', ()), ('délai nul', ('--delai=0',)), ('délai négatif', ('--delai=-5',)),
+                           ('délai non entier', ('--delai=1.5',)), ('délai vide', ('--delai=',)), ('délai hors borne', ('--delai=3601',)),
+                           ('délai après la commande', ('commande', '--delai=45')), ('délai en texte', ('--delai=dix',))):
+        code, appels, err = lanceur(delai=delai, cmd=() if delai[:1] == ('commande',) else ('commande',))
+        temoin(code == 125 and appels == [] and 'non executee' in err and all(ord(c) < 128 for c in err),
+               f'lanceur (Windows simulé) : {libelle} → code 125, rien retiré ni exécuté')
+    temoin(lire_delai(['--delai=1', 'x']) == (1, ['x']) and lire_delai(['--delai=3600']) == (3600, []),
+           'lanceur : délai explicite lu (1 à 3600 s)')
+    import time
+    debut = time.monotonic()
+    code_long = executer_borne([sys.executable, '-c', 'import time; time.sleep(5)'], 1)
+    duree = time.monotonic() - debut
+    temoin(code_long == 124 and duree < 4, f'lanceur : commande finale interrompue au délai (124 en {duree:.1f} s pour 1 s demandée)')
+    temoin(executer_borne([sys.executable, '-c', 'import sys; sys.exit(7)'], 30) == 7, 'lanceur : code de la commande finale transmis sous le délai')
+
+    code, appels, err = lanceur(systeme='posix')
+    temoin(code == 125 and appels == [] and 'non executee' in err,
+           'lanceur hors Windows : rien retiré, rien vérifié, rien exécuté, même avec une preuve qui serait concluante')
+    code, appels, err = lanceur(cmd=())
+    temoin(code == 125 and appels == [] and 'non executee' in err, 'lanceur (Windows simulé) sans commande : code 125, rien retiré ni exécuté')
+
+    def borne(args, delai=60):  # sous-processus borné dans le temps ; variable de récursion explicitement posée
+        try:
+            r = subprocess.run([sys.executable, os.path.abspath(__file__)] + args, capture_output=True, encoding='utf-8',
+                               env=dict(os.environ, **{IMBRIQUE: '1'}), timeout=delai)
+            return r.returncode, r.stderr
+        except subprocess.TimeoutExpired:
+            return None, 'délai dépassé'
+
+    marque = os.path.join(tmp, 'lanceur-execute')
+    code, err = borne(['--sans-sauvegarde', '--delai=30', sys.executable, '-c', f'open({marque!r}, "w").close()'])
+    if os.name != 'nt':
+        temoin(code == 125 and not os.path.exists(marque) and 'Windows et une commande requis' in err,
+               'lanceur : aiguillé par main avant toute suite, hors Windows → code 125, commande non exécutée (borné, 60 s)')
+    code, err = borne(['--sans-sauvegarde', sys.executable, '-c', f'open({marque!r}, "w").close()'])
+    temoin(code == 125 and not os.path.exists(marque) and '--delai=N requis' in err,
+           'lanceur : sans délai explicite → code 125, commande non exécutée (borné, 60 s)')
+    code, err = borne(['--sans-sauvegarde', '--delai=30'])
+    temoin(code == 125 and 'non executee' in err, 'lanceur : sans commande → code 125 (borné, 60 s)')
+    code, err = borne(['--garde-windows'])
+    temoin(code == 3 and 'imbriquee refusee' in err, 'récursion : suite de témoins lancée depuis une suite → refusée, code 3 (borné, 60 s)')
+    temoin(os.environ.get(IMBRIQUE) == '1', 'récursion : variable posée par main pour tous les sous-processus des témoins')
+    import ast
+    arbre = ast.parse(open(os.path.abspath(__file__), encoding='utf-8').read())
+    appels_prefixe = [n for n in ast.walk(arbre) if isinstance(n, ast.Call) and getattr(n.func, 'id', '') == 'prefixe']
+    temoin(appels_prefixe and all(len(n.args) == 2 for n in appels_prefixe),
+           f'lanceur : délai explicite à chacun des {len(appels_prefixe)} appels du lanceur')
+    lancements, sans_marge = 0, []
+    for n in ast.walk(arbre):  # subprocess.run(prefixe(…) + …) et lancer(prefixe(…) + …) : attente = délai + marge
+        if (isinstance(n, ast.Call) and n.args and (getattr(n.func, 'attr', '') == 'run' or getattr(n.func, 'id', '') == 'lancer')
+                and any(isinstance(x, ast.Call) and getattr(x.func, 'id', '') == 'prefixe' for x in ast.walk(n.args[0]))):
+            lancements += 1
+            t = next((k.value for k in n.keywords if k.arg == 'timeout'), None)
+            if not (isinstance(t, ast.BinOp) and isinstance(t.op, ast.Add) and getattr(t.right, 'id', '') in ('MARGE', 'marge')):
+                sans_marge.append(n.lineno)
+    temoin(lancements >= 3 and not sans_marge,
+           f'lanceur : {lancements} lancements, chacun attendu délai + marge (le lanceur s\'interrompt le premier) {sans_marge or ""}')
+    temoins_sondes(tmp)
+
+
+def temoins_sondes(tmp):
+    """Sondes : lecture impossible établie seulement par la sonde (marque et code appariés) ; toute erreur
+    d'exécution (124, 125, 126, 127, code 3 de la garde, délai dépassé, chemin absent) est indéterminée."""
+    for libelle, code, sortie, attendu in (
+            ('lue', 0, 'SONDE:LISIBLE\n', True), ('lecture impossible établie', 3, 'SONDE:ILLISIBLE\n', False),
+            ('code 0 sans marque', 0, '', None), ('code 3 sans marque (garde de récursion)', 3, '', None),
+            ('lanceur en erreur (125)', 125, '', None), ('lanceur en erreur (125) avec marque', 125, 'SONDE:ILLISIBLE\n', None),
+            ('délai du lanceur (124)', 124, '', None), ('commande non exécutable (126)', 126, '', None),
+            ('commande introuvable (127)', 127, '', None), ('chemin absent', 4, 'SONDE:ABSENT\n', None),
+            ('code 1 avec marque', 1, 'SONDE:ILLISIBLE\n', None), ('marque et code croisés', 3, 'SONDE:LISIBLE\n', None),
+            ('deux marques', 0, 'SONDE:LISIBLE\nSONDE:ILLISIBLE\n', None), ('marque en milieu de ligne', 3, 'x SONDE:ILLISIBLE\n', None),
+            ('code absent (délai)', None, 'SONDE:ILLISIBLE\n', None), ('code booléen', False, 'SONDE:LISIBLE\n', None)):
+        temoin(lecture_sonde(code, sortie) is attendu, f'sonde : {libelle} → ' + {True: 'lisible', False: 'illisible', None: 'indéterminé'}[attendu])
+    bash = shutil.which('bash')
+    base = os.path.join(tmp, 'sondes')
+    os.makedirs(os.path.join(base, 'dossier', 'sous'))
+    os.chmod(tmp, 0o755)
+    for d in (base, os.path.join(base, 'dossier'), os.path.join(base, 'dossier', 'sous')):
+        os.chmod(d, 0o755)
+    for chemin in (os.path.join(base, 'f.txt'), os.path.join(base, 'dossier', 'sous', 'a.png')):
+        with open(chemin, 'w') as f:
+            f.write('x')
+        os.chmod(chemin, 0o644)
+    compte = ['setpriv', '--reuid=65534', '--regid=65534', '--clear-groups'] if os.geteuid() == 0 else []
+
+    def sonde_bash(nature, chemin):  # le script bash réel de la sonde, sous un compte sans contournement
+        r = subprocess.run(compte + [bash, '-c', SONDES[nature][0], '_', chemin], capture_output=True, timeout=30)
+        return lecture_sonde(r.returncode, r.stdout.decode('utf-8', 'backslashreplace'))
+
+    f, d, a = os.path.join(base, 'f.txt'), os.path.join(base, 'dossier'), os.path.join(base, 'dossier', 'sous', 'a.png')
+    resultats = {'fichier lisible': sonde_bash('fichier', f), 'fichier absent': sonde_bash('fichier', f + '.absent'),
+                 'dossier lisible': sonde_bash('dossier', d), 'dossier absent': sonde_bash('dossier', d + '-absent')}
+    os.chmod(f, 0)
+    os.chmod(a, 0)
+    try:
+        resultats['fichier illisible'] = sonde_bash('fichier', f)
+        resultats['dossier dont un fichier est illisible'] = sonde_bash('dossier', d)
+        os.chmod(a, 0o644)
+        os.chmod(os.path.join(d, 'sous'), 0)
+        resultats['dossier dont un sous-dossier est illisible'] = sonde_bash('dossier', d)
+    finally:
+        os.chmod(f, 0o644)
+        os.chmod(a, 0o644)
+        os.chmod(os.path.join(d, 'sous'), 0o755)
+    attendus = {'fichier lisible': True, 'fichier absent': None, 'dossier lisible': True, 'dossier absent': None,
+                'fichier illisible': False, 'dossier dont un fichier est illisible': False,
+                'dossier dont un sous-dossier est illisible': False}
+    for k, v in attendus.items():
+        temoin(resultats.get(k) is v, f'sonde Git Bash (script réel) : {k} → ' + {True: 'lisible', False: 'illisible', None: 'indéterminé'}[v])
+    # sonder_windows tel quel (contexte du workflow), PowerShell remplacé par un double placé en tête du PATH.
+    bin_ = os.path.join(base, 'bin')
+    os.makedirs(bin_)
+    chemin_avant = os.environ['PATH']
+    try:
+        for libelle, script, delai, attendu in (
+                ('PowerShell introuvable (127)', None, 30, None),
+                ('PowerShell : lecture impossible établie', 'echo SONDE:ILLISIBLE; exit 3', 30, False),
+                ('PowerShell : marque mais lanceur en erreur (125)', 'echo SONDE:ILLISIBLE; exit 125', 30, None),
+                ('PowerShell : code 1 sans marque', 'echo Exception >&2; exit 1', 30, None),
+                ('PowerShell hors délai', 'sleep 5; echo SONDE:ILLISIBLE; exit 3', 1, None)):
+            ps = os.path.join(bin_, 'powershell.exe')
+            if os.path.exists(ps):
+                os.remove(ps)
+            if script:
+                with open(ps, 'w') as fd:
+                    fd.write('#!/usr/bin/env bash\n' + script + '\n')
+                os.chmod(ps, 0o755)
+                os.environ['PATH'] = bin_ + os.pathsep + chemin_avant
+            else:
+                os.environ['PATH'] = os.pathsep.join(p for p in chemin_avant.split(os.pathsep) if not os.path.exists(os.path.join(p, 'powershell.exe')))
+            lisible, erreurs = sonder_windows(bash, f, 'fichier', 'workflow', delai=delai, marge=0)
+            temoin(lisible.get('git-bash') is True and lisible.get('powershell') is attendu and ('powershell' in erreurs) == (attendu is not True),
+                   f'sonder_windows : {libelle} → PowerShell ' + {True: 'lisible', False: 'illisible', None: 'indéterminé'}[attendu]
+                   + (f' ({erreurs.get("powershell", "")[:60]})' if 'powershell' in erreurs else ''))
+        os.environ['PATH'] = chemin_avant  # sans double : PowerShell réel s'il existe, introuvable sinon
+        lisible, _ = sonder_windows(bash, f + '.absent', 'fichier', 'workflow', delai=30, marge=0)
+        temoin(lisible == {'git-bash': None, 'powershell': None}, 'sonder_windows : chemin absent → indéterminé pour chaque lecteur, jamais illisible')
+    finally:
+        os.environ['PATH'] = chemin_avant
+
+
+# --- 8. gardes sous Windows -------------------------------------------------------------------------------------
+# Recette nº 4 : le runner GitHub exécute les jobs sous un compte administrateur, UAC désactivé (jeton élevé). Le
+# runtime MSYS2 de Git Bash active SeBackupPrivilege et SeRestorePrivilege au démarrage de chaque processus et ouvre
+# fichiers et dossiers avec FILE_OPEN_FOR_BACKUP_INTENT : grep, find et cp y lisent à travers toute ACL, et le
+# PowerShell lancé par le garde hérite de ce jeton. Une ACL de refus n'y rend donc rien illisible pour le garde
+# (comme root sous Linux). Lectures impossibles éprouvées ici :
+# - ACL de refus, garde lancé sans ces deux privilèges (retirés du jeton : l'équivalent du compte nobody sous Linux) ;
+# - verrou exclusif (aucun partage), qu'aucun privilège ne lève, garde lancé exactement comme dans le workflow.
+# Chaque cas relève sa précondition par les lecteurs du garde : lisible avant, illisible pendant, lisible après.
+PRIVILEGES_SAUVEGARDE = ('SeBackupPrivilege', 'SeRestorePrivilege')
+IMBRIQUE = 'FONTSHIFT_TEMOINS_IMBRIQUES'  # posée par main() : un témoin ne relance jamais une suite de témoins
+REFUS_GARDE = '::error::garde : dépôt refusé'
+CONTEXTES = {'workflow': 'garde lancé comme dans le workflow (privilèges de sauvegarde actifs sous Git Bash)',
+             'sans-sauvegarde': 'garde lancé sans SeBackupPrivilege ni SeRestorePrivilege'}
+NIVEAUX = {'S-1-16-4096': 'bas', 'S-1-16-8192': 'moyen', 'S-1-16-8448': 'moyen+', 'S-1-16-12288': 'élevé',
+           'S-1-16-16384': 'système'}
+
+
+DELAI_MAX = 3600  # secondes, borne du lanceur
+MARGE = 15        # l'appelant attend le délai du lanceur plus cette marge : le lanceur s'interrompt le premier
+
+
+def prefixe(contexte, delai):
+    """Commande à placer devant le garde et les sondes selon le contexte (KeyError si contexte inconnu). Sans
+    sauvegarde : lanceur borné à delai secondes ; l'appelant borne son attente à delai + MARGE."""
+    return {'workflow': [],
+            'sans-sauvegarde': [sys.executable, os.path.abspath(__file__), '--sans-sauvegarde', f'--delai={delai}']}[contexte]
+
+
+def sid_masque(texte):
+    """SID de compte local ou de domaine : identifiant de la machine masqué, RID conservé."""
+    return re.sub(r'S-1-5-21(?:-\d+){3}', 'S-1-5-21-‹masqué›', texte)
+
+
+def diagnostic(texte):
+    """Texte de diagnostic masqué : matière de clé (masquer.py) et identifiant de machine des SID."""
+    return sid_masque(masquer(texte)[0])
+
+
+def privileges(sortie):
+    """Sortie (octets) de « whoami /priv /fo csv /nh » → {privilège : état écrit par Windows}."""
+    etats = {}
+    for champs in csv.reader(sortie.decode('ascii', 'backslashreplace').splitlines()):
+        if len(champs) >= 3:
+            etats[champs[0]] = champs[2]
+    return etats
+
+
+def sid_utilisateur(sortie):
+    """Sortie (octets) de « whoami /user /fo csv /nh » → SID du compte du jeton ; ValueError sinon."""
+    trouves = re.findall(rb'S-1-5-[0-9-]+', sortie)
+    if len(trouves) != 1:
+        raise ValueError(f'SID du compte : {len(trouves)} valeur(s) au lieu d\'une')
+    return trouves[0].decode('ascii')
+
+
+def identite(sortie_user, sortie_groupes):
+    """Résumé masqué de l'identité effective : SID (RID seul), groupe Administrateurs, niveau d'intégrité."""
+    admins, niveau = 'absent du jeton', 'inconnu'
+    for champs in csv.reader(sortie_groupes.decode('ascii', 'backslashreplace').splitlines()):
+        if len(champs) >= 4 and champs[2] == 'S-1-5-32-544':
+            admins = champs[3] or 'sans attribut'
+        elif len(champs) >= 3 and champs[2] in NIVEAUX:
+            niveau = f'{NIVEAUX[champs[2]]} ({champs[2]})'
+    return f'compte {sid_masque(sid_utilisateur(sortie_user))} ; Administrateurs : {admins} ; intégrité : {niveau}'
+
+
+def resume_sonde(lisible, erreurs):
+    if not lisible:
+        return 'non relevé' + (f' ({erreurs["sonde"]})' if 'sonde' in erreurs else '')
+    return ', '.join(f'{k} ' + ('lisible' if v is True else 'illisible' if v is False else 'indéterminé')
+                     + (f' ({erreurs[k]})' if k in erreurs else '') for k, v in lisible.items())
+
+
+def refus_effectif(code, sortie, motif):
+    """Refus prononcé par le garde lui-même et attribuable : code 1 (entier, jamais booléen), refus final et motif du
+    cas dans sa sortie. Un délai dépassé (None), une erreur du lanceur (125) ou un arrêt du script n'en sont pas."""
+    return type(code) is int and code == 1 and bool(motif) and REFUS_GARDE in (sortie or '') and motif in sortie
+
+
+def verdict_cas(accepte, code, sortie, valide, motif=None, conserve=False):
+    """Verdict d'un cas du garde sous Windows. Validation : code 0 et fichier conservé sous son nom. Refus : refus
+    effectif et attribuable (refus_effectif) et dossier validé absent ; aucune autre issue n'est un refus."""
+    if accepte:
+        return type(code) is int and code == 0 and conserve
+    return refus_effectif(code, sortie, motif) and not valide
+
+
+def verdict_illisible(avant, pendant, code, sortie, valide, motif):
+    """Verdict du refus d'un chemin illisible. avant / pendant : {lecteur du garde : True, False ou None
+    (indéterminé)}. Distingue la préparation du témoin d'une défaillance du garde ; jamais de réussite sans
+    précondition établie (lisible avant, illisible pendant pour chaque lecteur) ni refus attribuable."""
+    if not avant or not all(v is True for v in avant.values()):
+        return False, 'sonde inopérante : chemin non lisible avant la restriction'
+    if set(pendant) != set(avant):
+        return False, 'préparation : précondition non relevée'
+    encore = [k for k, v in pendant.items() if v is not False]
+    if encore:
+        lisibles = [k for k in encore if pendant[k] is True]
+        inconnus = [k for k in encore if pendant[k] is not True]
+        return False, ('préparation : précondition non établie (' + ' ; '.join(
+            x for x in (lisibles and 'encore lisible : ' + ', '.join(lisibles), inconnus and 'indéterminé : ' + ', '.join(inconnus)) if x)
+            + ')')
+    if code == 0 or valide:
+        return False, f'défaillance du garde : chemin illisible accepté (code {code}, dossier validé ' \
+                      f'{"présent" if valide else "absent"})'
+    if not refus_effectif(code, sortie, motif):
+        return False, f'garde : refus (code {code}) non attribuable à la lecture impossible'
+    return True, f'refus attribuable à la lecture impossible (code {code})'
+
+
+def eprouver_illisible(libelle, restriction, sonder, garde, valide, motif, diag):
+    """Déroulé d'un cas de lecture impossible, indépendant du système (éprouvé sous Linux avec des doubles).
+    restriction : appliquer(), lever() → bool, sans_sauvegarde ; sonder(contexte) → ({lecteur : lisible},
+    {lecteur : erreur}) ; garde(contexte) → (code, sortie) ; valide() → dossier validé présent.
+    Renvoie [(réussi, libellé)] : refus du garde, puis levée de la restriction (toujours tentée, en finally)."""
+    contexte = 'sans-sauvegarde' if restriction.sans_sauvegarde else 'workflow'
+
+    def relever(c):  # sonde en erreur : relevé vide, qui ne peut établir aucune précondition
+        try:
+            return sonder(c)
+        except Exception as e:
+            return {}, {'sonde': type(e).__name__}
+
+    avant, e_avant = relever(contexte)
+    pendant, e_pendant, temoin_workflow, code, sortie, erreur, leve = {}, {}, None, None, '', None, False
+    try:
+        restriction.appliquer()
+        pendant, e_pendant = relever(contexte)
+        if contexte != 'workflow':  # diagnostic : le même chemin pour le garde tel que lancé par le workflow
+            temoin_workflow = relever('workflow')
+        code, sortie = garde(contexte)
+    except Exception as e:  # préparation ou exécution impossible : jamais une réussite
+        erreur = type(e).__name__
+    finally:
+        try:
+            leve = restriction.lever() is True
+        except Exception:
+            leve = False
+    apres, e_apres = relever(contexte)
+    present = valide()
+    if erreur:
+        ok, cause = False, f'préparation ou exécution impossible ({erreur})'
+    else:
+        ok, cause = verdict_illisible(avant, pendant, code, sortie, present, motif)
+    diag(f'{libelle} : {CONTEXTES[contexte]}')
+    diag(f'  précondition avant : {resume_sonde(avant, e_avant)}')
+    diag(f'  précondition pendant : {resume_sonde(pendant, e_pendant)}')
+    if temoin_workflow:
+        diag(f'  même chemin, garde lancé comme dans le workflow : {resume_sonde(*temoin_workflow)}')
+    diag(f'  garde : code {code}, dossier validé {"présent" if present else "absent"}')
+    for ligne in (sortie or '').splitlines()[:20]:
+        diag('  | ' + ligne)
+    diag(f'  levée de la restriction : {"réussie" if leve else "en échec"} ; après : {resume_sonde(apres, e_apres)}')
+    retabli = leve and bool(apres) and set(apres) == set(avant) and all(v is True for v in apres.values())
+    return [(ok, f'garde (Windows) : {libelle} → refusé, dossier validé absent ({cause})'),
+            (retabli, f'garde (Windows) : {libelle} → restriction levée (finally), chemin de nouveau lisible')]
+
+
+def retirer_privileges_sauvegarde():
+    """Retire SeBackupPrivilege et SeRestorePrivilege du jeton de ce processus : définitif pour lui et ses enfants
+    (le runtime MSYS2 ne peut plus les activer). OSError en cas d'échec."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Luid(ctypes.Structure):
+        _fields_ = [('LowPart', wintypes.DWORD), ('HighPart', wintypes.LONG)]
+
+    class LuidAttributs(ctypes.Structure):
+        _fields_ = [('Luid', Luid), ('Attributes', wintypes.DWORD)]
+
+    class Privileges(ctypes.Structure):
+        _fields_ = [('PrivilegeCount', wintypes.DWORD), ('Privileges', LuidAttributs * 1)]
+
+    k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    a32 = ctypes.WinDLL('advapi32', use_last_error=True)
+    k32.GetCurrentProcess.restype = wintypes.HANDLE
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    a32.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    a32.LookupPrivilegeValueW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.POINTER(Luid)]
+    a32.AdjustTokenPrivileges.argtypes = [wintypes.HANDLE, wintypes.BOOL, ctypes.POINTER(Privileges), wintypes.DWORD,
+                                          ctypes.c_void_p, ctypes.c_void_p]
+    jeton = wintypes.HANDLE()
+    if not a32.OpenProcessToken(k32.GetCurrentProcess(), 0x0020 | 0x0008, ctypes.byref(jeton)):  # ADJUST | QUERY
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        for nom in PRIVILEGES_SAUVEGARDE:
+            luid = Luid()
+            if not a32.LookupPrivilegeValueW(None, nom, ctypes.byref(luid)):
+                raise ctypes.WinError(ctypes.get_last_error())
+            retrait = Privileges(1, (LuidAttributs * 1)(LuidAttributs(luid, 0x00000004)))  # SE_PRIVILEGE_REMOVED
+            ctypes.set_last_error(0)
+            if not a32.AdjustTokenPrivileges(jeton, False, ctypes.byref(retrait), 0, None, None):
+                raise ctypes.WinError(ctypes.get_last_error())
+            if ctypes.get_last_error() not in (0, 1300):  # 1300 : privilège absent du jeton, donc déjà retiré
+                raise ctypes.WinError(ctypes.get_last_error())
+    finally:
+        k32.CloseHandle(jeton)
+
+
+def verifier_absence(sortie):
+    """Preuve d'absence de SeBackupPrivilege et SeRestorePrivilege tirée de « whoami /priv /fo csv /nh » (octets) :
+    (True, '') seulement si la sortie est concluante (au moins une ligne ; chaque ligne, exactement trois champs dont un
+    nom de privilège ; SeChangeNotifyPrivilege, présent dans tout jeton, listé) et qu'aucun des deux n'y figure, même
+    désactivé. Sinon (False, cause) : une vérification non concluante n'est jamais une preuve. Causes en ASCII."""
+    try:
+        texte = sortie.decode('ascii', 'backslashreplace')  # descriptions localisées : rendues visibles (\xNN)
+    except AttributeError:
+        return False, 'sortie de whoami absente'
+    lignes = [l for l in texte.splitlines() if l.strip()]
+    if not lignes:
+        return False, 'sortie de whoami vide'
+    noms = []
+    for champs in csv.reader(lignes):
+        if len(champs) != 3 or not re.fullmatch(r'Se[A-Za-z]+Privilege', champs[0]):
+            return False, 'sortie de whoami mal formee'
+        noms.append(champs[0])
+    if 'SeChangeNotifyPrivilege' not in noms:
+        return False, 'sortie de whoami inexploitable (SeChangeNotifyPrivilege absent)'
+    restants = [p for p in PRIVILEGES_SAUVEGARDE if p in noms]
+    if restants:
+        return False, 'encore presents : ' + ', '.join(restants)
+    return True, ''
+
+
+def lister_privileges():
+    """Sortie de « whoami /priv /fo csv /nh » (System32) pour le jeton de ce processus, hérité par whoami."""
+    return subprocess.run([os.path.join(w.racine_systeme(), 'System32', 'whoami.exe'), '/priv', '/fo', 'csv', '/nh'],
+                          capture_output=True, check=True, timeout=60).stdout
+
+
+def lire_delai(args):
+    """« --delai=N » obligatoire en tête des arguments du lanceur → (N, commande) ; ValueError si absent, non entier
+    ou hors de 1..DELAI_MAX. Messages en ASCII."""
+    if not args or not args[0].startswith('--delai='):
+        raise ValueError('--delai=N requis')
+    valeur = args[0].split('=', 1)[1]
+    if not re.fullmatch(r'[1-9][0-9]{0,3}', valeur) or int(valeur) > DELAI_MAX:
+        raise ValueError('delai invalide')
+    return int(valeur), args[1:]
+
+
+def executer_borne(cmd, delai):
+    """Lancement final de la commande, borné : code de la commande, ou 124 si le délai est dépassé (commande
+    interrompue ; 124 n'est jamais une lecture établie, ni un refus du garde)."""
+    try:
+        return subprocess.run(cmd, timeout=delai).returncode
+    except subprocess.TimeoutExpired:
+        print(f'sans-sauvegarde : commande interrompue apres {delai} s (delai depasse)', file=sys.stderr)
+        return 124
+
+
+def sans_sauvegarde(args, systeme=None, retirer=None, lister=None, executer=None):
+    """Lanceur « --sans-sauvegarde --delai=N commande… » : exécute la commande sans SeBackupPrivilege ni
+    SeRestorePrivilege, après en avoir prouvé l'absence par whoami (enfant de ce processus, donc même jeton), et la
+    borne à N secondes (124 au-delà). Code 125 : délai absent ou invalide, retrait impossible, vérification non
+    concluante ou privilège restant ; la commande n'est alors pas exécutée. Dépendances injectables (témoins)."""
+    systeme = os.name if systeme is None else systeme
+    try:
+        delai, cmd = lire_delai(args)
+    except ValueError as e:
+        print(f'sans-sauvegarde : {e} ; commande non executee', file=sys.stderr)
+        return 125
+    if systeme != 'nt' or not cmd:
+        print('sans-sauvegarde : Windows et une commande requis ; commande non executee', file=sys.stderr)
+        return 125
+    try:
+        (retirer or retirer_privileges_sauvegarde)()
+        sortie = (lister or lister_privileges)()
+    except Exception as e:  # toute erreur du retrait ou de la vérification : rien n'est exécuté
+        print(f'sans-sauvegarde : retrait ou verification impossible ({type(e).__name__}) ; commande non executee',
+              file=sys.stderr)
+        return 125
+    prouve, cause = verifier_absence(sortie)
+    if not prouve:
+        print(f'sans-sauvegarde : absence non prouvee ({cause}) ; commande non executee', file=sys.stderr)
+        return 125
+    return (executer or executer_borne)(cmd, delai)
+
+
+def verrou_exclusif(chemin, dossier, essais=50):
+    """Ouvre chemin en lecture sans aucun partage et tient le descripteur : toute autre ouverture en lecture échoue
+    (violation de partage), quels que soient les privilèges. Renvoie la fonction de libération (True si libéré)."""
+    import ctypes
+    import time
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD,
+                                wintypes.DWORD, wintypes.HANDLE]
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    invalide = wintypes.HANDLE(-1).value
+    erreur = 0
+    for _ in range(essais):  # un analyseur peut tenir un instant le fichier qui vient d'être écrit
+        h = k32.CreateFileW(chemin, 0x80000000, 0, None, 3, 0x02000000 if dossier else 0x80, None)  # GENERIC_READ,
+        if h not in (None, invalide):  # aucun partage, OPEN_EXISTING, BACKUP_SEMANTICS (dossier) ou NORMAL
+            return lambda: bool(k32.CloseHandle(h))
+        erreur = ctypes.get_last_error()
+        if erreur != 32:  # ERROR_SHARING_VIOLATION
+            break
+        time.sleep(0.1)
+    raise ctypes.WinError(erreur)
+
+
+class RefusAcl:
+    """ACL de refus pour le compte du jeton (désigné par son SID), posée et levée par icacls (System32)."""
+    sans_sauvegarde = True  # sous Git Bash élevé, SeBackupPrivilege lit à travers toute ACL
+
+    def __init__(self, chemin, droits, sid):
+        self.chemin, self.droits, self.sid = chemin, droits, sid
+        self.icacls = os.path.join(w.racine_systeme(), 'System32', 'icacls.exe')
+
+    def appliquer(self):
+        subprocess.run([self.icacls, self.chemin, '/deny', f'*{self.sid}:{self.droits}'], check=True,
+                       capture_output=True, timeout=60)
+
+    def lever(self):  # sans effet si aucune entrée de refus n'a été posée
+        return subprocess.run([self.icacls, self.chemin, '/remove:d', f'*{self.sid}'], capture_output=True,
+                              timeout=60).returncode == 0
+
+
+class Verrou:
+    """Ouverture exclusive tenue par le processus des témoins (cas réel : journal tenu ouvert par l'application)."""
+    sans_sauvegarde = False  # aucun privilège ne lève un verrou : garde lancé exactement comme dans le workflow
+
+    def __init__(self, chemin, dossier):
+        self.chemin, self.dossier, self.liberer = chemin, dossier, None
+
+    def appliquer(self):
+        self.liberer = verrou_exclusif(self.chemin, self.dossier)
+
+    def lever(self):
+        return self.liberer() if self.liberer else True
+
+
+# Sondes : seule la sonde, après avoir tenté la lecture d'un chemin existant, établit le résultat, par une marque et un
+# code appariés (SONDE:LISIBLE et 0, SONDE:ILLISIBLE et 3). Toute autre issue (chemin absent, 124 délai du lanceur,
+# 125 lanceur, 126 et 127 commande non exécutable ou introuvable, 3 sans marque de la garde de récursion, délai
+# dépassé, exception non reconnue) est indéterminée : None, jamais False.
+SONDE_LISIBLE, SONDE_ILLISIBLE = 'SONDE:LISIBLE', 'SONDE:ILLISIBLE'
+SONDES = {  # lecteurs du garde : grep, find (Git Bash) ; PowerShell lancé depuis Git Bash, comme dans le garde
+    'fichier': ('[ -f "$1" ] || { echo SONDE:ABSENT; exit 4; }\n'
+                'if cat -- "$1" >/dev/null; then echo SONDE:LISIBLE; exit 0; fi\necho SONDE:ILLISIBLE; exit 3',
+                '[IO.File]::OpenRead($env:SONDE).Dispose()'),
+    'dossier': ('[ -d "$1" ] || { echo SONDE:ABSENT; exit 4; }\n'
+                'if find "$1" -type f -exec cat -- {} + >/dev/null; then echo SONDE:LISIBLE; exit 0; fi\n'
+                'echo SONDE:ILLISIBLE; exit 3',
+                'foreach ($f in [IO.Directory]::GetFiles($env:SONDE, "*", "AllDirectories")) '
+                '{ [IO.File]::OpenRead($f).Dispose() }'),
+}
+# PowerShell : exception des appels .NET dépliée ; accès refusé ou violation de partage = lecture impossible ;
+# fichier ou dossier introuvable, ou toute autre exception = indéterminé.
+SONDE_PS = ("$ErrorActionPreference = 'Stop'\ntry { {lecture}; [Console]::Out.WriteLine('SONDE:LISIBLE'); exit 0 }\n"
+            "catch {\n  $e = $_.Exception\n"
+            "  while (($e -is [Management.Automation.MethodInvocationException] -or $e -is [Reflection.TargetInvocationException])"
+            " -and $e.InnerException) { $e = $e.InnerException }\n"
+            "  [Console]::Error.WriteLine($e.GetType().Name)\n"
+            "  if ($e -is [IO.FileNotFoundException] -or $e -is [IO.DirectoryNotFoundException]) "
+            "{ [Console]::Out.WriteLine('SONDE:ABSENT'); exit 4 }\n"
+            "  if ($e -is [UnauthorizedAccessException] -or $e -is [IO.IOException]) "
+            "{ [Console]::Out.WriteLine('SONDE:ILLISIBLE'); exit 3 }\n"
+            "  [Console]::Out.WriteLine('SONDE:INDETERMINE'); exit 4\n}")
+
+
+def lecture_sonde(code, sortie):
+    """Issue d'une sonde : True (lue), False (lecture impossible établie par la sonde), None (indéterminé)."""
+    marques = [l.strip() for l in (sortie or '').splitlines() if l.strip().startswith('SONDE:')]
+    if type(code) is not int or len(marques) != 1:
+        return None
+    if code == 0 and marques[0] == SONDE_LISIBLE:
+        return True
+    if code == 3 and marques[0] == SONDE_ILLISIBLE:
+        return False
+    return None
+
+
+def sonder_windows(bash, chemin, nature, contexte, delai=120, marge=MARGE):
+    """Lecture de chemin par Git Bash et par PowerShell lancé depuis Git Bash, dans le contexte du garde :
+    ({lecteur : True, False ou None (indéterminé, voir lecture_sonde)}, {lecteur : cause}). Contenu jamais affiché ;
+    chaque sonde est bornée (lanceur : delai, attente : delai + MARGE)."""
+    script_bash, script_ps = SONDES[nature]
+    encode = base64.b64encode(SONDE_PS.replace('{lecture}', script_ps).encode('utf-16-le')).decode()
+    commandes = {'git-bash': [bash, '-c', script_bash, '_', chemin],
+                 'powershell': [bash, '-c', 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass '
+                                '-EncodedCommand "$1"', '_', encode]}
+    lisible, erreurs = {}, {}
+    for lecteur, cmd in commandes.items():
+        try:
+            r = subprocess.run(prefixe(contexte, delai) + cmd, capture_output=True, env=dict(os.environ, SONDE=chemin),
+                               timeout=delai + marge)
+        except subprocess.SubprocessError as e:  # délai dépassé ou sonde non lancée : indéterminé
+            lisible[lecteur], erreurs[lecteur] = None, f'sonde non conclusive ({type(e).__name__})'
+            continue
+        except OSError as e:
+            lisible[lecteur], erreurs[lecteur] = None, f'sonde non lancée ({type(e).__name__})'
+            continue
+        # Diagnostic seulement : octets non UTF-8 rendus visibles (\xNN), jamais remplacés.
+        sortie = r.stdout.decode('utf-8', 'backslashreplace')
+        lisible[lecteur] = lecture_sonde(r.returncode, sortie)
+        if lisible[lecteur] is not True:
+            derniere = (r.stderr.decode('utf-8', 'backslashreplace').strip().splitlines() or [''])[-1][:160]
+            marque = next((l.strip() for l in sortie.splitlines() if l.strip().startswith('SONDE:')), 'aucune marque')
+            erreurs[lecteur] = f'code {r.returncode}, {marque}' + (f' : {derniere}' if derniere else '')
+    return lisible, erreurs
+
+
 def temoins_garde_windows(tmp):
-    """Vraies jonctions, liens symboliques, accès refusés, casse, espaces et Unicode, avec le garde tel qu'appelé par
-    le workflow (Git Bash)."""
+    """Vraies jonctions, liens symboliques, lectures impossibles, casse, espaces et Unicode, avec le garde tel
+    qu'appelé par le workflow (Git Bash) ; diagnostics masqués (préfixe « diag »)."""
     bash = shutil.which('bash')
     if os.name != 'nt' or not bash or 'system32' in bash.lower():
         temoin(False, f'garde Windows : runner Windows et bash de Git requis (bash : {bash})')
         return
-    compte = os.environ.get('USERNAME', '')
     n = [0]
 
-    def cas(libelle, preparer, accepte=False):
+    def diag(texte):  # dossier temporaire (profil du compte) abrégé en ‹tmp›
+        for ligne in diagnostic(texte.replace(tmp, '‹tmp›')).splitlines():
+            print('diag   ' + ligne, flush=True)
+
+    whoami = os.path.join(w.racine_systeme(), 'System32', 'whoami.exe')
+    try:
+        user = subprocess.run([whoami, '/user', '/fo', 'csv', '/nh'], capture_output=True, check=True, timeout=60).stdout
+        groupes = subprocess.run([whoami, '/groups', '/fo', 'csv', '/nh'], capture_output=True, check=True,
+                                 timeout=60).stdout
+        sid = sid_utilisateur(user)
+        diag('identité effective : ' + identite(user, groupes))
+    except (OSError, subprocess.SubprocessError, ValueError) as e:
+        temoin(False, f'garde (Windows) : identité du compte non déterminée ({type(e).__name__})')
+        return
+    etats = {}
+    sans_conversion = dict(os.environ, MSYS_NO_PATHCONV='1', MSYS2_ARG_CONV_EXCL='*')  # « /priv » laissé intact
+    for nom, cmd in (('python', [whoami, '/priv', '/fo', 'csv', '/nh']),
+                     ('git-bash', [bash, '-c', '"$(cygpath -u "$1")" /priv /fo csv /nh', '_', whoami]),
+                     ('garde sans sauvegarde', prefixe('sans-sauvegarde', 60)
+                      + [bash, '-c', '"$(cygpath -u "$1")" /priv /fo csv /nh', '_', whoami])):
+        r = subprocess.run(cmd, capture_output=True, env=sans_conversion, timeout=60 + MARGE)
+        etats[nom] = privileges(r.stdout) if r.returncode == 0 else None
+    for p in PRIVILEGES_SAUVEGARDE:
+        diag(f'{p} : ' + ', '.join(f'{nom} {"non relevé" if e is None else e.get(p, "absent")}'
+                                   for nom, e in etats.items()))
+
+    def preparer_source():
         n[0] += 1
         src = os.path.join(tmp, f'src {n[0]} é')
-        dest = os.path.join(tmp, f'valide {n[0]}')
         os.makedirs(os.path.join(src, 'dossier avec espaces'))
         with open(os.path.join(src, 'dossier avec espaces', 'rapport été ü.json'), 'w', encoding='utf-8') as f:
             f.write('{"ok": true}')
+        return src, os.path.join(tmp, f'valide {n[0]}')
+
+    def cas(libelle, preparer, accepte=False, contexte='workflow', motif=None):
+        src, dest = preparer_source()
         restaurer = preparer(src) or (lambda: None)
-        code, sortie = lancer([bash, GARDE, src, dest])
-        restaurer()
+        try:
+            code, sortie = lancer(prefixe(contexte, 300) + [bash, GARDE, src, dest], timeout=300 + MARGE)
+        except subprocess.SubprocessError as e:  # délai dépassé : échec du témoin, jamais une réussite
+            code, sortie = None, f'garde non terminé ({type(e).__name__})'
+        finally:
+            restaurer()
+        conserve = os.path.isfile(os.path.join(dest, 'dossier avec espaces', 'rapport été ü.json'))
+        ok = verdict_cas(accepte, code, sortie, os.path.exists(dest), motif, conserve)
         if accepte:
-            temoin(code == 0 and os.path.isfile(os.path.join(dest, 'dossier avec espaces', 'rapport été ü.json')),
-                   f'garde (Windows) : {libelle} → validé, noms conservés')
+            temoin(ok, f'garde (Windows) : {libelle} → validé, noms conservés')
         else:
-            temoin(code != 0 and not os.path.exists(dest), f'garde (Windows) : {libelle} → refusé, dossier validé absent')
+            temoin(ok, f'garde (Windows) : {libelle} → refusé par le garde (« {motif} »), dossier validé absent')
+        if not ok:
+            diag(f'{libelle} : garde code {code}, dossier validé {"présent" if os.path.exists(dest) else "absent"}')
+            for ligne in sortie.splitlines()[:20]:
+                diag('  | ' + ligne)
+
+    def illisible(libelle, nature, fabrique, motif):
+        src, dest = preparer_source()
+        if nature == 'fichier':
+            cible = os.path.join(src, 'illisible.log')
+            with open(cible, 'w') as f:
+                f.write('journal\n')
+        else:
+            cible = os.path.join(src, 'captures')
+            os.makedirs(cible)
+            with open(os.path.join(cible, 'a.png'), 'w') as f:
+                f.write('x')
+        for ok, texte in eprouver_illisible(
+                libelle, fabrique(cible), lambda c: sonder_windows(bash, cible, nature, c),
+                lambda c: lancer(prefixe(c, 300) + [bash, GARDE, src, dest], timeout=300 + MARGE),
+                lambda: os.path.exists(dest), motif, diag):
+            temoin(ok, texte)
 
     def dehors():
         d = os.path.join(tmp, f'dehors {n[0]}')
@@ -1280,39 +2162,33 @@ def temoins_garde_windows(tmp):
         os.symlink(dehors(), os.path.join(src, 'lien-dossier'), target_is_directory=True)
 
     def jonction(src):
-        subprocess.run(['cmd', '/c', 'mklink', '/J', os.path.join(src, 'jonction'), dehors()], check=True, capture_output=True)
-
-    def refuser(chemin, droits):
-        subprocess.run(['icacls', chemin, '/deny', f'{compte}:{droits}'], check=True, capture_output=True)
-        return lambda: subprocess.run(['icacls', chemin, '/remove:d', compte], capture_output=True)
-
-    def fichier_illisible(src):
-        p = os.path.join(src, 'illisible.log')
-        with open(p, 'w') as f:
-            f.write('journal\n')
-        return refuser(p, '(R)')
-
-    def dossier_illisible(src):
-        d = os.path.join(src, 'captures')
-        os.makedirs(d)
-        with open(os.path.join(d, 'a.png'), 'w') as f:
-            f.write('x')
-        return refuser(d, '(OI)(CI)(RX)')
+        subprocess.run(['cmd', '/c', 'mklink', '/J', os.path.join(src, 'jonction'), dehors()], check=True, capture_output=True,
+                       timeout=60)
 
     def nom_majuscules(src):
         with open(os.path.join(src, 'SERVEUR.KEY'), 'w') as f:
             f.write('anodin\n')
 
+    lecture, parcours, lien = "erreur de lecture pendant l'inspection", 'parcours', 'non inspectable'
     cas('dossier propre (espaces, Unicode)', lambda s: None, accepte=True)
-    cas('lien symbolique vers un fichier extérieur', lien_fichier)
-    cas('lien symbolique vers un dossier extérieur', lien_dossier)
-    cas('jonction vers un dossier extérieur', jonction)
-    cas('fichier illisible (accès refusé)', fichier_illisible)
-    cas('dossier illisible (accès refusé)', dossier_illisible)
-    cas('fichier de clé en majuscules (SERVEUR.KEY)', nom_majuscules)
+    cas('dossier propre, garde sans privilège de sauvegarde', lambda s: None, accepte=True, contexte='sans-sauvegarde')
+    cas('lien symbolique vers un fichier extérieur', lien_fichier, motif=lien)
+    cas('lien symbolique vers un dossier extérieur', lien_dossier, motif=lien)
+    cas('jonction vers un dossier extérieur', jonction, motif=lien)
+    illisible('fichier illisible (accès refusé par ACL)', 'fichier', lambda c: RefusAcl(c, '(R)', sid), lecture)
+    illisible('dossier illisible (accès refusé par ACL)', 'dossier', lambda c: RefusAcl(c, '(OI)(CI)(RX)', sid), parcours)
+    illisible('fichier verrouillé (ouverture exclusive)', 'fichier', lambda c: Verrou(c, False), lecture)
+    illisible('dossier verrouillé (ouverture exclusive)', 'dossier', lambda c: Verrou(c, True), parcours)
+    cas('fichier de clé en majuscules (SERVEUR.KEY)', nom_majuscules, motif='fichier de clé')
 
 
 def main():
+    if sys.argv[1:2] == ['--sans-sauvegarde']:  # lanceur des témoins Windows : aucune autre action
+        sys.exit(sans_sauvegarde(sys.argv[2:]))
+    if os.environ.get(IMBRIQUE):  # récursion bornée : suite lancée depuis une suite (lanceur mal aiguillé, par ex.)
+        print('temoins : suite imbriquee refusee', file=sys.stderr)
+        sys.exit(3)
+    os.environ[IMBRIQUE] = '1'  # hérité par tous les sous-processus des témoins
     tmp = tempfile.mkdtemp(prefix='fontshift-temoins-')
     try:
         if '--garde-windows' in sys.argv[1:]:
@@ -1337,6 +2213,7 @@ def main():
             temoins_publier_muet(tmp)
             temoins_extraction_plan()
             temoins_encodage(tmp)
+            temoins_lecture_impossible(tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print(f'\ntémoins : {sum(resultats)}/{len(resultats)} réussis')

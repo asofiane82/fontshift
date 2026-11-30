@@ -1089,3 +1089,50 @@ gardes et dépôt des artefacts de compilation. Arrêt à l'étape `python e2e/r
   (dont 26 pour ce correctif et les 16 du lot 6B.1) ; actionlint, ShellCheck, `node --check` ; contrôle de
   confidentialité. Tests du manifeste updater non rejoués : `updater-manifest.mjs` inchangé (49 sur 49 au correctif
   nº 2). Prochaine étape : relancer la recette Windows (lot 6B.2b).
+
+## Lot 6B.2a : recette GitHub nº 4 (`05d4836`), incident, correctif et prévalidation Windows
+
+Recette nº 4, 29 novembre 2026, sur `05d4836` (run 46310695233, job Windows NSIS 141499480695). Acquis : témoins
+262 sur 262 ; compilation Windows de A et B (10 min 30) ; correctif UTF-8 confirmé ; 5 témoins des gardes Windows
+sur 7 ; nettoyage final. Échec des témoins « fichier illisible (accès refusé) » et « dossier illisible (accès
+refusé) », 17 secondes après le début du job de scénario.
+- Cause : la préparation des témoins, pas le garde. Le runner exécute les jobs en administrateur, UAC désactivé ; le
+  runtime MSYS2 de Git Bash (git-for-windows/msys2-runtime) active SeBackupPrivilege et SeRestorePrivilege au
+  démarrage de chaque processus et ouvre fichiers et dossiers avec `FILE_OPEN_FOR_BACKUP_INTENT` : grep, find et cp
+  lisent à travers toute ACL de refus, et le PowerShell lancé par le garde hérite de ce jeton. Le garde avait donc
+  inspecté complètement, puis validé à juste titre (comme root sous Linux, que les témoins Linux contournent déjà par
+  le compte nobody). Reproduit sous Linux (root, `chmod 000`) : 5 sur 7, mêmes échecs. Dans le contexte réel du
+  workflow, le garde lit au moins tout ce que lit le dépôt (sens sûr) ; seule une ouverture exclusive peut lui rendre
+  un chemin illisible. `garde_artefact.sh` est inchangé.
+- Témoins des gardes sous Windows (7 → 14) :
+  - lecture refusée par ACL (refus posé sur le SID du jeton) avec le garde lancé sans privilèges de sauvegarde :
+    lanceur `temoins.py --sans-sauvegarde --delai=N` (privilèges retirés du jeton, absence prouvée par une sortie de
+    `whoami /priv` concluante, sinon code 125 sans rien exécuter ; commande finale bornée, 124 au-delà), équivalent du
+    compte nobody et situation d'un compte standard (lot 6C) ; dossier propre sous le lanceur : validé ;
+  - lecture impossible par verrou exclusif (ouverture sans partage), garde lancé exactement comme dans le workflow ;
+  - précondition relevée par les lecteurs du garde (Git Bash, PowerShell lancé depuis Git Bash) : lisible avant,
+    illisible pendant, lisible après. Une lecture impossible n'est établie que par la sonde elle-même (marque et code
+    appariés) ; chemin absent, 124, 125, 126, 127, code sans marque ou délai dépassé : indéterminé, jamais illisible ;
+  - verdicts distincts : préparation du témoin, défaillance du garde, refus non attribuable. Un refus n'est reconnu
+    que s'il est prononcé par le garde (code 1, refus final, motif du cas) avec le dossier validé absent ; un délai
+    dépassé ou une erreur du lanceur n'en est jamais un ;
+  - restriction levée en `finally` et contrôlée par un témoin distinct ; diagnostics masqués (identité effective,
+    état des privilèges par processus, précondition, code du garde, dossier validé, levée ; SID et matière de clé
+    masqués, aucun contenu de fichier) ;
+  - récursion bornée : une suite de témoins lancée depuis une suite est refusée (code 3), seul le lanceur passe ;
+    chaque lancement par le lanceur est attendu délai plus marge, le lanceur s'interrompant le premier.
+- Prévalidation Windows (niveau 1) : case `windows_prevalidation`, décochée par défaut, et obligatoire dès qu'un
+  scénario Windows est coché. Job `prevalidation-windows` : windows-2025, 15 minutes au plus (témoins : 10), garde des
+  variables de signature, extraction de `e2e/recette` seule sans identifiants persistés, puis `temoins.py
+  --garde-windows` ; ni compilation, ni clé, ni secret, ni artefact, ni cache ; jeton en lecture seule, actions
+  épinglées. La compilation Windows n'a lieu qu'après une prévalidation réussie du même run : en cas d'échec, rien
+  n'est compilé et la campagne est en échec. Prévalidation seule acceptée (aucun scénario, donc pas de résumé :
+  l'issue de la campagne est la sienne) ; campagne totalement vide refusée ; critères de `resume.py` inchangés. Une
+  prévalidation réussie ne valide pas la recette native : rien n'y est installé ni lancé.
+- Contrôles : témoins 379 sur 379 sous Linux (dont 117 pour ce correctif : verdicts, sondes, lanceur, récursion,
+  plan, graphe des jobs pour les campagnes Linux, Windows, mixtes et prévalidation seule, structure du job de
+  prévalidation, documentation) ; les 14 témoins Windows éprouvés en simulation sous Linux avec le vrai garde (14 sur
+  14 avec un verrou infranchissable ; garde affaibli ou garde hors délai : échecs attendus) ; mutations distinctes
+  196 sur 196 (dont 80 pour ce correctif et les 16 du lot 6B.1) ; actionlint et ShellCheck (seul SC2024, antérieur) ;
+  pyflakes ; contrôle de confidentialité. Non éprouvés hors d'un runner Windows : retrait des privilèges, `icacls`,
+  verrous, sondes PowerShell. Prochaine étape : campagne en prévalidation seule, puis recette Windows (lot 6B.2b).

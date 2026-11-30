@@ -32,7 +32,20 @@ exécutés sur l'application installée, chacun **réussi**, **échoué**, **par
 - `voie_linux.sh` modifie le système (compte, règle polkit ou sudoers) : machine jetable seulement. De même, le
   scénario Windows installe Fontshift, importe puis retire une autorité et active le temps du scénario la
   journalisation détaillée de Windows Installer : runner ou machine jetable seulement.
-- Windows : Python en mode UTF-8 (`PYTHONUTF8=1`, `PYTHONIOENCODING=utf-8`, posés par les deux jobs Windows) ; sans
+- Prévalidation Windows (case `windows_prevalidation`, et obligatoire dès qu'un scénario Windows est coché) : témoins
+  des gardes (`temoins.py --garde-windows`) sur un vrai runner `windows-2025`, sans compilation, sans clé, sans secret
+  ni artefact, bornée dans le temps ; toute compilation Windows l'attend et n'a pas lieu si elle échoue (campagne en
+  échec). Une prévalidation réussie ne valide pas la recette native : rien n'y est installé ni lancé. Seule, elle ne
+  produit aucun résumé (aucun scénario attendu) ; l'issue de la campagne est la sienne.
+- Lectures impossibles sous Windows : sur le runner (administrateur, UAC désactivé), Git Bash active les privilèges
+  de sauvegarde et lit à travers toute ACL (recette nº 4). Les témoins éprouvent donc le refus d'une ACL avec le garde
+  lancé sans ces privilèges (`--sans-sauvegarde --delai=N` : absence prouvée par une sortie de `whoami` concluante,
+  sinon code 125 sans rien exécuter ; commande bornée, 124 au-delà), et le refus d'un fichier ou dossier verrouillé
+  (ouverture exclusive) avec le garde lancé comme dans le workflow ; précondition relevée par les lecteurs du garde
+  (lisible avant, illisible pendant, lisible après), établie seulement par la sonde elle-même (toute erreur
+  d'exécution est indéterminée) ; refus reconnu seulement s'il est prononcé par le garde ; restriction levée en
+  `finally` et contrôlée.
+- Windows : Python en mode UTF-8 (`PYTHONUTF8=1`, `PYTHONIOENCODING=utf-8`, posés par les trois jobs Windows) ; sans
   eux, chaque script du banc s'arrête au démarrage avec la cause (`commun.exiger_utf8`), au lieu d'échouer au premier
   caractère hors de cp1252. Sorties lues en UTF-8 explicite (Node, PowerShell sans BOM) ; un octet invalide est une
   erreur, jamais remplacé ; `masquer.py` en filtre conserve à l'identique les octets d'un journal non UTF-8.
@@ -61,7 +74,7 @@ exécutés sur l'application installée, chacun **réussi**, **échoué**, **par
 | `resume.py` | Rapports JSON → tableau Markdown (`GITHUB_STEP_SUMMARY`) ; marqueur de fin, contrôles obligatoires et limites déclarées (`commun.SCENARIOS`), doublons, statuts ; verdict sur le périmètre, non couverts à part ; réussite seulement si chaque scénario attendu est réussi. |
 | `garde_artefact.sh` | Contrôle un dossier (clé PEM ou minisign, fichier de clé Tauri, fichiers de clé par leur nom, sans distinction de casse) et ne crée le dossier validé à déposer qu'en cas de succès ; refuse toute inspection incomplète (code de grep autre que 0 et 1, erreur de find, lien symbolique, fichier spécial ; sous Windows, tout point d'analyse — lien, jonction — et toute erreur du parcours PowerShell) ; noms de fichiers seulement dans ses messages. |
 | `masquer.py` | Masque toute suite de type clé et tout en-tête de clé secrète dans un texte ou des fichiers. |
-| `temoins.py` | Témoins négatifs du banc (garde, masquage, compilation simulée, conditions du workflow, plan et graphe des jobs, résumé, contrôle de publication, versions, autorité, unicité, preuve de la relance) ; lancés par le job « plan » avant toute compilation ; `--garde-windows` : gardes éprouvés sur le runner Windows (jonctions, liens, accès refusés, casse, espaces, Unicode) avant le scénario. |
+| `temoins.py` | Témoins négatifs du banc (garde, masquage, compilation simulée, conditions du workflow, plan et graphe des jobs, résumé, contrôle de publication, versions, autorité, unicité, preuve de la relance) ; lancés par le job « plan » avant toute compilation ; `--garde-windows` : gardes éprouvés sur le runner Windows (jonctions, liens, lectures impossibles par ACL et par verrou, casse, espaces, Unicode ; diagnostics masqués), dans le job de prévalidation, avant toute compilation Windows. |
 | `../../scripts/controle-publication.py` | Avant un push : inspection de tous les commits, de chaque chemin ajouté ou modifié (même objet dédupliqué) et des nouveaux objets (fichiers supprimés ensuite compris), sans afficher de valeur. |
 
 Dossier de travail : `RECETTE_DIR`, sinon `$RUNNER_TEMP/fontshift-recette`, sinon `/tmp/fontshift-recette`.

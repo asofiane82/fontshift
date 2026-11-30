@@ -18,8 +18,14 @@ name: Recette
 # - Actions épinglées par empreinte complète de commit (étiquette indiquée en commentaire).
 # - Rapport : contrôles réussis, échoués, partiels ou non couverts ; une compilation réussie n'est jamais comptée
 #   comme une recette réussie.
-# - Toutes les cases sont décochées par défaut ; une campagne sans scénario est refusée par le plan. Les jobs d'une
-#   plateforme non sélectionnée sont sautés sans bloquer les autres ; le résumé s'exécute toujours après le plan.
+# - Toutes les cases sont décochées par défaut ; une campagne sans scénario ni prévalidation est refusée par le plan.
+#   Les jobs d'une plateforme non sélectionnée sont sautés sans bloquer les autres ; le résumé s'exécute après le plan
+#   dès qu'un scénario est attendu.
+# - Prévalidation Windows (case « windows_prevalidation », et obligatoire dès qu'un scénario Windows est coché) : témoins
+#   des gardes sur un vrai runner windows-2025, sans compilation, sans clé, sans secret ni artefact. Toute compilation
+#   Windows l'attend : si elle échoue, rien n'est compilé et la campagne est en échec. Une prévalidation réussie ne
+#   valide pas la recette native : elle n'installe ni ne lance Fontshift. Prévalidation seule : aucun scénario, donc
+#   pas de résumé ; l'issue de la campagne est celle de la prévalidation.
 # Lot 6B.1 : Linux .deb (voies pkexec et sudo) et AppImage (réutilisation du banc). Lot 6B.2 : Windows NSIS et MSI
 # (windows-2025, versions de recette 1.6.0-1 → 1.6.1-1, Selenium épinglé par empreintes). Banc : e2e/recette/.
 on:
@@ -45,6 +51,10 @@ on:
         description: 'Windows MSI (par machine), runner windows-2025'
         type: boolean
         default: false
+      windows_prevalidation:
+        description: 'Windows : prévalidation seule du banc (témoins des gardes), sans compilation ; ne valide pas la recette native'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -67,6 +77,7 @@ jobs:
       attendus: ${{ steps.plan.outputs.attendus }}
       linux: ${{ steps.plan.outputs.linux }}
       windows: ${{ steps.plan.outputs.windows }}
+      prevalidation: ${{ steps.plan.outputs.prevalidation }}
     steps:
       - id: plan
         env:
@@ -75,16 +86,19 @@ jobs:
           APPIMAGE: ${{ inputs.appimage }}
           WINDOWS_NSIS: ${{ inputs.windows_nsis }}
           WINDOWS_MSI: ${{ inputs.windows_msi }}
+          WINDOWS_PREVALIDATION: ${{ inputs.windows_prevalidation }}
         run: |
-          voies=(); attendus=(); formats=(); linux=false
+          voies=(); attendus=(); formats=(); linux=false; prevalidation=false
           [ "$DEB_PKEXEC" = true ] && voies+=('"pkexec"') && attendus+=(linux-deb-pkexec)
           [ "$DEB_SUDO" = true ] && voies+=('"sudo"') && attendus+=(linux-deb-sudo)
           [ "$APPIMAGE" = true ] && attendus+=(linux-appimage)
           [ ${#attendus[@]} -gt 0 ] && linux=true
           [ "$WINDOWS_NSIS" = true ] && formats+=('"nsis"') && attendus+=(windows-nsis)
           [ "$WINDOWS_MSI" = true ] && formats+=('"msi"') && attendus+=(windows-msi)
-          if [ ${#attendus[@]} -eq 0 ]; then
-            echo "::error::Campagne refusée : aucun scénario sélectionné."
+          # Prévalidation Windows : sur demande, et obligatoire avant toute compilation Windows.
+          { [ "$WINDOWS_PREVALIDATION" = true ] || [ ${#formats[@]} -gt 0 ]; } && prevalidation=true
+          if [ ${#attendus[@]} -eq 0 ] && [ "$prevalidation" != true ]; then
+            echo "::error::Campagne refusée : aucun scénario ni prévalidation sélectionné."
             exit 1
           fi
           {
@@ -92,8 +106,9 @@ jobs:
             echo "attendus=$(IFS=,; echo "${attendus[*]}")"
             echo "linux=$linux"
             echo "windows=[$(IFS=,; echo "${formats[*]}")]"
+            echo "prevalidation=$prevalidation"
           } >> "$GITHUB_OUTPUT"
-          echo "Scénarios : ${attendus[*]}"
+          echo "Scénarios : ${attendus[*]:-aucun} ; prévalidation Windows : $prevalidation"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -110,6 +125,32 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y python3-yaml
           /usr/bin/python3 e2e/recette/temoins.py
+
+  prevalidation-windows:
+    name: Prévalidation Windows (témoins des gardes, sans compilation)
+    needs: plan
+    if: needs.plan.outputs.prevalidation == 'true'
+    # Banc seulement, sur un vrai runner, avant toute compilation Windows : ni Node, ni Rust, ni clé de test, ni cache,
+    # ni artefact, ni secret. Une prévalidation réussie ne valide pas la recette native (rien n'est installé ni lancé).
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+    steps:
+      - name: Garde (aucune variable de signature)
+        run: |
+          if env | grep -qE '^(TAURI_SIGNING_|APPLE_)'; then echo "::error::variable de signature présente"; exit 1; fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: e2e/recette
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Témoins des gardes sous Windows (jonctions, liens, lectures impossibles, casse, espaces, Unicode)
+        timeout-minutes: 10
+        run: python e2e/recette/temoins.py --garde-windows
 
   compilation-linux:
     name: Compilation Linux A et B (clé de test)
@@ -277,8 +318,9 @@ jobs:
 
   compilation-windows:
     name: Compilation Windows A et B (clé de test)
-    needs: plan
-    if: needs.plan.outputs.windows != '[]'
+    needs: [plan, prevalidation-windows]
+    # Jamais sans prévalidation réussie sur ce même run.
+    if: needs.plan.outputs.windows != '[]' && needs.prevalidation-windows.result == 'success'
     # Même image que les installeurs Windows du workflow « Publication » (windows-latest = windows-2025).
     runs-on: windows-2025
     timeout-minutes: 90
@@ -366,8 +408,6 @@ jobs:
         with:
           name: recette-windows-installeurs
           path: ${{ runner.temp }}/fontshift-recette
-      - name: Témoins des gardes sous Windows (jonctions, liens, accès refusés, casse, espaces, Unicode)
-        run: python e2e/recette/temoins.py --garde-windows
       - name: Outils de pilotage (Selenium et dépendances épinglés par empreintes, tauri-driver)
         run: |
           python -m pip install --disable-pip-version-check --no-input --require-hashes --only-binary :all: --no-deps -r e2e/recette/exigences-windows.txt
@@ -400,8 +440,9 @@ jobs:
 
   resume:
     name: Résumé de la campagne
-    needs: [plan, compilation-linux, deb, appimage, compilation-windows, windows]
-    if: always() && needs.plan.result == 'success'
+    needs: [plan, prevalidation-windows, compilation-linux, deb, appimage, compilation-windows, windows]
+    # Prévalidation seule : aucun scénario attendu, pas de résumé (resume.py refuse une campagne sans scénario).
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.attendus != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
