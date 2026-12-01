@@ -42,7 +42,8 @@ SCENARIOS = {
 PARCOURS_WINDOWS = ('contexte', 'tls-sans-autorite', 'tls-autorite', 'empreintes', 'pilote-compatible', 'manifeste', 'installation-A',
                     'lancement-A', 'version-A', 'verification-auto', 'langue', 'preferences-A', 'conversion', 'artefact-altere',
                     'proposee', 'telechargement', 'pret-avant-installation', 'installation-explicite', 'redemarrage', 'installation-B',
-                    'produit-unique', 'voie', 'version-B', 'preferences-B', 'a-jour', 'a-jour-manuel', 'autorite-retiree')
+                    'produit-unique', 'voie', 'version-B', 'preferences-B', 'a-jour', 'a-jour-manuel', 'port-debogage-ferme',
+                    'autorite-retiree')
 LIMITES_WINDOWS = ('uac-dialogue', 'compte-standard', 'smartscreen-authenticode', 'windows-client')
 SCENARIOS.update({
     'windows-nsis': {'obligatoires': PARCOURS_WINDOWS, 'non_couverts': LIMITES_WINDOWS},
@@ -221,10 +222,12 @@ INVOQUER = ("const [c, a, done] = [arguments[0], arguments[1], arguments[argumen
 class Pilote:
     """Session WebDriver sur l'application installée. `prefixe` lance tauri-driver sous un autre compte
     (`sudo -u recette env …`) ; le client Selenium reste dans le processus du banc. `natif` : pilote natif imposé
-    (Windows : msedgedriver de la version exacte du moteur WebView2). `options_webview` (Windows) : transmis par
-    tauri-driver à msedgedriver comme `ms:edgeOptions.webviewOptions` (par exemple `userDataFolder`)."""
+    (Windows : msedgedriver de la version exacte du moteur WebView2). `adresse_debogage` (Windows, mode d'attachement
+    documenté par Microsoft) : session ouverte sur l'application déjà lancée par le banc avec un port de débogage
+    (`ms:edgeOptions.debuggerAddress`, moteur `webview2`) ; sans `tauri:options`, tauri-driver transmet ces capacités
+    telles quelles."""
 
-    def __init__(self, application, env, journal, prefixe=(), port=4444, natif=None, options_webview=None):
+    def __init__(self, application, env, journal, prefixe=(), port=4444, natif=None, adresse_debogage=None):
         from selenium import webdriver
         from selenium.webdriver.common.options import ArgOptions
         from selenium.webdriver.remote.file_detector import UselessFileDetector
@@ -233,14 +236,15 @@ class Pilote:
         if natif:
             cmd += ['--native-driver', natif]
         self.proc = subprocess.Popen(cmd, env=None if prefixe else env, stdout=open(journal, 'w'), stderr=subprocess.STDOUT)
-        tauri = {'application': application}
-        if options_webview:
-            tauri['webviewOptions'] = options_webview
+        if adresse_debogage:
+            capacites = {'browserName': 'webview2', 'ms:edgeOptions': {'debuggerAddress': adresse_debogage}}
+        else:
+            capacites = {'tauri:options': {'application': application}, 'browserName': 'wry'}
         try:
             attendre(lambda: urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f'http://127.0.0.1:{port}/status', timeout=1), 15)
             o = ArgOptions()
-            o.set_capability('tauri:options', tauri)
-            o.set_capability('browserName', 'wry')
+            for k, v in capacites.items():
+                o.set_capability(k, v)
             self.d = webdriver.Remote(command_executor=f'http://127.0.0.1:{port}', options=o)
         except BaseException as erreur:
             # Session non créée (recette nº 11) : aucune instance n'est rendue à l'appelant, tauri-driver est donc arrêté

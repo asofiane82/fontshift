@@ -37,6 +37,7 @@ qu'aucune valeur n'apparaît dans la sortie. Aucune compilation, aucun réseau, 
 """
 import base64
 import csv
+import hashlib
 import json
 import os
 import re
@@ -80,6 +81,37 @@ VALEURS = [CORPS_PEM[:40], LIGNE_CLE[8:60], FICHIER_CLE_TAURI[60:120]]
 
 def absent(texte):
     return not any(v in texte for v in VALEURS)
+
+
+# --- fixtures déterministes de matière de clé (recette nº 12) ---------------------------------------------------
+# Dérivées d'une graine fixe (sha256 en chaîne), identiques d'une exécution à l'autre ; les « / » sont placés à la
+# main. LIGNE_DEFAUT reproduit exactement le défaut corrigé de masquer.py : une ligne PEM de 64 caractères à cinq « / »
+# (plus d'un pour 16 caractères), que l'ancienne règle laissait lisible, comme environ 0,3 % des lignes aléatoires.
+def fixture(graine, n):
+    sortie, bloc = '', graine.encode()
+    while len(sortie) < n:
+        bloc = hashlib.sha256(bloc).digest()
+        sortie += base64.b64encode(bloc).decode().rstrip('=').replace('/', 'Q').replace('+', 'k')
+    return sortie[:n]
+
+
+def avec_barres(texte, positions):
+    return ''.join('/' if i in positions else c for i, c in enumerate(texte))
+
+
+LIGNE_DEFAUT = avec_barres(fixture('recette12-defaut', 64), {5, 17, 29, 41, 53})
+LIGNE_CHARGEE = avec_barres(fixture('recette12-chargee', 64), set(range(3, 64, 4)))
+FRAGMENT_40 = avec_barres(fixture('recette12-fragment', 40), {7, 19, 31})
+# Graine choisie pour que chaque élément ait la forme d'un mot (« loe », « ZH2 », « Meg ») : seule la longueur moyenne
+# des éléments (3 caractères) la distingue d'un chemin.
+ELEMENTS_COURTS = avec_barres(fixture('recette12-courts-38', 40), set(range(3, 40, 4)))
+PEM_FIXE = (PEM_DEBUT + '\n' + LIGNE_DEFAUT + '\n' + LIGNE_CHARGEE + '\n' + fixture('recette12-fin', 42) + '==\n' + PEM_FIN + '\n')
+
+
+def ancienne_regle(t):
+    """Règle de masquer.py avant la recette nº 12 (au plus un « / » pour 16 caractères), pour éprouver les fixtures."""
+    return (any(c.isupper() for c in t) and any(c.islower() for c in t) and any(c.isdigit() for c in t)
+            and t.count('/') <= len(t) // 16)
 
 
 def lancer(cmd, **k):
@@ -259,6 +291,47 @@ def temoins_masquage():
     sortie, n = masquer(texte)
     temoin(n >= 2 and absent(sortie) and empreinte in sortie and chemin in sortie,
            f'masquage : clé Tauri et clé minisign masquées ({n}), empreinte et chemin conservés')
+    # Recette nº 12 : fixtures déterministes. Préconditions : chaque fixture a l'allure d'une donnée aléatoire et
+    # l'ancienne règle la laissait lisible (défaut reproduit à l'identique).
+    lignes_cle = (LIGNE_DEFAUT, LIGNE_CHARGEE, FRAGMENT_40, ELEMENTS_COURTS)
+    import masquer as m
+    courts = [e for e in m.SEPARATEURS.split(ELEMENTS_COURTS) if e]
+    temoin(len(LIGNE_DEFAUT) == 64 and LIGNE_DEFAUT.count('/') == 5 and LIGNE_CHARGEE.count('/') == 16 and len(FRAGMENT_40) == 40
+           and FRAGMENT_40.count('/') == 3 and len(ELEMENTS_COURTS) == 40 and ELEMENTS_COURTS.count('/') == 10
+           and all(m.MOT.fullmatch(e) for e in courts) and sum(map(len, courts)) < 4 * len(courts) and all(any(c.isupper() for c in x) and any(c.islower() for c in x) and any(c.isdigit() for c in x)
+                                                  for x in lignes_cle)
+           and not any(ancienne_regle(x) for x in lignes_cle) and fixture('recette12-defaut', 64) == fixture('recette12-defaut', 64),
+           'masquage : fixtures déterministes (ligne PEM à 5 « / », ligne à 16 « / », fragments de 40 à 3 et à 10 « / », éléments en forme de mots) '
+           'laissées lisibles par l\'ancienne règle')
+    sortie, n = masquer('Info build\n' + PEM_FIXE)
+    temoin(n == 3 and not any(x in sortie for x in lignes_cle[:2]) and fixture('recette12-fin', 42) not in sortie
+           and sortie == f'Info build\n{PEM_DEBUT}\n‹masqué›\n‹masqué›\n‹masqué›\n{PEM_FIN}\n',
+           'masquage : bloc PEM masqué ligne par ligne, y compris la ligne à 5 « / » (défaut reproduit) et celle à 16 « / »')
+    variable = avec_barres(fixture('recette12-variable', 48), {4, 12, 20, 33, 41})
+    minisign = 'RWRTY0Iy' + avec_barres(fixture('recette12-minisign', 48), {6, 14, 22, 30, 38, 46})
+    diag = (f'garde : erreur de lecture, jeton « {FRAGMENT_40} » refusé\n'
+            f'environnement : TAURI_SIGNING_PRIVATE_KEY={variable}\n'
+            f'stderr : …{LIGNE_DEFAUT[10:58]}… (tronqué)\n'
+            f'clé minisign : {minisign} (fin)\n'
+            f'jeton court : {ELEMENTS_COURTS}\n'
+            f'chemin {chemin} ; sha256 {hashlib.sha256(b"recette12").hexdigest()} ; SHA1 {hashlib.sha1(b"recette12").hexdigest().upper()}\n')
+    sortie = diagnostic(diag)
+    fragments = (FRAGMENT_40, variable, LIGNE_DEFAUT[10:58], minisign[8:], ELEMENTS_COURTS)
+    temoin(all(ancienne_regle(x) is False for x in fragments) and not any(x[:12] in sortie or x[-12:] in sortie for x in fragments)
+           and sortie == ('garde : erreur de lecture, jeton « ‹masqué› » refusé\nenvironnement : ‹masqué›\nstderr : …‹masqué›… (tronqué)\n'
+                          f'clé minisign : ‹masqué› (fin)\njeton court : ‹masqué›\nchemin {chemin} ; sha256 {hashlib.sha256(b"recette12").hexdigest()} ; '
+                          f'SHA1 {hashlib.sha1(b"recette12").hexdigest().upper()}\n'),
+           'masquage : fragments de clé isolés dans un diagnostic (jeton, variable d\'environnement, sortie tronquée, clé minisign), '
+           'chargés en « / », masqués ; texte, chemin et empreintes conservés')
+    lisibles = [chemin, '/home/runner/work/fontshift/fontshift/src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/Fontshift_1',
+                'AppData/Local/Packages/Microsoft_WebView2_8wekyb3d8bbwe/LocalState/EBWebView',
+                '/opt/hostedtoolcache/Python/3/x64/lib/python3/site-packages/selenium/webdriver/remote',
+                'D:/a/_temp/fontshift-recette/outils/edgedriver-157/msedgedriver', 'refs/remotes/origin/HEAD/refs/heads/main/Recette12/WebView2',
+                '--user-data-dir=/home/runner/work/_temp/app/EBWebView/Default2', 'src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Fontshift',
+                hashlib.sha256(b'empreinte').hexdigest(), hashlib.sha1(b'empreinte').hexdigest().upper(), 'ConvertStringSecurityDescriptorToSecurityDescriptorW']
+    sortie, n = masquer('\n'.join(lisibles))
+    temoin(n == 0 and sortie == '\n'.join(lisibles),
+           'masquage : chemins (casse mêlée, chiffres, nombreux « / »), empreintes hexadécimales et identifiants conservés')
 
 
 # --- 3. compiler.sh ----------------------------------------------------------------------------------------------
@@ -1449,12 +1522,16 @@ def temoins_lecture_impossible(tmp):
     temoin(ok == [False, False] and 'sonde inopérante' in t, 'lecture impossible : sonde en exception → échec, sans arrêt des témoins')
     machine = 'S-1-5-21-1111111111-2222222222-3333333333'
     lignes = []
-    eprouver(verrou(), garde=lambda c: (1, refus + f'garde : {machine}-1001 {FAUX_PEM}'), lignes=lignes)
+    # Fixture déterministe (recette nº 12) : la clé aléatoire laissait ce témoin échouer dans 0,3 % des exécutions
+    # (première ligne PEM à 5 « / » ou plus, non masquée par l'ancienne règle) ; PEM_FIXE reproduit ce cas à chaque fois.
+    eprouver(verrou(), garde=lambda c: (1, refus + f'garde : {machine}-1001 {PEM_FIXE}'), lignes=lignes)
     texte = '\n'.join(diagnostic(x) for x in lignes)
     temoin(all(m in texte for m in ('précondition avant : git-bash lisible', 'précondition pendant : git-bash illisible (code 1',
                                     'garde : code 1, dossier validé absent', 'levée de la restriction : réussie'))
-           and machine not in texte and 'S-1-5-21-‹masqué›-1001' in texte and absent(texte),
-           'lecture impossible : diagnostics (précondition, code, dossier validé, levée) masqués : SID et matière de clé')
+           and machine not in texte and 'S-1-5-21-‹masqué›-1001' in texte
+           and not any(x in texte for x in (LIGNE_DEFAUT, LIGNE_CHARGEE, LIGNE_DEFAUT[:40], LIGNE_DEFAUT[24:])) and '‹masqué›' in texte,
+           'lecture impossible : diagnostics (précondition, code, dossier validé, levée) masqués : SID et matière de clé '
+           '(fixture déterministe : ligne PEM à 5 « / »)')
     temoin(RefusAcl.sans_sauvegarde is True and Verrou.sans_sauvegarde is False and prefixe('workflow', 60) == []
            and prefixe('sans-sauvegarde', 60)[-2:] == ['--sans-sauvegarde', '--delai=60'],
            'lecture impossible : ACL éprouvée sans privilège de sauvegarde, verrou dans le contexte du workflow')
@@ -2494,8 +2571,9 @@ def temoins_recette9(tmp):
 
 def temoins_recette11(tmp):
     # Recette nº 11 (NSIS) : session WebDriver non créée. Pilote arrête tauri-driver sans jamais masquer l'erreur de
-    # session ; le scénario Windows impose à msedgedriver le dossier de données réel de l'application (B4) et consigne
-    # ses preuves (terminaison des pilotes, processus, WebView2, profil, DevToolsActivePort, requêtes).
+    # session ; le scénario Windows consigne ses preuves (terminaison des pilotes, processus, WebView2, profil,
+    # DevToolsActivePort, requêtes). Recette nº 12 : mode d'attachement (application lancée par le banc avec le seul
+    # commutateur de débogage de l'hôte, session sur debuggerAddress), profil réel sans surcharge (B4).
     import signal
     import time
     import types
@@ -2589,7 +2667,7 @@ def temoins_recette11(tmp):
         subprocess.Popen = Enregistre
         c.Pilote.arreter_driver = arret_en_echec
         try:
-            c.Pilote('app.exe', dict(os.environ), os.path.join(base, 'driver-2.log'), port=4464, options_webview={'userDataFolder': 'D'})
+            c.Pilote('app.exe', dict(os.environ), os.path.join(base, 'driver-2.log'), port=4464, adresse_debogage='127.0.0.1:9223')
         except RuntimeError as e:
             resultats['arret'] = (str(e), getattr(e, '__notes__', []))
         retablir_arret()
@@ -2652,10 +2730,10 @@ def temoins_recette11(tmp):
            'rapports : notes d\'exception (nettoyage en échec) restituées avec le message dans l\'arrêt de chaque scénario')
     temoin(arret is not None and arret[0] == erreur and arret[1] == ["arrêt de tauri-driver en échec : OSError : arrêt impossible"],
            'Pilote : arrêt de tauri-driver lui-même en échec → joint en note, l\'erreur de session reste celle qui est propagée')
-    temoin(len(sessions) == 4 and all(sessions[i].get('tauri:options') == {'application': 'app.exe'} for i in (0, 1, 3))
-           and sessions[2].get('tauri:options') == {'application': 'app.exe', 'webviewOptions': {'userDataFolder': 'D'}}
+    temoin(len(sessions) == 4 and all(sessions[i] == {'tauri:options': {'application': 'app.exe'}, 'browserName': 'wry'} for i in (0, 1, 3))
+           and sessions[2] == {'browserName': 'webview2', 'ms:edgeOptions': {'debuggerAddress': '127.0.0.1:9223'}}
            and succes is not None and succes[0] and succes[1] and succes[2] is not None,
-           'Pilote : capacités inchangées sans options WebView2 (Linux), webviewOptions transmises sinon ; session créée → fermer() inchangé')
+           'Pilote : capacités inchangées hors attachement (Linux) ; attachement : moteur webview2 et debuggerAddress seuls ; fermer() inchangé')
 
     # Scénario Windows : profil réel imposé à chaque session (B4) ; preuves d'une session non créée.
     class Rapport:
@@ -2695,37 +2773,66 @@ def temoins_recette11(tmp):
     with open(port, 'w') as f:
         f.write('51234\n/devtools/browser/x\n')
     os.utime(port, (t - 1000, t - 1000))  # écrit avant la demande de session
-    demandes = []
+    demandes, lancements, trace, controles = [], [], [], []
+    etat = {'occupe': False, 'reponse': {'Browser': 'Edg/157.0.4341.60'}}
+    env_banc = {'PATH': 'chemins du banc'}
 
     def scenario(obs):
         sc = object.__new__(sw.ScenarioWindows)
-        sc.sessions, sc.exe, sc.env, sc.rec, sc.fmt, sc.nom_exe = 0, 'C:\\Fontshift\\fontshift.exe', {}, base, 'nsis', 'fontshift.exe'
+        sc.sessions, sc.exe, sc.env, sc.rec, sc.fmt, sc.nom_exe = 0, 'C:\\Fontshift\\fontshift.exe', env_banc, base, 'nsis', 'fontshift.exe'
         sc.pilote, sc.pids_banc, sc.rapport, sc.obs = {'chemin': 'natif.exe'}, {123}, Rapport(), obs
+        sc.lances = []
+        sc.controle_debogage = lambda app, reponse: trace.append('controle') or controles.append((sc, app, reponse))  # éprouvé à part
+        trace.clear()
         try:
             sc.lancer()
-            return sc, None
+            return sc, None, list(trace)
         except RuntimeError as e:
-            return sc, str(e)
+            return sc, str(e), list(trace)
 
     def pilote_en_echec(*a, **k):
+        trace.append('pilote')
         demandes.append(k)
         e = RuntimeError(erreur)
         e.add_note('tauri-driver (pid 9) toujours actif 5 s après kill()')
         raise e
-    anciens_sw = {k: getattr(sw, k, None) for k in ('Pilote', 'journal_serveur', 'attendre')}
+
+    def lancement(args, env=None, **k):
+        trace.append('lancement')
+        lancements.append((list(args), env))
+        return types.SimpleNamespace(pid=40 + len(lancements), poll=lambda: None)
+    anciens_sw = {k: getattr(sw, k, None) for k in ('Pilote', 'journal_serveur', 'attendre', 'port_ouvert', 'version_debogage', 'subprocess')}
     ancien_local = os.environ.get('LOCALAPPDATA')
     sw.Pilote, sw.journal_serveur = pilote_en_echec, lambda rec: ['/updates/latest.json']
     sw.attendre = lambda fn, delai, pas=0.25: fn() or None  # une seule évaluation : relevé frais compris
+    sw.port_ouvert = lambda port: trace.append(f'port {port}') or (etat['occupe'].pop(0) if isinstance(etat['occupe'], list) else etat['occupe'])
+
+    def attendre_repetee(fn, delai, pas=0.25):  # trois évaluations : libération du port observée à la deuxième
+        for _ in range(3):
+            v = fn()
+            if v:
+                return v
+        return None
+    sw.version_debogage = lambda port: trace.append(f'version {port}') or etat['reponse']
+    sw.subprocess = types.SimpleNamespace(Popen=lancement, DEVNULL=subprocess.DEVNULL)
     os.environ['LOCALAPPDATA'] = local
     try:
-        sc1, e1 = scenario(Obs(hist))
-        sc2, e2 = scenario(Obs(hist, panne=True))
+        sc1, e1, t1 = scenario(Obs(hist))
+        sc2, e2, _ = scenario(Obs(hist, panne=True))
         os.remove(port)
-        sc3, e3 = scenario(Obs(reste))
-        sc4, e4 = scenario(Obs(hist, frais=False))
+        sc3, e3, _ = scenario(Obs(reste))
+        sc4, e4, _ = scenario(Obs(hist, frais=False))
+        etat['occupe'] = True
+        sc5, e5, t5 = scenario(Obs(hist))
+        etat.update(occupe=False, reponse=None)
+        sc6, e6, t6 = scenario(Obs(hist))
+        etat.update(occupe=[True, False], reponse={'Browser': 'Edg/157.0.4341.60'})  # B relancée tient encore le port
+        sw.attendre = attendre_repetee
+        sc7, e7, t7 = scenario(Obs(hist))
     except Exception as e:  # noqa: BLE001 — témoin en échec, jamais un arrêt des témoins
-        sc1 = sc2 = sc3 = sc4 = types.SimpleNamespace(rapport=Rapport(), pids_banc=None)
-        e1 = e2 = e3 = e4 = f'{type(e).__name__} : {e}'
+        sc1 = sc2 = sc3 = sc4 = sc5 = sc6 = types.SimpleNamespace(rapport=Rapport(), pids_banc=None)
+        e1 = e2 = e3 = e4 = e5 = e6 = e7 = f'{type(e).__name__} : {e}'
+        t1 = t5 = t6 = t7 = []
     finally:
         for k, v in anciens_sw.items():
             if v is None:
@@ -2737,10 +2844,58 @@ def temoins_recette11(tmp):
         else:
             os.environ['LOCALAPPDATA'] = ancien_local
     pr1, pr2, pr3, pr4 = (x.rapport.preuves.get('session-1-non-creee', {}) for x in (sc1, sc2, sc3, sc4))
+    pr5, pr6 = (x.rapport.preuves.get('session-1-non-creee', {}) for x in (sc5, sc6))
+    # Fonctions réelles (sans doubles) : port local ouvert ou non, /json/version lu en direct même avec un mandataire.
+    import http.server
+    import socket
+    import threading
+
+    class Version(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            corps = b'{"Browser": "Edg/157.0.4341.60"}' if self.path == '/json/version' else b'{'
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(corps)
+
+        def log_message(self, *a):
+            pass
+    serveur = http.server.HTTPServer(('127.0.0.1', 0), Version)
+    threading.Thread(target=serveur.serve_forever, daemon=True).start()
+    with socket.socket() as libre:
+        libre.bind(('127.0.0.1', 0))
+        ferme = libre.getsockname()[1]
+    anciens_mandataires = {k: os.environ.pop(k, None) for k in ('http_proxy', 'HTTP_PROXY', 'no_proxy', 'NO_PROXY')}
+    os.environ['http_proxy'] = f'http://127.0.0.1:{ferme}'  # mandataire injoignable : seule une lecture directe aboutit
+    try:
+        reel = (sw.port_ouvert(serveur.server_port), sw.port_ouvert(ferme), sw.version_debogage(serveur.server_port), sw.version_debogage(ferme))
+    except Exception as e:  # noqa: BLE001
+        reel = (f'{type(e).__name__} : {e}',)
+    finally:
+        serveur.shutdown()
+        serveur.server_close()
+        os.environ.pop('http_proxy', None)
+        for k, v in anciens_mandataires.items():
+            if v is not None:
+                os.environ[k] = v
+    ok = reel == (True, False, {'Browser': 'Edg/157.0.4341.60'}, None)
+    temoin(ok, 'port de débogage : occupation lue sur 127.0.0.1 ; /json/version lu en direct (aucun mandataire), None si fermé'
+           + ('' if ok else f' — obtenu {reel!r}'))
     attendu = os.path.join(local, 'app.fontshift.converter')
-    temoin(len(demandes) == 4 and all(d.get('options_webview') == {'userDataFolder': attendu} for d in demandes)
+    commande = ['C:\\Fontshift\\fontshift.exe', '--edge-webview-switches=--remote-debugging-port=9223']
+    temoin(len(demandes) == 5 and all(d.get('adresse_debogage') == '127.0.0.1:9223' and 'options_webview' not in d for d in demandes)
+           and len(lancements) == 6 and all(a == commande and env is env_banc for a, env in lancements)
+           and not any(k.upper().startswith('WEBVIEW2_') for k in env_banc) and t1 == ['port 9223', 'lancement', 'version 9223', 'controle', 'pilote']
+           and len(controles) == 5 and all(c[0].lances == [c[1]] and c[1].pid > 40 and c[2] == {'Browser': 'Edg/157.0.4341.60'} for c in controles)
            and str(pr1.get('profil_application', '')).startswith(os.path.join(attendu, 'EBWebView')),
-           'scénario Windows : profil réel de l\'application (dossier que Tauri passe à WebView2) imposé à msedgedriver à chaque session')
+           'scénario Windows : application lancée par le banc avec le seul commutateur de débogage de l\'hôte (référence conservée), port attendu, '
+           'réponse contrôlée, session attachée, profil réel')
+    temoin(e5 == "port de débogage 9223 toujours occupé 15 s avant le lancement de l'application" and t5 == ['port 9223']
+           and str(pr5.get('erreur_session', '')).endswith('toujours occupé 15 s avant le lancement de l\'application')
+           and e6 == 'port de débogage 9223 non ouvert par WebView2 en 60 s (--edge-webview-switches=--remote-debugging-port=9223)'
+           and t6 == ['port 9223', 'lancement', 'version 9223'] and 'non ouvert par WebView2' in str(pr6.get('erreur_session', '')),
+           'scénario Windows : port resté occupé (rien lancé) ou jamais ouvert (aucune session demandée) → échec explicite, preuves consignées')
+    temoin(e7 == erreur and t7 == ['port 9223', 'port 9223', 'lancement', 'version 9223', 'controle', 'pilote'],
+           'scénario Windows : port encore tenu (B relancée par l\'installeur avec les arguments de A) → libération attendue avant le lancement')
     proc1 = {x['pid']: x for x in pr1.get('processus', [])}
     temoin(e1 == erreur and sc1.pids_banc == {123} and sorted(proc1) == [2, 3, 4, 5, 7] and pr1.get('releve_frais') is True
            and pr1.get('pilotes_termines') is True and pr3.get('pilotes_termines') is False and e3 == erreur
@@ -2760,9 +2915,125 @@ def temoins_recette11(tmp):
     temoin(e2 == erreur and pr2.get('erreur_releve') == 'RuntimeError : observateur arrêté' and 'processus' not in pr2,
            'scénario Windows : relevé des preuves en échec → consigné, erreur de session intacte (jamais masquée)')
     texte = open(os.path.join(ICI, 'scenario_windows.py'), encoding='utf-8').read()
+    configurations = [open(os.path.join(RACINE, 'src-tauri', 'tauri.conf.json'), encoding='utf-8').read(),
+                      open(os.path.join(ICI, 'preparer.py'), encoding='utf-8').read()]
+    temoin(not any(m in t for t in configurations for m in ('remote-debugging', 'edge-webview-switches', 'additionalBrowserArgs'))
+           and "ARGUMENT_DEBOGAGE = f'--edge-webview-switches=--remote-debugging-port={PORT_DEBOGAGE}'" in texte,
+           'débogage limité au banc : ni la configuration de l\'application ni celle des compilations de recette n\'ouvrent de port')
     temoin("sc.obs = w.Observateur([sc.nom_exe, 'msiexec.exe', 'explorer.exe', WEBVIEW2, *w.PILOTES])" in texte
            and "WEBVIEW2 = 'msedgewebview2.exe'" in texte,
            'scénario Windows : processus de WebView2 observés (ligne de commande : dossier de données, port de débogage)')
+
+    # Recette nº 12, ajustements : réponse /json/version validée et attribuée à l'instance lancée par le banc ; écoute
+    # limitée à la boucle locale ; fermeture du port relue en fin de scénario, succès ou échec.
+    nav = [{'pid': 41, 'ppid': 40, 'nom': 'msedgewebview2.exe', 'cmd': 'msedgewebview2.exe --remote-debugging-port=9223 --user-data-dir=x', 'debut': t, 'fin': None},
+           {'pid': 50, 'ppid': 6, 'nom': 'msedgewebview2.exe', 'cmd': 'msedgewebview2.exe --autre-application', 'debut': t, 'fin': None},
+           {'pid': 60, 'ppid': 40, 'nom': 'python.exe', 'cmd': 'python.exe', 'debut': t, 'fin': None},
+           {'pid': 70, 'ppid': 40, 'nom': 'msedgewebview2.exe', 'cmd': 'msedgewebview2.exe', 'debut': t - 5, 'fin': t - 1}]
+    valide = {'Browser': 'Edg/157.0.4341.60', 'webSocketDebuggerUrl': 'ws://127.0.0.1:9223/devtools/browser/0f1e2d3c'}
+    locale = [{'adresse': '127.0.0.1', 'pid': 41}]
+    anciens = {k: getattr(sw, k, None) for k in ('ecoutes', 'attendre', 'port_ouvert', 'w')}
+
+    def controle(reponse, ecoute, obs=None, active=True):
+        sc = object.__new__(sw.ScenarioWindows)
+        sc.sessions, sc.pilote, sc.rapport, sc.obs = 1, {'version': '157.0.4341.60'}, Rapport(), obs or Obs(nav)
+        sw.ecoutes = lambda port: [dict(x) for x in ecoute] if port == 9223 else []
+        app = types.SimpleNamespace(pid=40, poll=lambda: None if active else 0)
+        try:
+            return sc.controle_debogage(app, reponse), None, sc.rapport.preuves.get('session-1-debogage')
+        except RuntimeError as e:
+            return None, str(e), sc.rapport.preuves.get('session-1-debogage')
+    tues = []
+    try:
+        ok_c = controle(valide, locale)
+        reponses = [controle(dict(valide, Browser='Edg/156.0.4341.60'), locale), controle({'webSocketDebuggerUrl': valide['webSocketDebuggerUrl']}, locale),
+                    controle(dict(valide, webSocketDebuggerUrl='ws://0.0.0.0:9223/devtools/browser/0f1e2d3c'), locale),
+                    controle(dict(valide, webSocketDebuggerUrl=''), locale), controle(['Edg/157.0.4341.60'], locale)]
+        ecoutes_c = [controle(valide, [{'adresse': '0.0.0.0', 'pid': 41}]), controle(valide, locale + [{'adresse': '::', 'pid': 41}]),
+                     controle(valide, []), controle(valide, locale + [{'adresse': '::1', 'pid': 50}])]
+        attributions = [controle(valide, [{'adresse': '127.0.0.1', 'pid': 50}]), controle(valide, [{'adresse': '127.0.0.1', 'pid': 60}]),
+                        controle(valide, [{'adresse': '127.0.0.1', 'pid': 70}]), controle(valide, locale, active=False),
+                        controle(valide, locale, obs=Obs(nav, frais=False))]
+        # Fin de scénario : applications lancées encore actives arrêtées (arbre), absence de toute écoute relue (IPv4 et
+        # IPv6) ; un relevé en échec ne vaut jamais absence. La sonde IPv4 seule conclurait ici à tort à la fermeture.
+        sw.w = types.SimpleNamespace(tuer=lambda pid, arbre=True: tues.append((pid, arbre)))
+        sw.attendre = lambda fn, delai, pas=0.25: fn() or None
+        sw.port_ouvert = lambda port: False
+
+        def releve_en_echec(port):
+            raise RuntimeError('PowerShell (1) : Get-NetTCPConnection indisponible')
+        fin = []
+        for lances, releve in (([types.SimpleNamespace(pid=40, poll=lambda: None), types.SimpleNamespace(pid=44, poll=lambda: 0)], lambda port: []),
+                               ([types.SimpleNamespace(pid=45, poll=lambda: None)], lambda port: [{'adresse': '::1', 'pid': 99}]),
+                               ([], releve_en_echec)):
+            sc = object.__new__(sw.ScenarioWindows)
+            sc.lances = lances
+            sw.ecoutes = releve
+            fin.append(sc.fermer_debogage())
+        # Relevé réel des écoutes (sortie PowerShell simulée) : forme validée, échec jamais pris pour une absence.
+        scripts = []
+
+        def sortie(texte):
+            def executer(script, env=None, delai=120):
+                scripts.append((script, env))
+                if isinstance(texte, Exception):
+                    raise texte
+                return texte
+            return executer
+        releves = []
+        for brut in ('[]\r\n', '[{"adresse":"::1","pid":41},{"adresse":"127.0.0.1","pid":41}]', '', '{"adresse":"::1","pid":41}',
+                     '[{"adresse":"::1","pid":"41"}]', '[{"adresse":"","pid":41}]', RuntimeError('PowerShell (1) : CIM')):
+            sw.w = types.SimpleNamespace(powershell=sortie(brut))
+            try:
+                releves.append(anciens['ecoutes'](9223))
+            except (ValueError, RuntimeError) as e:  # ValueError comprend l'erreur de décodage JSON
+                releves.append('ValueError' if isinstance(e, ValueError) else type(e).__name__)
+    except Exception as e:  # noqa: BLE001 — témoin en échec, jamais un arrêt des témoins
+        ok_c, reponses, ecoutes_c, attributions, fin, releves, scripts = (None, f'{type(e).__name__} : {e}', None), [], [], [], [], [], []
+    finally:
+        for k, v in anciens.items():
+            if v is None:
+                delattr(sw, k)
+            else:
+                setattr(sw, k, v)
+    attendue = {'application': 40, 'conforme': True, 'navigateur': 'Edg/157.0.4341.60', 'moteur_attendu': '157.0.4341.60', 'point_acces_local': True,
+                'ecoutes': locale, 'releve_frais': True, 'proprietaire': {'pid': 41, 'ppid': 40, 'nom': 'msedgewebview2.exe'},
+                'commutateur_navigateur': True, 'application_active': True}
+    temoin(ok_c[0] == attendue and ok_c[1] is None and ok_c[2] == attendue and '0f1e2d3c' not in json.dumps(ok_c[2]),
+           'port de débogage : réponse valide (moteur = pilote, point d\'accès local), écoute locale du navigateur WebView2 enfant de '
+           'l\'application lancée → preuve consignée, sans l\'identifiant du point d\'accès')
+    echecs = lambda cas, debut: (len(cas) > 0 and all(c[0] is None and str(c[1]).startswith(debut) and (c[2] or {}).get('conforme') is False  # noqa: E731
+                                                      and (c[2] or {}).get('erreur') == f'RuntimeError : {c[1]}' and '0f1e2d3c' not in str(c) for c in cas))
+    temoin(len(reponses) == 5 and echecs(reponses[:2] + reponses[4:], '/json/version : moteur') and 'pilote 157.0.4341.60' in str(reponses[0][1])
+           and echecs(reponses[2:4], "/json/version : point d'accès hors de 127.0.0.1:9223") and 'ws://0.0.0.0:9223' in str(reponses[2][1]),
+           'port de débogage : moteur ≠ pilote (ou absent), point d\'accès hors de 127.0.0.1:9223 → échec explicite avant WebDriver, preuve consignée')
+    temoin(len(ecoutes_c) == 4 and echecs(ecoutes_c[:3], 'port 9223 : écoute absente ou hors de la boucle locale')
+           and echecs(ecoutes_c[3:], 'port 9223 : plusieurs processus à l\'écoute'),
+           'port de débogage : écoute hors de la boucle locale, absente ou partagée → échec explicite avant WebDriver')
+    temoin(len(attributions) == 5 and echecs(attributions, 'port 9223 non attribué au navigateur WebView2 de l\'application lancée par le banc (pid 40)')
+           and attributions[0][2].get('proprietaire') == {'pid': 50, 'ppid': 6, 'nom': 'msedgewebview2.exe'}
+           and attributions[3][2].get('application_active') is False and attributions[4][2].get('releve_frais') is False,
+           'port de débogage : écoute d\'un autre processus, application arrêtée ou relevé non frais → non attribuée, échec explicite')
+    fin_scenario = texte[texte.find('        if sc and sc.obs:'):]
+    temoin(fin == [(True, '2 lancement(s) par le banc, 1 application(s) encore active(s) arrêtée(s) ; port 9223 : aucune écoute TCP (IPv4 et IPv6)'),
+                   (False, "1 lancement(s) par le banc, 1 application(s) encore active(s) arrêtée(s) ; port 9223 : encore à l'écoute 15 s après : "
+                           "[{'adresse': '::1', 'pid': 99}]"),
+                   (False, '0 lancement(s) par le banc, 0 application(s) encore active(s) arrêtée(s) ; port 9223 : relevé des écoutes impossible, '
+                           'fermeture non confirmée (RuntimeError : PowerShell (1) : Get-NetTCPConnection indisponible)')]
+           and tues == [(40, True), (45, True)] and 'port-debogage-ferme' in c.PARCOURS_WINDOWS
+           and -1 < fin_scenario.find('                sc.tuer_application()\n            finally:\n')
+           < fin_scenario.find('ferme, detail = sc.fermer_debogage()') < fin_scenario.find("r.verifier('port-debogage-ferme', ferme,")
+           < fin_scenario.find('sc.obs.arreter()'),
+           'fin de scénario (succès ou échec, y compris avant WebDriver) : applications lancées encore actives arrêtées, absence d\'écoute '
+           'relue en IPv4 et IPv6 (écoute ::1 seule → non fermé), relevé en échec → fermeture non confirmée, contrôle obligatoire')
+    script = scripts[0][0] if scripts else ''
+    temoin(releves == [[], [{'adresse': '::1', 'pid': 41}, {'adresse': '127.0.0.1', 'pid': 41}], 'ValueError', 'ValueError', 'ValueError',
+                       'ValueError', 'RuntimeError']
+           and len(scripts) == 7 and all(x == (script, {'RECETTE_PORT': '9223'}) for x in scripts)
+           and 'Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object { $_.LocalPort -eq [int]$env:RECETTE_PORT }' in script
+           and 'SilentlyContinue' not in script and '-LocalPort' not in script,
+           'écoutes du port : toutes les écoutes de la machine (IPv4 et IPv6) filtrées sur le port, cmdlet en erreur ou sortie vide ou '
+           'invalide → erreur, jamais une absence')
 
 
 # --- 8. gardes sous Windows -------------------------------------------------------------------------------------

@@ -2,7 +2,8 @@
 
 Masque, sans jamais les afficher :
 - toute suite de 40 caractères base64 ou plus qui a l'allure d'une donnée aléatoire : majuscules, minuscules et
-  chiffres mêlés, peu de « / » (une empreinte hexadécimale ou un chemin restent lisibles) ;
+  chiffres mêlés, hors chemin lisible (une empreinte hexadécimale, d'une seule casse, reste lisible elle aussi). Le
+  nombre de « / » n'entre pas en compte : une ligne de clé base64 peut en contenir beaucoup (recette nº 12) ;
 - un en-tête de clé secrète minisign (« … encrypted secret key ») et la ligne qui le suit, quelle que soit sa forme.
 
     python3 masquer.py < entrée > sortie          # filtre
@@ -14,11 +15,26 @@ import sys
 JETON = re.compile(r'[A-Za-z0-9+/=_-]{40,}')
 ENTETE = re.compile(r'[^\n]*encrypted secret key[^\n]*\n[^\n]*')
 MASQUE = '‹masqué›'
+# Élément de chemin lisible (entre « / », « _ », « - » ou « = ») : minuscules et chiffres (« x86 », « python3 »,
+# « 8wekyb3d8bbwe »), sigle en majuscules suivi ou non de chiffres (« C », « HEAD », « SHA256 »), ou mots accolés,
+# chiffres en fin seulement (« AppData », « WebView2 », « macOS », « Fontshift »).
+MOT = re.compile(r'[a-z0-9]+|[A-Z]+[0-9]*|[A-Z]*[a-z]+(?:[A-Z][a-z]+)*(?:[A-Z]{2,})?[0-9]*')
+SEPARATEURS = re.compile(r'[/_=-]+')
+
+
+def _chemin(t):
+    """Chemin lisible : au moins un « / », chaque élément de la forme d'un mot (MOT ; un « + », fréquent en base64,
+    n'y figure jamais) et 4 caractères par élément en moyenne au moins. Une matière de clé, même chargée en « / »,
+    laisse des éléments de forme aléatoire (« D8xQ », « wBjK ») ou trop courts."""
+    if '/' not in t:
+        return False
+    elements = [e for e in SEPARATEURS.split(t) if e]
+    return bool(elements) and all(MOT.fullmatch(e) for e in elements) and sum(map(len, elements)) >= 4 * len(elements)
 
 
 def _aleatoire(t):
     return (any(c.isupper() for c in t) and any(c.islower() for c in t) and any(c.isdigit() for c in t)
-            and t.count('/') <= len(t) // 16)
+            and not _chemin(t))
 
 
 def masquer(texte):

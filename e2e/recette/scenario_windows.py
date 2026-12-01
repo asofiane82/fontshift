@@ -23,10 +23,13 @@ import argparse
 import glob
 import json
 import os
+import re
 import shutil
+import socket
 import subprocess
 import sys
 import time
+import urllib.request
 
 sys.path.insert(0, os.path.dirname(__file__))
 import windows as w  # noqa: E402
@@ -38,6 +41,43 @@ from parcours_windows import parcours  # noqa: E402
 # Processus du moteur WebView2 (navigateur, rendu, GPU…) : observés pour leur ligne de commande (dossier de données,
 # port de débogage), seule trace du démarrage réel de WebView2 dans l'application (recette nº 11).
 WEBVIEW2 = 'msedgewebview2.exe'
+# Mode d'attachement (recette nº 12) : port de débogage ouvert par le seul commutateur de l'hôte, documenté par Microsoft
+# (ajouté à la ligne de commande du navigateur WebView2, prioritaire sur les arguments de l'application). Le banc seul
+# le passe ; l'application distribuée n'en contient aucun.
+PORT_DEBOGAGE = 9223
+ARGUMENT_DEBOGAGE = f'--edge-webview-switches=--remote-debugging-port={PORT_DEBOGAGE}'
+BOUCLE_LOCALE = ('127.0.0.1', '::1')
+
+
+def port_ouvert(port):
+    with socket.socket() as s:
+        s.settimeout(1)
+        return s.connect_ex(('127.0.0.1', port)) == 0
+
+
+def version_debogage(port):
+    """Point d'accès /json/version du port de débogage (navigateur et version), ou None s'il ne répond pas encore."""
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f'http://127.0.0.1:{port}/json/version', timeout=1) as r:
+            return json.loads(r.read().decode('utf-8'))
+    except (OSError, ValueError):
+        return None
+
+
+def ecoutes(port):
+    """Écoutes TCP du port, IPv4 et IPv6 : adresse locale et processus propriétaire. Get-NetTCPConnection relève toutes
+    les écoutes de la machine, filtrées ensuite sur le port : une liste vide est une absence réelle d'écoute. Tout échec
+    du relevé (cmdlet en erreur, sortie vide ou de forme invalide) lève une erreur et ne vaut jamais absence."""
+    texte = w.powershell(
+        "$l = @(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object { $_.LocalPort -eq [int]$env:RECETTE_PORT } | "
+        "ForEach-Object { [pscustomobject]@{ adresse=[string]$_.LocalAddress; pid=[int]$_.OwningProcess } }); "
+        "ConvertTo-Json -Compress -InputObject $l",
+        {'RECETTE_PORT': str(int(port))}).strip()
+    liste = json.loads(texte)  # sortie vide ou illisible : ValueError
+    if not isinstance(liste, list) or not all(isinstance(e, dict) and isinstance(e.get('adresse'), str) and e['adresse']
+                                              and type(e.get('pid')) is int for e in liste):
+        raise ValueError(f'relevé des écoutes invalide : {texte[:200]!r}')
+    return [{'adresse': e['adresse'], 'pid': e['pid']} for e in liste]
 
 LIMITES = {
     'uac-dialogue': ('dialogue du contrôle de compte d\'utilisateur (UAC)',
@@ -101,6 +141,7 @@ class ScenarioWindows:
         self.exe = self.nom_exe = self.sortie = self.pilote = self.obs = None
         self.contexte, self.compte = {}, ''
         self.pids_banc = {os.getpid()}
+        self.lances = []  # applications lancées par le banc (recette nº 12) : référence conservée jusqu'à la fin du scénario
         self.sessions = 0
         self.codes = {}
 
@@ -187,9 +228,8 @@ class ScenarioWindows:
 
     def dossier_donnees(self):
         """Dossier de données réel de l'application : celui que Tauri passe à WebView2 (app_local_data_dir, soit
-        %LOCALAPPDATA%\\<identifiant>), où WebView2 crée EBWebView. Imposé à msedgedriver pour chaque session
-        (webviewOptions.userDataFolder) : le dossier qu'il surveille est celui que l'application utilise, et A, B et la
-        relance native par l'installeur partagent le même profil (recette nº 11)."""
+        %LOCALAPPDATA%\\<identifiant>), où WebView2 crée EBWebView. Le banc lance l'application sans aucune surcharge du
+        dossier : sessions A et B et relance native par l'installeur partagent ce profil (B4, recette nº 12)."""
         return os.path.join(os.environ.get('LOCALAPPDATA', ''), 'app.fontshift.converter')
 
     def profil_webview(self):
@@ -246,16 +286,101 @@ class ScenarioWindows:
 
     # --- pilotage ----------------------------------------------------------------------------------------------
     def lancer(self):
+        """Mode d'attachement documenté par Microsoft (recette nº 12) : le banc lance l'application installée avec le seul
+        commutateur de débogage de l'hôte (aucune variable WEBVIEW2_* ajoutée, aucun dossier imposé) et conserve la
+        référence du processus, attend la réponse du port de débogage, la valide (controle_debogage), puis ouvre la session
+        sur ce port (debuggerAddress). Échec explicite si le port reste occupé 15 s avant le lancement, s'il ne s'ouvre pas
+        en 60 s ou si sa réponse n'est pas conforme. Le greffon des mises à jour transmet les arguments de A à l'installeur
+        (/ARGS) : B relancée par l'installeur rouvre ce port, d'où l'attente de sa libération avant la session sur B. La
+        session attachée ne ferme pas l'application : le parcours l'arrête lui-même (tuer_application), et la fin du
+        scénario arrête toute application lancée encore active puis relit la fermeture du port (fermer_debogage)."""
         self.sessions += 1
         depuis = time.time()
         try:
+            if not attendre(lambda: not port_ouvert(PORT_DEBOGAGE) or None, 15):
+                raise RuntimeError(f'port de débogage {PORT_DEBOGAGE} toujours occupé 15 s avant le lancement de l\'application')
+            app = subprocess.Popen([self.exe, ARGUMENT_DEBOGAGE], env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            self.lances.append(app)
+            reponse = attendre(lambda: version_debogage(PORT_DEBOGAGE), 60)
+            if not reponse:
+                raise RuntimeError(f'port de débogage {PORT_DEBOGAGE} non ouvert par WebView2 en 60 s ({ARGUMENT_DEBOGAGE})')
+            self.controle_debogage(app, reponse)
             p = Pilote(self.exe, self.env, os.path.join(self.rec, 'journaux', f'windows-{self.fmt}-driver-{self.sessions}.log'), port=4464,
-                       natif=self.pilote['chemin'], options_webview={'userDataFolder': self.dossier_donnees()})
+                       natif=self.pilote['chemin'], adresse_debogage=f'127.0.0.1:{PORT_DEBOGAGE}')
         except Exception as e:
             self.preuve_session_non_creee(depuis, e)
             raise
         self.pids_banc.add(p.proc.pid)
         return p
+
+    def controle_debogage(self, app, reponse):
+        """Port de débogage de l'instance lancée par le banc, vérifié avant toute session WebDriver (recette nº 12) :
+        - réponse /json/version d'un navigateur : moteur (« Browser ») de la version exacte du pilote, point d'accès
+          (« webSocketDebuggerUrl ») sur 127.0.0.1 et ce port ;
+        - écoute du port limitée à la boucle locale et tenue par un seul processus : le navigateur WebView2 dont le
+          parent est l'application lancée, encore active, d'après un relevé frais de l'observateur.
+        Preuve consignée dans tous les cas (session-N-debogage, sans l'identifiant du point d'accès) ; toute
+        non-conformité lève RuntimeError."""
+        preuve = {'application': app.pid, 'conforme': False}
+        try:
+            rep = reponse if isinstance(reponse, dict) else {}
+            navigateur, point = str(rep.get('Browser') or ''), str(rep.get('webSocketDebuggerUrl') or '')
+            preuve.update(navigateur=navigateur, moteur_attendu=self.pilote['version'],
+                          point_acces_local=point.startswith(f'ws://127.0.0.1:{PORT_DEBOGAGE}/devtools/browser/'))
+            moteur = re.search(r'/(\d+\.\d+\.\d+\.\d+)$', navigateur)
+            if not moteur or moteur.group(1) != self.pilote['version']:
+                raise RuntimeError(f"/json/version : moteur « {navigateur} » ≠ pilote {self.pilote['version']}")
+            if not preuve['point_acces_local']:
+                raise RuntimeError(f"/json/version : point d'accès hors de 127.0.0.1:{PORT_DEBOGAGE} ({point.split('/devtools/')[0] or 'absent'})")
+            preuve['ecoutes'] = liste_ecoutes = ecoutes(PORT_DEBOGAGE)
+            if not liste_ecoutes or any(x.get('adresse') not in BOUCLE_LOCALE for x in liste_ecoutes):
+                raise RuntimeError(f'port {PORT_DEBOGAGE} : écoute absente ou hors de la boucle locale ({liste_ecoutes})')
+            pids = {x.get('pid') for x in liste_ecoutes}
+            if len(pids) != 1:
+                raise RuntimeError(f'port {PORT_DEBOGAGE} : plusieurs processus à l\'écoute ({sorted(pids, key=str)})')
+            preuve['releve_frais'] = frais = self.obs.attendre_releve()
+            proprietaires = [h for h in self.obs.instantane() if h['pid'] in pids and h.get('fin') is None]
+            h = proprietaires[0] if len(proprietaires) == 1 else {}
+            preuve['proprietaire'] = {k: h.get(k) for k in ('pid', 'ppid', 'nom')}
+            preuve['commutateur_navigateur'] = f'--remote-debugging-port={PORT_DEBOGAGE}' in str(h.get('cmd') or '')
+            preuve['application_active'] = active = app.poll() is None
+            if not (frais and active and str(h.get('nom') or '').casefold() == WEBVIEW2 and h.get('ppid') == app.pid):
+                raise RuntimeError(f"port {PORT_DEBOGAGE} non attribué au navigateur WebView2 de l'application lancée par le banc "
+                                   f"(pid {app.pid}) : propriétaire {preuve['proprietaire']}, relevé frais {frais}, application active {active}")
+            preuve['conforme'] = True
+            return preuve
+        except Exception as e:
+            preuve['erreur'] = texte_erreur(e)
+            raise
+        finally:
+            self.rapport.preuve(f'session-{self.sessions}-debogage', preuve)
+
+    def fermer_debogage(self):
+        """Fin de scénario, succès ou échec, y compris un échec avant toute session WebDriver (recette nº 12) : chaque
+        application lancée par le banc encore active est arrêtée avec ses processus (WebView2 compris), puis l'absence de
+        toute écoute TCP sur le port de débogage, IPv4 et IPv6, est relue (ecoutes, 15 s au plus). Un relevé en échec ne
+        vaut jamais absence : fermeture alors non confirmée. Renvoie (fermé, détail)."""
+        actives = [a.pid for a in self.lances if a.poll() is None]
+        for pid in actives:
+            w.tuer(pid)
+        dernier = {}
+
+        def libre():
+            try:
+                dernier.update(ecoutes=ecoutes(PORT_DEBOGAGE), erreur=None)
+            except Exception as e:  # noqa: BLE001
+                dernier.update(ecoutes=None, erreur=texte_erreur(e))
+                return None
+            return not dernier['ecoutes'] or None
+        ferme = bool(attendre(libre, 15))
+        detail = f'{len(self.lances)} lancement(s) par le banc, {len(actives)} application(s) encore active(s) arrêtée(s) ; port {PORT_DEBOGAGE} : '
+        if ferme:
+            detail += 'aucune écoute TCP (IPv4 et IPv6)'
+        elif dernier.get('erreur'):
+            detail += f"relevé des écoutes impossible, fermeture non confirmée ({dernier['erreur']})"
+        else:
+            detail += f"encore à l'écoute 15 s après : {dernier.get('ecoutes')}"
+        return ferme, detail
 
     def rattache_au_banc(self, h, historique):
         """Processus rattaché au banc : sa chaîne de parents observés, chacun vivant à la création de son enfant, remonte
@@ -272,7 +397,7 @@ class ScenarioWindows:
         return False
 
     def releve_devtools(self, depuis):
-        """DevToolsActivePort du dossier imposé à msedgedriver. Relevé APRÈS l'arrêt des pilotes, quand l'application a
+        """DevToolsActivePort du profil de l'application. Relevé APRÈS l'arrêt des pilotes, quand l'application a
         pu être arrêtée : une absence ne prouve pas que le fichier n'a jamais existé. Présent : contenu, et écriture
         postérieure ou non à la demande de session."""
         chemin = os.path.join(self.dossier_donnees(), 'EBWebView', 'DevToolsActivePort')
@@ -289,7 +414,7 @@ class ScenarioWindows:
         l'erreur de session (toute erreur du relevé est elle-même consignée) : erreur de session et ses notes,
         terminaison effective des pilotes lancés depuis la demande (relevé frais), processus de l'application, de
         WebView2 et des pilotes observés depuis la demande avec leur rattachement au banc (exécutable et ligne de commande
-        des seuls processus du banc), profil WebView2, DevToolsActivePort du dossier imposé, requêtes du serveur."""
+        des seuls processus du banc), profil WebView2, DevToolsActivePort du profil, requêtes du serveur."""
         preuve = {'depuis': depuis, 'erreur_session': texte_erreur(erreur)}
         try:
             preuve['releve_frais'] = self.obs.attendre_releve()
@@ -394,6 +519,13 @@ def main():
             try:
                 sc.tuer_application()
             finally:
+                # Port de débogage de recette fermé en fin de scénario, succès ou échec, y compris avant toute session
+                # WebDriver (recette nº 12).
+                try:
+                    ferme, detail = sc.fermer_debogage()
+                except Exception as e:  # noqa: BLE001
+                    ferme, detail = False, texte_erreur(e)
+                r.verifier('port-debogage-ferme', ferme, f'port de débogage de recette ({PORT_DEBOGAGE}) fermé en fin de scénario, succès ou échec', detail)
                 sc.obs.arreter()
                 r.preuve('observateur', {'releves': sc.obs.releves, 'releves_en_erreur': sc.obs.erreurs, 'lignes_illisibles': sc.obs.illisibles})
         if serveur:

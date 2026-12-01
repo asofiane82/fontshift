@@ -1384,3 +1384,109 @@ après la demande : `SessionNotCreatedException`, « DevToolsActivePort file doe
   `6f8d195`, ces 11 témoins échouent ; 25 mutations ciblées (14 de la proposition, 11 des ajustements), toutes détectées
   sous les deux comptes ; 331 mutations distinctes détectées au total depuis le lot 6B.1, sans rejeu intégral ;
   actionlint, pyflakes, contrôle de confidentialité. Prochaine étape : nouvelle recette native NSIS.
+
+## Lot 6B.2b : recette native NSIS nº 12 (`9f9242c`), port de débogage absent, mode d'attachement
+
+Recette nº 12, 1er décembre 2026, sur `9f9242c`, NSIS (run 46674121845) : plan 534 sur 534 ; prévalidation 16 sur 16 ;
+compilation et installation de A réussies ; même arrêt à la première session WebDriver, 60 secondes après la demande :
+`SessionNotCreatedException`, « DevToolsActivePort file doesn't exist ».
+- Artefact original (SHA-256 `511fc5fd27b63b3c16e309af69d5ecea2ff2a7749becde026c00b7d65b9a39a6`, conforme à celui publié
+  par le job), preuve `session-1-non-creee` : 370 relevés, 0 erreur, 0 ligne illisible ; `releve_frais` et
+  `pilotes_termines` vrais. Chaîne réelle : tauri-driver → msedgedriver 157.0.4341.60 → `fontshift.exe` (+0,3 s) →
+  navigateur `msedgewebview2.exe` (+1,2 s) → crashpad, réseau, GPU, stockage, rendu (+6,1 s) ; tous rattachés au banc,
+  pilotes et application terminés à +60,5 s (C1 confirmé : plus d'orphelin ; C2 confirmé sur le chemin d'échec).
+- Établi : `fontshift.exe` n'a reçu aucun argument (msedgedriver n'a rien placé sur sa ligne de commande : hypothèse P2
+  réfutée) ; la ligne de commande complète du navigateur ne porte ni `--remote-debugging-port`, ni
+  `--remote-debugging-pipe`, ni `--enable-automation` : seulement les arguments par défaut de wry 0.57.3
+  (`--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection`, `--autoplay-policy=no-user-gesture-required`) et
+  ceux de WebView2. Profil effectif `%LOCALAPPDATA%\app.fontshift.converter\EBWebView` (B4 conforme). WebView2
+  fonctionnait (rendu à +6,1 s, deux requêtes du manifeste) ; aucun port n'a été ouvert, d'où l'absence de
+  `DevToolsActivePort`.
+- Non établi : le canal par lequel msedgedriver transmet le port en mode lancement. Microsoft documente
+  `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` comme ajouté aux arguments de l'application (wry les fixe toujours) ; ni Tauri
+  2.12.7, ni tauri-runtime-wry 2.12.5, ni wry ne touchent à cette variable. msedgedriver ne l'a donc pas transmise, ou
+  elle n'a pas été appliquée (hypothèse P1, indécidable ici : tauri-driver envoie la sortie de msedgedriver vers `null`,
+  et l'environnement des processus n'est pas relevé, par confidentialité).
+- Constat de code : tauri-plugin-updater 2.14.1 transmet les arguments du processus courant à l'installeur (`/ARGS`
+  pour NSIS, `LAUNCHAPPARGS` pour le MSI) lors d'une relance après installation.
+- Correctif (option B, mode d'attachement documenté par Microsoft ; option A, `tauri:options.args` en mode lancement,
+  écartée : plus courte, mais dépendante de l'emplacement où msedgedriver attend `DevToolsActivePort`, non documenté
+  et inobservable, avec un échec indistinct du précédent) :
+  - `commun.Pilote(adresse_debogage=…)` : capacités `browserName` `webview2` et `ms:edgeOptions.debuggerAddress`, que
+    tauri-driver 2.1.0 transmet telles quelles sans `tauri:options` ; capacités Linux inchangées ; `options_webview`
+    retiré.
+  - `ScenarioWindows.lancer` : port 9223 libre (attente bornée à 15 s), application installée lancée par le banc avec
+    le seul commutateur d'hôte `--edge-webview-switches=--remote-debugging-port=9223` (prioritaire sur les arguments
+    de l'application, traité en dernier) et l'environnement du banc, sans variable `WEBVIEW2_*` ajoutée ni dossier
+    imposé (B4 par construction) ; référence du processus conservée ; `/json/version` attendu 60 s ; réponse validée
+    (`controle_debogage`) ; session attachée. Tout échec passe par `preuve_session_non_creee`.
+  - `controle_debogage` (preuve `session-N-debogage`, consignée dans tous les cas, sans l'identifiant du point
+    d'accès) : moteur (« Browser ») de la version exacte du pilote ; `webSocketDebuggerUrl` sur 127.0.0.1 et ce port ;
+    écoute du port (Get-NetTCPConnection) limitée à la boucle locale et tenue par un seul processus ; ce processus est
+    le navigateur WebView2 dont le parent est l'application lancée, encore active, d'après un relevé frais. Toute
+    non-conformité arrête la session avant WebDriver, avec un message explicite.
+  - Fin de scénario, succès ou échec, y compris avant toute session WebDriver (`fermer_debogage`, appelé même si
+    l'arrêt de l'application échoue) : applications lancées par le banc encore actives arrêtées avec leurs processus,
+    puis absence de toute écoute TCP sur le port relue en IPv4 et IPv6 (Get-NetTCPConnection : toutes les écoutes de la
+    machine, filtrées sur le port ; 15 s au plus ; écoutes restantes consignées sinon). Un relevé en échec (cmdlet en
+    erreur, sortie vide ou de forme invalide) ne vaut jamais absence : fermeture non confirmée, contrôle en échec.
+    Nouveau contrôle obligatoire `port-debogage-ferme` des scénarios Windows.
+  - Débogage limité au banc : ni `tauri.conf.json` ni `preparer.py` n'ouvrent de port (témoin statique) ; application,
+    workflows, gardes, `windows.py`, `parcours_windows.py`, `preuve_relance`, observateur et chemins Linux inchangés.
+- Transmission du commutateur à B : le greffon passe les arguments de A à l'installeur, B relancée par l'installeur
+  reprend le commutateur de recette et rouvre le port. La preuve de relance native n'en dépend pas : le parent de B reste
+  l'installeur (ou le shell de session pour NSIS), aucun lancement par le banc entre le clic et la preuve, et
+  l'installeur reste reconnu par `/P /UPDATE /R`. Avant la session sur B, le parcours arrête B relancée et le banc attend
+  la libération du port. Effet secondaire favorable : A et B ont les mêmes options WebView2 sur le profil partagé. La
+  relance d'une application lancée sans débogage (poste client) reste à confirmer au lot 6C.
+- Conditions de validation : `lancement-A` réussi avec un moteur de session égal au pilote ; preuve `session-1-debogage`
+  conforme ; `redemarrage` réussi ; `preferences-B` réussi (B4 alors intégralement validé) ; `port-debogage-ferme`
+  réussi. En cas d'échec, la preuve montre les lignes de commande de `fontshift.exe` et du navigateur.
+- Contrôles : témoins 544 sur 544 sous root et 544 sur 544 sous un compte non-root (10 de plus que `9f9242c` : 4 du mode
+  d'attachement, 6 des ajustements) ; 41 mutations ciblées (21 du mode d'attachement, recalées sur le code final, et 20
+  des ajustements), toutes détectées sous les deux comptes ; 40 sont nouvelles (la 41e reprend à l'identique une
+  mutation de la recette nº 11). Revue de `822f575` : la fermeture du port était conclue sur une sonde IPv4 seule, alors
+  que l'écoute `::1` est admise ; corrigée (absence d'écoute relue en IPv4 et IPv6, échec du relevé distingué d'une
+  absence) et vérifiée par 12 mutations de la fermeture (5 recalées, 7 nouvelles), toutes détectées sous les deux
+  comptes. Soit 378 mutations distinctes détectées au total depuis le lot 6B.1, sans rejeu intégral ; actionlint,
+  pyflakes, contrôle de confidentialité. Prochaine étape : nouvelle recette native NSIS.
+
+## Lot 6B.2b : correction de confidentialité de `masquer.py` (recette nº 12)
+
+Défaut préexistant, mis au jour par un témoin du garde tombé une fois en échec lors des mutations sous le compte
+non-root (« lecture impossible : diagnostics … masqués : SID et matière de clé ») : `masquer.py` ne masquait une suite
+base64 de 40 caractères ou plus que si elle comptait au plus un « / » pour 16 caractères (règle destinée à garder les
+chemins lisibles). Une ligne de clé plus chargée en « / » restait donc lisible.
+- Établi : le témoin produisait une clé PEM factice aléatoire à chaque exécution ; sa première ligne de 64 caractères
+  restait lisible dès 5 « / » (0,32 % des tirages sur 100 000, cause unique de l'échec). Sur 300 000 clés aléatoires
+  uniformes, l'ancienne règle laissait lisibles 0,34 % des lignes PEM de 64 caractères et 2,6 % des fragments de 40.
+  Limite réelle, pas seulement du témoin : `package-lock.json` contient une empreinte d'intégrité base64 à quatre
+  « / » consécutifs que l'ancienne règle laissait lisible.
+- Correction (`masquer.py` seul) : le nombre de « / » n'entre plus en compte. Une suite à casse mêlée et à chiffres
+  n'est laissée lisible que si elle a la structure d'un chemin : au moins un « / », chaque élément (entre « / »,
+  « _ », « - » ou « = ») de la forme d'un mot (minuscules et chiffres ; sigle en majuscules suivi ou non de chiffres ;
+  mots accolés, chiffres en fin seulement, comme `AppData`, `WebView2`, `macOS`) et 4 caractères par élément en
+  moyenne au moins. Une matière de clé, même chargée en « / », y laisse des éléments de forme aléatoire ou trop courts.
+  Les empreintes hexadécimales (une seule casse) restent lisibles comme avant.
+- Mesures (règle finale, deux séries de 300 000 clés aléatoires uniformes) : un seul fragment de 40 caractères sur
+  600 000 pris pour un chemin, aucune ligne de 64 ; sur des suites artificiellement chargées en « / » (un sur trois à
+  un sur douze), au plus 2,3 pour 10 000 fragments de 40 caractères et 1 pour 100 000 lignes de 64. Sur les données réelles : artefact de la recette nº 12 masqué à
+  l'identique ; dans les fichiers du dépôt, seule l'empreinte d'intégrité ci-dessus devient masquée ; aucun chemin
+  réel ou synthétique éprouvé (Linux, Windows en « / », `AppData`, paquets, `site-packages`, `refs`) n'est masqué.
+- Limites inchangées, à arbitrer séparément si nécessaire : un fragment de moins de 40 caractères n'est pas détecté ;
+  une suite sans aucun chiffre reste lisible (règle d'origine, qui garde lisibles les identifiants) : cause de presque
+  toutes les suites aléatoires encore lisibles, soit environ 0,1 % des fragments de 40 caractères et 2 lignes PEM de 64
+  sur 100 000. Les en-têtes
+  (PEM, minisign) restent bloqués par le garde, indépendamment du masquage.
+- Témoins déterministes : fixtures dérivées d'une graine fixe (sha256 en chaîne, « / » placés à la main), identiques
+  d'une exécution à l'autre. `LIGNE_DEFAUT` reproduit exactement le défaut (ligne PEM de 64 caractères à 5 « / ») ;
+  `LIGNE_CHARGEE` (16 « / »), `FRAGMENT_40` (3 « / ») et `ELEMENTS_COURTS` (éléments en forme de mots, de 3 caractères)
+  complètent. Le témoin du garde concerné utilise désormais `PEM_FIXE` au lieu de la clé aléatoire. Nouveaux témoins :
+  préconditions des fixtures (lisibles par l'ancienne règle) ; bloc PEM masqué ligne par ligne ; fragments isolés dans
+  un diagnostic (jeton, variable d'environnement, sortie tronquée, clé minisign, éléments courts) masqués, texte,
+  chemin et empreintes conservés ; chemins, empreintes et identifiants légitimes conservés.
+- Contrôles : témoins 548 sur 548 sous root et 548 sur 548 sous un compte non-root (4 de plus) ; 9 mutations
+  directement concernées (règle des chemins, séparateurs, forme des mots, longueur des éléments, longueur minimale des
+  jetons, masquage des diagnostics, fixture du défaut), toutes détectées sous les deux comptes ; 387 mutations
+  distinctes détectées au total depuis le lot 6B.1, sans rejeu intégral ; pyflakes, contrôle de confidentialité. Ni le
+  mode d'attachement, ni le contrôle du port, ni l'application, ni les workflows ne sont modifiés.
