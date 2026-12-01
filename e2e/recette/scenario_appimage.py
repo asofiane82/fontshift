@@ -16,7 +16,8 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(__file__))
-from commun import ECHOUE, REUSSI, Pilote, Rapport, demarrer_serveur, dossier_recette, env_application, garde_secrets, sha256  # noqa: E402
+from commun import (ECHOUE, REUSSI, Pilote, Rapport, demarrer_serveur, dossier_recette, env_application, garde_secrets, sha256,  # noqa: E402
+                    texte_erreur)
 from parcours import POLICE, parcours  # noqa: E402
 
 
@@ -93,7 +94,7 @@ def main():
         time.sleep(2)
         parcours(r, rec, sc)
     except Exception as e:  # noqa: BLE001
-        erreur = f'{type(e).__name__} : {e}'
+        erreur = texte_erreur(e)
     finally:
         if xvfb:
             xvfb.terminate()

@@ -31,9 +31,13 @@ import time
 sys.path.insert(0, os.path.dirname(__file__))
 import windows as w  # noqa: E402
 from commun import (ECHOUE, NON_COUVERT, PARTIEL, PORT, REUSSI, Pilote, Rapport, attendre, demarrer_serveur,  # noqa: E402
-                    dossier_recette, exiger_utf8, garde_secrets, sha256, versions)
+                    dossier_recette, exiger_utf8, garde_secrets, journal_serveur, sha256, texte_erreur, versions)
 from parcours import POLICE  # noqa: E402
 from parcours_windows import parcours  # noqa: E402
+
+# Processus du moteur WebView2 (navigateur, rendu, GPU…) : observés pour leur ligne de commande (dossier de données,
+# port de débogage), seule trace du démarrage réel de WebView2 dans l'application (recette nº 11).
+WEBVIEW2 = 'msedgewebview2.exe'
 
 LIMITES = {
     'uac-dialogue': ('dialogue du contrôle de compte d\'utilisateur (UAC)',
@@ -181,9 +185,16 @@ class ScenarioWindows:
             return ECHOUE, detail
         return (REUSSI if installe else PARTIEL), detail
 
+    def dossier_donnees(self):
+        """Dossier de données réel de l'application : celui que Tauri passe à WebView2 (app_local_data_dir, soit
+        %LOCALAPPDATA%\\<identifiant>), où WebView2 crée EBWebView. Imposé à msedgedriver pour chaque session
+        (webviewOptions.userDataFolder) : le dossier qu'il surveille est celui que l'application utilise, et A, B et la
+        relance native par l'installeur partagent le même profil (recette nº 11)."""
+        return os.path.join(os.environ.get('LOCALAPPDATA', ''), 'app.fontshift.converter')
+
     def profil_webview(self):
         """Dossier de données WebView2 de l'application (profil réel de l'utilisateur, conservé d'une version à l'autre)."""
-        d = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'app.fontshift.converter', 'EBWebView')
+        d = os.path.join(self.dossier_donnees(), 'EBWebView')
         if not os.path.isdir(d):
             return f'{d} absent'
         recent = max((os.path.getmtime(os.path.join(r, f)) for r, _, fs in os.walk(d) for f in fs), default=0)
@@ -236,10 +247,74 @@ class ScenarioWindows:
     # --- pilotage ----------------------------------------------------------------------------------------------
     def lancer(self):
         self.sessions += 1
-        p = Pilote(self.exe, self.env, os.path.join(self.rec, 'journaux', f'windows-{self.fmt}-driver-{self.sessions}.log'), port=4464,
-                   natif=self.pilote['chemin'])
+        depuis = time.time()
+        try:
+            p = Pilote(self.exe, self.env, os.path.join(self.rec, 'journaux', f'windows-{self.fmt}-driver-{self.sessions}.log'), port=4464,
+                       natif=self.pilote['chemin'], options_webview={'userDataFolder': self.dossier_donnees()})
+        except Exception as e:
+            self.preuve_session_non_creee(depuis, e)
+            raise
         self.pids_banc.add(p.proc.pid)
         return p
+
+    def rattache_au_banc(self, h, historique):
+        """Processus rattaché au banc : sa chaîne de parents observés, chacun vivant à la création de son enfant, remonte
+        à un processus du banc (pids_banc), en huit générations au plus."""
+        courant = h
+        for _ in range(8):
+            if courant.get('ppid') in self.pids_banc:
+                return True
+            parents = [x for x in historique if x['pid'] == courant.get('ppid') and x['debut'] <= courant['debut']
+                       and (x.get('fin') is None or x['fin'] >= courant['debut'])]
+            if not parents:
+                return False
+            courant = parents[0]
+        return False
+
+    def releve_devtools(self, depuis):
+        """DevToolsActivePort du dossier imposé à msedgedriver. Relevé APRÈS l'arrêt des pilotes, quand l'application a
+        pu être arrêtée : une absence ne prouve pas que le fichier n'a jamais existé. Présent : contenu, et écriture
+        postérieure ou non à la demande de session."""
+        chemin = os.path.join(self.dossier_donnees(), 'EBWebView', 'DevToolsActivePort')
+        releve = {'chemin': chemin, 'moment': 'après l\'arrêt des pilotes ; une absence ne prouve pas que le fichier n\'a jamais existé',
+                  'present': os.path.isfile(chemin)}
+        if releve['present']:
+            releve['ecrit_depuis_la_demande'] = os.path.getmtime(chemin) >= depuis
+            with open(chemin, encoding='utf-8', errors='backslashreplace') as f:
+                releve['contenu'] = f.read(200)
+        return releve
+
+    def preuve_session_non_creee(self, depuis, erreur):
+        """Session WebDriver non créée (recette nº 11) : preuves relevées après l'arrêt des pilotes, sans jamais masquer
+        l'erreur de session (toute erreur du relevé est elle-même consignée) : erreur de session et ses notes,
+        terminaison effective des pilotes lancés depuis la demande (relevé frais), processus de l'application, de
+        WebView2 et des pilotes observés depuis la demande avec leur rattachement au banc (exécutable et ligne de commande
+        des seuls processus du banc), profil WebView2, DevToolsActivePort du dossier imposé, requêtes du serveur."""
+        preuve = {'depuis': depuis, 'erreur_session': texte_erreur(erreur)}
+        try:
+            preuve['releve_frais'] = self.obs.attendre_releve()
+            pilotes = lambda h: str(h.get('nom') or '').casefold() in w.PILOTES and h['debut'] >= depuis  # noqa: E731
+            # Absence conclue sur un relevé frais seulement (règle du banc).
+            preuve['pilotes_termines'] = bool(attendre(lambda: (self.obs.attendre_releve() and not self.obs.vivants(pilotes)) or None, 10, 0.2))
+            historique = self.obs.instantane()
+            noms = {self.nom_exe.casefold(), WEBVIEW2, *w.PILOTES}
+            processus = []
+            for h in sorted(historique, key=lambda h: h['debut']):
+                if str(h.get('nom') or '').casefold() in noms and (h.get('fin') is None or h['fin'] >= depuis):
+                    rattache = self.rattache_au_banc(h, historique)
+                    # Confidentialité : exécutable et ligne de commande des seuls processus rattachés au banc.
+                    processus.append({**{k: h.get(k) for k in ('pid', 'ppid', 'nom', 'debut', 'fin')}, 'rattache_au_banc': rattache,
+                                      'exe': h.get('exe') if rattache else None, 'cmd': h.get('cmd') if rattache else None})
+            preuve['processus'] = processus
+            preuve['profil_application'] = self.profil_webview()
+            preuve['devtools_active_port'] = self.releve_devtools(depuis)
+            preuve['requetes_serveur'] = journal_serveur(self.rec)
+        except Exception as e:  # noqa: BLE001
+            preuve['erreur_releve'] = texte_erreur(e)
+        try:
+            self.rapport.preuve(f'session-{self.sessions}-non-creee', preuve)
+        except Exception:  # noqa: BLE001
+            pass
 
     def produits(self):
         res = []
@@ -303,7 +378,7 @@ def main():
 
         outils = os.path.join(rec, 'outils')
         sc.pilote = w.pilote_edge(moteur, outils)
-        sc.obs = w.Observateur([sc.nom_exe, 'msiexec.exe', 'explorer.exe', *w.PILOTES])
+        sc.obs = w.Observateur([sc.nom_exe, 'msiexec.exe', 'explorer.exe', WEBVIEW2, *w.PILOTES])
         if fmt == 'msi':
             w.politique_journal_msi(True)
         r.preuve('installation-A', sc.installer_a())
@@ -313,7 +388,7 @@ def main():
                    detail + (f", signature {sc.pilote['signature']['statut']}" if sc.pilote.get('signature') else ''))
         parcours(r, rec, sc)
     except Exception as e:  # noqa: BLE001
-        erreur = f'{type(e).__name__} : {e}'
+        erreur = texte_erreur(e)
     finally:
         if sc and sc.obs:
             try:

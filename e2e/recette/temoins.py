@@ -2492,6 +2492,279 @@ def temoins_recette9(tmp):
            'banc, windows-installer : erreur du négatif = échec du contrôle, sans masquer le résultat du positif')
 
 
+def temoins_recette11(tmp):
+    # Recette nº 11 (NSIS) : session WebDriver non créée. Pilote arrête tauri-driver sans jamais masquer l'erreur de
+    # session ; le scénario Windows impose à msedgedriver le dossier de données réel de l'application (B4) et consigne
+    # ses preuves (terminaison des pilotes, processus, WebView2, profil, DevToolsActivePort, requêtes).
+    import signal
+    import time
+    import types
+    import commun as c
+    import scenario_windows as sw
+    base = os.path.join(tmp, 'recette11')
+    os.makedirs(base)
+    faux = os.path.join(base, 'tauri-driver')
+    with open(faux, 'w') as f:
+        f.write('#!/bin/sh\nexec sleep 30\n')
+    os.chmod(faux, 0o755)
+    erreur = "session not created: DevToolsActivePort file doesn't exist"
+    sessions, crees = [], []
+
+    class Options:
+        def __init__(self):
+            self.capacites = {}
+
+        def set_capability(self, k, v):
+            self.capacites[k] = v
+
+    class Session:
+        quittee = False
+
+        def quit(self):
+            self.quittee = True
+
+    def remote(command_executor, options):
+        sessions.append(options.capacites)
+        if remote.echec:
+            raise RuntimeError(erreur)
+        return Session()
+    modules = {'selenium': types.ModuleType('selenium'), 'selenium.webdriver': types.SimpleNamespace(Remote=remote),
+               'selenium.webdriver.common': types.ModuleType('o'), 'selenium.webdriver.common.options': types.SimpleNamespace(ArgOptions=Options),
+               'selenium.webdriver.remote': types.ModuleType('r'),
+               'selenium.webdriver.remote.file_detector': types.SimpleNamespace(UselessFileDetector=object)}
+    modules['selenium'].webdriver = modules['selenium.webdriver']
+    vrai_popen, vrai_attendre, vrai_arret = subprocess.Popen, c.attendre, getattr(c.Pilote, 'arreter_driver', None)
+
+    class Enregistre(vrai_popen):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            crees.append(self)
+
+    def retablir_arret():
+        if vrai_arret is not None:
+            c.Pilote.arreter_driver = vrai_arret
+        elif 'arreter_driver' in vars(c.Pilote):
+            del c.Pilote.arreter_driver
+
+    class Increvable:
+        # Processus qui survit à terminate() comme à kill() : terminaison jamais confirmée.
+        appels = []
+
+        def __init__(self, *a, **k):
+            self.pid, self.returncode = 999999, None
+
+        def terminate(self):
+            Increvable.appels.append('terminate')
+
+        def kill(self):
+            Increvable.appels.append('kill')
+
+        def wait(self, timeout=None):
+            raise subprocess.TimeoutExpired('tauri-driver', timeout)
+
+        def poll(self):
+            return None
+
+    def arret_en_echec(pilote):
+        if vrai_arret:
+            vrai_arret(pilote)
+        raise OSError('arrêt impossible')
+    anciens = {k: sys.modules.get(k) for k in modules}
+    ancien_driver = os.environ.get('TAURI_DRIVER')
+    resultats = {}
+    try:
+        sys.modules.update(modules)
+        os.environ['TAURI_DRIVER'] = faux
+        subprocess.Popen, c.attendre = Enregistre, lambda fn, delai, pas=0.25: True
+        remote.echec = True
+        try:
+            c.Pilote('app.exe', dict(os.environ), os.path.join(base, 'driver-1.log'), port=4464, natif='natif.exe')
+        except RuntimeError as e:
+            resultats['echec'] = (str(e), crees[-1].poll(), getattr(e, '__notes__', []))
+        subprocess.Popen = Increvable
+        try:
+            c.Pilote('app.exe', dict(os.environ), os.path.join(base, 'driver-4.log'), port=4464, natif='natif.exe')
+        except RuntimeError as e:
+            resultats['increvable'] = (str(e), getattr(e, '__notes__', []), Increvable.appels)
+        subprocess.Popen = Enregistre
+        c.Pilote.arreter_driver = arret_en_echec
+        try:
+            c.Pilote('app.exe', dict(os.environ), os.path.join(base, 'driver-2.log'), port=4464, options_webview={'userDataFolder': 'D'})
+        except RuntimeError as e:
+            resultats['arret'] = (str(e), getattr(e, '__notes__', []))
+        retablir_arret()
+        remote.echec = False
+        p = c.Pilote('app.exe', dict(os.environ), os.path.join(base, 'driver-3.log'), port=4464, natif='natif.exe')
+        vivant = p.proc.poll() is None
+        p.fermer()
+        resultats['succes'] = (vivant, p.d.quittee, p.proc.poll())
+    except Exception as e:  # noqa: BLE001 — témoin en échec, jamais un arrêt des témoins
+        resultats['exception'] = f'{type(e).__name__} : {e}'
+    finally:
+        subprocess.Popen, c.attendre = vrai_popen, vrai_attendre
+        retablir_arret()
+        for k, v in anciens.items():
+            if v is None:
+                sys.modules.pop(k, None)
+            else:
+                sys.modules[k] = v
+        if ancien_driver is None:
+            os.environ.pop('TAURI_DRIVER', None)
+        else:
+            os.environ['TAURI_DRIVER'] = ancien_driver
+        for x in crees:
+            if x.poll() is None:
+                x.kill()
+                x.wait()
+    # Terminaison confirmée après kill() : processus réel qui ignore SIGTERM (terminate sans effet).
+    rebelle = None
+    try:
+        rebelle = vrai_popen([sys.executable, '-c', "import signal, sys, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+                              "print('pret', flush=True); time.sleep(60)"], stdout=subprocess.PIPE)
+        pret = rebelle.stdout.readline().strip() == b'pret'
+        faux_pilote = object.__new__(c.Pilote)
+        faux_pilote.proc = rebelle
+        resultats['kill'] = (pret, c.Pilote.arreter_driver(faux_pilote), rebelle.returncode)
+    except Exception as e:  # noqa: BLE001 — témoin en échec, jamais un arrêt des témoins
+        resultats['kill'] = (False, f'{type(e).__name__} : {e}', None)
+    finally:
+        if rebelle is not None and rebelle.poll() is None:
+            rebelle.kill()
+            rebelle.wait()
+        if rebelle is not None:
+            rebelle.stdout.close()
+    echec, arret, succes = resultats.get('echec'), resultats.get('arret'), resultats.get('succes')
+    increvable, tue = resultats.get('increvable'), resultats.get('kill')
+    temoin(echec is not None and echec[0] == erreur and echec[1] is not None and echec[2] == [],
+           f"Pilote : session non créée → tauri-driver réellement arrêté, erreur de session propagée intacte {resultats.get('exception', '')}")
+    temoin(tue is not None and tue[0] and tue[1] is None and tue[2] == -signal.SIGKILL
+           and increvable is not None and increvable[0] == erreur and increvable[2] == ['terminate', 'kill']
+           and increvable[1] == ['tauri-driver (pid 999999) toujours actif 5 s après kill()'],
+           'Pilote : terminaison de tauri-driver confirmée après kill() (code de retour relu) ; survie signalée en note, erreur intacte')
+    e_note = RuntimeError('session')
+    e_note.add_note('arrêt impossible')
+    textes = {f: open(os.path.join(ICI, f), encoding='utf-8').read() for f in ('scenario_windows.py', 'scenario_deb.py', 'scenario_appimage.py')}
+    texte_erreur = getattr(c, 'texte_erreur', None)
+    temoin(texte_erreur is not None and texte_erreur(e_note) == 'RuntimeError : session [note : arrêt impossible]'
+           and texte_erreur(ValueError('v')) == 'ValueError : v'
+           and '        erreur = texte_erreur(e)\n' in textes['scenario_windows.py'] and '        erreur = texte_erreur(e)\n' in textes['scenario_appimage.py']
+           and '        code_erreur = texte_erreur(e)\n' in textes['scenario_deb.py'],
+           'rapports : notes d\'exception (nettoyage en échec) restituées avec le message dans l\'arrêt de chaque scénario')
+    temoin(arret is not None and arret[0] == erreur and arret[1] == ["arrêt de tauri-driver en échec : OSError : arrêt impossible"],
+           'Pilote : arrêt de tauri-driver lui-même en échec → joint en note, l\'erreur de session reste celle qui est propagée')
+    temoin(len(sessions) == 4 and all(sessions[i].get('tauri:options') == {'application': 'app.exe'} for i in (0, 1, 3))
+           and sessions[2].get('tauri:options') == {'application': 'app.exe', 'webviewOptions': {'userDataFolder': 'D'}}
+           and succes is not None and succes[0] and succes[1] and succes[2] is not None,
+           'Pilote : capacités inchangées sans options WebView2 (Linux), webviewOptions transmises sinon ; session créée → fermer() inchangé')
+
+    # Scénario Windows : profil réel imposé à chaque session (B4) ; preuves d'une session non créée.
+    class Rapport:
+        def __init__(self):
+            self.preuves = {}
+
+        def preuve(self, cle, valeur):
+            self.preuves[cle] = valeur
+
+    class Obs:
+        def __init__(self, historique, panne=False, frais=True):
+            self.historique, self.panne, self.frais = historique, panne, frais
+
+        def attendre_releve(self, delai=10):
+            if self.panne:
+                raise RuntimeError('observateur arrêté')
+            return self.frais
+
+        def instantane(self):
+            return [dict(h) for h in self.historique]
+
+        def vivants(self, filtre):
+            return [h for h in self.instantane() if h['fin'] is None and filtre(h)]
+    t = time.time()
+    hist = [{'pid': 1, 'ppid': 0, 'nom': 'fontshift.exe', 'exe': 'C:\\Fontshift\\fontshift.exe', 'cmd': 'ancien', 'debut': t - 100, 'fin': t - 50},
+            {'pid': 2, 'ppid': 123, 'nom': 'tauri-driver.exe', 'exe': 'td', 'cmd': 'tauri-driver --port 4464', 'debut': t + 1, 'fin': t + 62},
+            {'pid': 3, 'ppid': 2, 'nom': 'msedgedriver.exe', 'exe': 'md', 'cmd': 'msedgedriver --port=4465', 'debut': t + 1, 'fin': t + 62},
+            {'pid': 4, 'ppid': 3, 'nom': 'fontshift.exe', 'exe': 'C:\\Fontshift\\fontshift.exe', 'cmd': 'fontshift.exe', 'debut': t + 2, 'fin': t + 61},
+            {'pid': 5, 'ppid': 4, 'nom': 'msedgewebview2.exe', 'exe': 'wv', 'cmd': 'msedgewebview2.exe --user-data-dir=x', 'debut': t + 3, 'fin': t + 61},
+            {'pid': 6, 'ppid': 0, 'nom': 'explorer.exe', 'exe': 'ex', 'cmd': 'explorer.exe', 'debut': t - 900, 'fin': None},
+            {'pid': 7, 'ppid': 6, 'nom': 'msedgewebview2.exe', 'exe': 'autre', 'cmd': 'msedgewebview2.exe --autre-application', 'debut': t + 3, 'fin': None}]
+    reste = hist[:2] + [dict(hist[2], fin=None)] + hist[3:]
+    local = os.path.join(base, 'Local')
+    profil = os.path.join(local, 'app.fontshift.converter', 'EBWebView')
+    os.makedirs(profil)
+    port = os.path.join(profil, 'DevToolsActivePort')
+    with open(port, 'w') as f:
+        f.write('51234\n/devtools/browser/x\n')
+    os.utime(port, (t - 1000, t - 1000))  # écrit avant la demande de session
+    demandes = []
+
+    def scenario(obs):
+        sc = object.__new__(sw.ScenarioWindows)
+        sc.sessions, sc.exe, sc.env, sc.rec, sc.fmt, sc.nom_exe = 0, 'C:\\Fontshift\\fontshift.exe', {}, base, 'nsis', 'fontshift.exe'
+        sc.pilote, sc.pids_banc, sc.rapport, sc.obs = {'chemin': 'natif.exe'}, {123}, Rapport(), obs
+        try:
+            sc.lancer()
+            return sc, None
+        except RuntimeError as e:
+            return sc, str(e)
+
+    def pilote_en_echec(*a, **k):
+        demandes.append(k)
+        e = RuntimeError(erreur)
+        e.add_note('tauri-driver (pid 9) toujours actif 5 s après kill()')
+        raise e
+    anciens_sw = {k: getattr(sw, k, None) for k in ('Pilote', 'journal_serveur', 'attendre')}
+    ancien_local = os.environ.get('LOCALAPPDATA')
+    sw.Pilote, sw.journal_serveur = pilote_en_echec, lambda rec: ['/updates/latest.json']
+    sw.attendre = lambda fn, delai, pas=0.25: fn() or None  # une seule évaluation : relevé frais compris
+    os.environ['LOCALAPPDATA'] = local
+    try:
+        sc1, e1 = scenario(Obs(hist))
+        sc2, e2 = scenario(Obs(hist, panne=True))
+        os.remove(port)
+        sc3, e3 = scenario(Obs(reste))
+        sc4, e4 = scenario(Obs(hist, frais=False))
+    except Exception as e:  # noqa: BLE001 — témoin en échec, jamais un arrêt des témoins
+        sc1 = sc2 = sc3 = sc4 = types.SimpleNamespace(rapport=Rapport(), pids_banc=None)
+        e1 = e2 = e3 = e4 = f'{type(e).__name__} : {e}'
+    finally:
+        for k, v in anciens_sw.items():
+            if v is None:
+                delattr(sw, k)
+            else:
+                setattr(sw, k, v)
+        if ancien_local is None:
+            os.environ.pop('LOCALAPPDATA', None)
+        else:
+            os.environ['LOCALAPPDATA'] = ancien_local
+    pr1, pr2, pr3, pr4 = (x.rapport.preuves.get('session-1-non-creee', {}) for x in (sc1, sc2, sc3, sc4))
+    attendu = os.path.join(local, 'app.fontshift.converter')
+    temoin(len(demandes) == 4 and all(d.get('options_webview') == {'userDataFolder': attendu} for d in demandes)
+           and str(pr1.get('profil_application', '')).startswith(os.path.join(attendu, 'EBWebView')),
+           'scénario Windows : profil réel de l\'application (dossier que Tauri passe à WebView2) imposé à msedgedriver à chaque session')
+    proc1 = {x['pid']: x for x in pr1.get('processus', [])}
+    temoin(e1 == erreur and sc1.pids_banc == {123} and sorted(proc1) == [2, 3, 4, 5, 7] and pr1.get('releve_frais') is True
+           and pr1.get('pilotes_termines') is True and pr3.get('pilotes_termines') is False and e3 == erreur
+           and pr4.get('releve_frais') is False and pr4.get('pilotes_termines') is False and e4 == erreur
+           and pr1.get('erreur_session') == f'RuntimeError : {erreur} [note : tauri-driver (pid 9) toujours actif 5 s après kill()]'
+           and pr1.get('requetes_serveur') == ['/updates/latest.json'],
+           'scénario Windows : session non créée → erreur et notes, terminaison des pilotes sur relevé frais, processus depuis la demande, requêtes')
+    temoin(all(proc1.get(i, {}).get('rattache_au_banc') is True for i in (2, 3, 4, 5)) and proc1.get(5, {}).get('cmd') == 'msedgewebview2.exe --user-data-dir=x'
+           and proc1.get(7, {}).get('rattache_au_banc') is False and proc1.get(7, {}).get('cmd') is None and proc1.get(7, {}).get('exe') is None,
+           'scénario Windows : processus rattachés au banc par leur chaîne de parents ; exécutable et ligne de commande des seuls processus du banc')
+    d1, d3 = pr1.get('devtools_active_port') or {}, pr3.get('devtools_active_port') or {}
+    reserve = "après l'arrêt des pilotes ; une absence ne prouve pas que le fichier n'a jamais existé"
+    temoin(d1.get('present') is True and d1.get('contenu') == '51234\n/devtools/browser/x\n' and d1.get('ecrit_depuis_la_demande') is False
+           and d1.get('moment') == reserve and d1.get('chemin') == port
+           and d3.get('present') is False and d3.get('moment') == reserve and 'contenu' not in d3 and 'ecrit_depuis_la_demande' not in d3,
+           'scénario Windows : DevToolsActivePort relevé après l\'arrêt des pilotes, absence non probante ; présent : contenu et date relative à la demande')
+    temoin(e2 == erreur and pr2.get('erreur_releve') == 'RuntimeError : observateur arrêté' and 'processus' not in pr2,
+           'scénario Windows : relevé des preuves en échec → consigné, erreur de session intacte (jamais masquée)')
+    texte = open(os.path.join(ICI, 'scenario_windows.py'), encoding='utf-8').read()
+    temoin("sc.obs = w.Observateur([sc.nom_exe, 'msiexec.exe', 'explorer.exe', WEBVIEW2, *w.PILOTES])" in texte
+           and "WEBVIEW2 = 'msedgewebview2.exe'" in texte,
+           'scénario Windows : processus de WebView2 observés (ligne de commande : dossier de données, port de débogage)')
+
+
 # --- 8. gardes sous Windows -------------------------------------------------------------------------------------
 # Recette nº 4 : le runner GitHub exécute les jobs sous un compte administrateur, jeton élevé (UAC actif, élévation
 # sans invite : recette nº 9). Le runtime MSYS2 de Git Bash active SeBackupPrivilege et SeRestorePrivilege au
@@ -3381,6 +3654,7 @@ def main():
             temoins_recette7(tmp)
             temoins_banc_a_vide(tmp)
             temoins_recette9(tmp)
+            temoins_recette11(tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print(f'\ntémoins : {sum(resultats)}/{len(resultats)} réussis')

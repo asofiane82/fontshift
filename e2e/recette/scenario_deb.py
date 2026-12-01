@@ -20,7 +20,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(__file__))
 from commun import (NON_COUVERT, PARTIEL, REUSSI, ECHOUE, Pilote, Rapport, attendre, demarrer_serveur, dossier_recette,  # noqa: E402
-                    env_application, garde_secrets, sha256)
+                    env_application, garde_secrets, sha256, texte_erreur)
 from parcours import POLICE, parcours  # noqa: E402
 
 COMPTE, HOME, BIN = 'recette', '/home/recette', '/usr/bin/fontshift'
@@ -154,7 +154,7 @@ def main():
             r.ajouter('mot-de-passe-graphique', NON_COUVERT, 'mot de passe par zenity ou kdialog, puis sudo',
                       'zenity et kdialog absents ; sudo sans mot de passe (règle de recette limitée à dpkg -i)')
     except Exception as e:  # noqa: BLE001
-        code_erreur = f'{type(e).__name__} : {e}'
+        code_erreur = texte_erreur(e)
     finally:
         if xvfb:
             xvfb.terminate()

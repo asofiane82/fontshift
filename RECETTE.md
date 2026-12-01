@@ -1316,3 +1316,71 @@ fonctions servent aussi à la recette native, qui aurait échoué de même.
 - Effet réel à prouver par le prochain passage du banc : `privileges` réussi (Administrateurs actifs True, intégrité
   S-1-16-12288) ; `windows-installer` réussi (positif : ProductState 5 et code présent dans `RelatedProducts` ;
   négatif : -1 et `[]`). Un banc réussi ne valide pas la recette native.
+
+## Lot 6B.2b : recette GitHub nº 10 (`6f8d195`), niveau 2 validé et clos
+
+Recette nº 10, 1er décembre 2026, sur `6f8d195`, banc à vide (run 46620953634, conclusion « success ») : plan Ubuntu
+523 sur 523 ; prévalidation Windows 16 sur 16 ; banc 17 sur 17, verdict réussi (chaque contrôle attendu présent une
+seule fois avec un statut admis), rapport présent dans le dossier validé avant le dépôt.
+- `privileges` réussi : élevé True, Administrateurs actifs True, intégrité S-1-16-12288 (`System32\whoami.exe`),
+  `EnableLUA` 1, `ConsentPromptBehaviorAdmin` 0, `FilterAdministratorToken` absent, session 2.
+- `windows-installer` réussi : positif sur un produit réellement installé, retrouvé par son paquet en cache
+  (ProductState 5, son code présent dans `RelatedProducts`) ; négatif sur un GUID aléatoire (ProductState -1,
+  `RelatedProducts` `[]`). Hypothèses de la recette nº 9 confirmées : StringList vide (et non absente) pour un GUID
+  inconnu ; énumération For Each effective.
+- Les quinze autres contrôles réussis de nouveau, dont l'échec provoqué et le nettoyage final.
+- Le niveau 2 (banc Windows à vide) est validé et clos : le banc et ses témoins ne sont plus modifiés sans incident
+  réel. Un banc réussi ne valide pas la recette native.
+
+## Lot 6B.2b : recette native NSIS nº 11 (`6f8d195`), session WebDriver non créée, correctif
+
+Recette nº 11, 1er décembre 2026, sur `6f8d195`, NSIS (run 46624156480, job 142567632614) : plan 523 sur 523 ;
+prévalidation 16 sur 16 ; compilation de A et B, garde et dépôt conformes ; 8 contrôles natifs réussis (contexte,
+empreintes, TLS sans puis avec l'autorité, pilote msedgedriver 157.0.4341.60 de la version exacte du moteur relu après
+l'installation, manifeste, A installée, autorité retirée). Arrêt à la première session WebDriver, environ 60 secondes
+après la demande : `SessionNotCreatedException`, « DevToolsActivePort file doesn't exist ».
+- Artefact original (empreinte identique à celle publiée par le job) : `windows-nsis-driver-1.log` vide par
+  construction (tauri-driver envoie la sortie standard de msedgedriver vers `null`) ; `serveur.log` : deux requêtes
+  `GET /updates/latest.json`. La première est celle du contrôle « manifeste » (lecture unique, sans nouvelle tentative) ;
+  le banc n'interroge pas autrement le serveur avant la session (attente `/_log`, deux poignées de main TLS sans
+  requête). La seconde vient donc de Fontshift A lancée par msedgedriver : seule la commande `updater_check`,
+  appelée par le frontend 4 secondes après le montage de la fenêtre principale, interroge le manifeste, et NSIS `/P`
+  sans `/R` ne lance pas l'application. Établi : WebView2 a été créé, le frontend chargé et exécuté, l'application a
+  vécu au moins 4 secondes ; msedgedriver n'a pourtant trouvé aucun point de débogage dans le dossier qu'il surveille.
+  L'hypothèse d'un WebView2 jamais initialisé est réfutée.
+- Variantes encore ouvertes (aucune n'est établie ni réfutée avant une exécution réelle) : surcharge du dossier de
+  données par `WEBVIEW2_USER_DATA_FOLDER` non appliquée (`DevToolsActivePort` écrit dans le dossier de Tauri) ; port
+  de débogage de `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` non transmis au navigateur (Microsoft documente un ajout aux
+  arguments de l'application, que wry fixe toujours ; des rapports tiers non vérifiés affirment l'inverse pour les
+  moteurs récents) ; lancement hors du mode WebView2. Les lignes de commande de `fontshift.exe` et de
+  `msedgewebview2.exe`, non relevées par ce run, les départageront.
+- Défaut de nettoyage prouvé : `Pilote` ne rendait aucune instance après l'échec de `webdriver.Remote` ; tauri-driver
+  et msedgedriver vivaient encore à la fin du job (arrêtés par GitHub).
+- Correctif :
+  - `commun.Pilote` : session non créée → tauri-driver arrêté (terminate, puis kill au-delà de 5 s, terminaison
+    confirmée par le code de retour relu après kill) ; un échec ou une terminaison non confirmée est joint en note à
+    l'erreur de session, toujours propagée intacte. Paramètre `options_webview` (Windows) transmis en
+    `tauri:options.webviewOptions` ; sans lui, capacités identiques (chemins Linux inchangés en fonctionnement
+    normal). `texte_erreur()` restitue les notes : l'arrêt de chaque scénario (Windows, .deb, AppImage) les reporte.
+  - Profil réel (B4) : chaque session Windows reçoit `webviewOptions.userDataFolder` égal au dossier que Tauri passe à
+    WebView2 (`%LOCALAPPDATA%\app.fontshift.converter`, où WebView2 crée `EBWebView`) ; msedgedriver surveille alors,
+    par construction, le dossier de l'application, et les sessions A et B comme la relance native par l'installeur
+    partagent un seul profil.
+  - Preuves d'une session non créée (`session-N-non-creee`) : erreur et notes ; terminaison effective des pilotes lancés
+    depuis la demande, conclue sur relevé frais ; processus de l'application, de WebView2 (désormais observés) et des
+    pilotes, rattachés au banc par leur chaîne de parents (exécutable et ligne de commande des seuls processus du
+    banc) ; profil ; `DevToolsActivePort` du dossier imposé, relevé après l'arrêt des pilotes (son absence ne prouve
+    pas qu'il n'a jamais existé ; présent : contenu et écriture postérieure ou non à la demande) ; requêtes du serveur.
+    Aucune erreur du relevé ne masque l'erreur de session.
+  - Aucun argument Chromium, aucune modification de l'application, du workflow, des gardes ni des contrôles acquis.
+- Conditions de validation : B4 ne sera intégralement validé qu'après la relance native de B par l'installeur et le
+  contrôle `preferences-B` (préférences et langue conservées), pas à la seule création de la session A. Point de
+  vigilance : un processus WebView2 aux options différentes encore actif sur le profil partagé ferait échouer la
+  création suivante (`ERROR_INVALID_STATE`) ; le parcours arrête les pilotes après la fermeture de A et B relancée
+  avant la session B, et les processus WebView2 sont désormais observés. Hypothèses à confirmer : `LOCALAPPDATA`
+  désigne le dossier connu LocalAppData ; msedgedriver ne supprime pas un dossier qu'il n'a pas créé ; l'objet de
+  tâche de tauri-driver arrête msedgedriver (`pilotes_termines`).
+- Contrôles : témoins 534 sur 534 sous root et 534 sur 534 sous un compte non-root (11 de plus) ; avec le code de
+  `6f8d195`, ces 11 témoins échouent ; 25 mutations ciblées (14 de la proposition, 11 des ajustements), toutes détectées
+  sous les deux comptes ; 331 mutations distinctes détectées au total depuis le lot 6B.1, sans rejeu intégral ;
+  actionlint, pyflakes, contrôle de confidentialité. Prochaine étape : nouvelle recette native NSIS.

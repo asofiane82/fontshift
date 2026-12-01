@@ -182,6 +182,12 @@ def lire(rec, chemin):
     return opener.open(req, timeout=5).read()
 
 
+def texte_erreur(e):
+    """Type, message et notes d'une exception (PEP 678) : str(e) seul omet les notes jointes, par exemple l'arrêt de
+    tauri-driver en échec après une session non créée (recette nº 11)."""
+    return f'{type(e).__name__} : {e}' + ''.join(f' [note : {n}]' for n in getattr(e, '__notes__', ()))
+
+
 def journal_serveur(rec):
     return json.loads(lire(rec, '/_log'))
 
@@ -215,9 +221,10 @@ INVOQUER = ("const [c, a, done] = [arguments[0], arguments[1], arguments[argumen
 class Pilote:
     """Session WebDriver sur l'application installée. `prefixe` lance tauri-driver sous un autre compte
     (`sudo -u recette env …`) ; le client Selenium reste dans le processus du banc. `natif` : pilote natif imposé
-    (Windows : msedgedriver de la version exacte du moteur WebView2)."""
+    (Windows : msedgedriver de la version exacte du moteur WebView2). `options_webview` (Windows) : transmis par
+    tauri-driver à msedgedriver comme `ms:edgeOptions.webviewOptions` (par exemple `userDataFolder`)."""
 
-    def __init__(self, application, env, journal, prefixe=(), port=4444, natif=None):
+    def __init__(self, application, env, journal, prefixe=(), port=4444, natif=None, options_webview=None):
         from selenium import webdriver
         from selenium.webdriver.common.options import ArgOptions
         from selenium.webdriver.remote.file_detector import UselessFileDetector
@@ -226,11 +233,27 @@ class Pilote:
         if natif:
             cmd += ['--native-driver', natif]
         self.proc = subprocess.Popen(cmd, env=None if prefixe else env, stdout=open(journal, 'w'), stderr=subprocess.STDOUT)
-        attendre(lambda: urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f'http://127.0.0.1:{port}/status', timeout=1), 15)
-        o = ArgOptions()
-        o.set_capability('tauri:options', {'application': application})
-        o.set_capability('browserName', 'wry')
-        self.d = webdriver.Remote(command_executor=f'http://127.0.0.1:{port}', options=o)
+        tauri = {'application': application}
+        if options_webview:
+            tauri['webviewOptions'] = options_webview
+        try:
+            attendre(lambda: urllib.request.build_opener(urllib.request.ProxyHandler({})).open(f'http://127.0.0.1:{port}/status', timeout=1), 15)
+            o = ArgOptions()
+            o.set_capability('tauri:options', tauri)
+            o.set_capability('browserName', 'wry')
+            self.d = webdriver.Remote(command_executor=f'http://127.0.0.1:{port}', options=o)
+        except BaseException as erreur:
+            # Session non créée (recette nº 11) : aucune instance n'est rendue à l'appelant, tauri-driver est donc arrêté
+            # ici. Windows : son objet de tâche (kill-on-close) arrête alors msedgedriver et ce qu'il a lancé ; Linux :
+            # SIGTERM, transmis par sudo, que tauri-driver traite en arrêtant son pilote natif. Un échec de cet arrêt, ou
+            # une terminaison non confirmée, est joint en note à l'erreur de session, qui reste celle qui est propagée.
+            try:
+                defaut = self.arreter_driver()
+            except Exception as e:  # noqa: BLE001
+                defaut = f'arrêt de tauri-driver en échec : {type(e).__name__} : {e}'
+            if defaut and hasattr(erreur, 'add_note'):
+                erreur.add_note(defaut)
+            raise
         self.d.file_detector = UselessFileDetector()
         self.main = None
 
@@ -278,11 +301,22 @@ class Pilote:
             self.d.quit()
         except Exception:
             pass
+        self.arreter_driver()
+
+    def arreter_driver(self):
+        """Arrête tauri-driver : terminate, puis kill() au-delà de 5 s, et terminaison confirmée par le code de retour
+        relu après kill() (recette nº 11). Renvoie None si elle est confirmée, sinon le défaut constaté."""
         self.proc.terminate()
         try:
             self.proc.wait(5)
+            return None
         except Exception:
             self.proc.kill()
+        try:
+            self.proc.wait(5)
+        except subprocess.TimeoutExpired:
+            return f'tauri-driver (pid {self.proc.pid}) toujours actif 5 s après kill()'
+        return None
 
 
 def processus(filtre):
