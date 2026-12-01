@@ -339,8 +339,10 @@ def environnement():
 def privileges(etat):
     ctx = etat['contexte'] = w.contexte_privileges() or {}
     sans_dialogue = ctx.get('eleve') and (ctx.get('EnableLUA') == 0 or ctx.get('ConsentPromptBehaviorAdmin') == 0)
-    return ok_ou_echec(sans_dialogue), (f"compte {ctx.get('compte')}, élevé {ctx.get('eleve')}, EnableLUA {ctx.get('EnableLUA')}, "
-                                        f"ConsentPromptBehaviorAdmin {ctx.get('ConsentPromptBehaviorAdmin')}, session {ctx.get('session')}")
+    return ok_ou_echec(sans_dialogue), (f"compte {ctx.get('compte')}, élevé {ctx.get('eleve')} (Administrateurs actifs {ctx.get('administrateur')}, "
+                                        f"intégrité {ctx.get('integrite')}), EnableLUA {ctx.get('EnableLUA')}, ConsentPromptBehaviorAdmin "
+                                        f"{ctx.get('ConsentPromptBehaviorAdmin')}, FilterAdministratorToken {ctx.get('FilterAdministratorToken')}, "
+                                        f"session {ctx.get('session')}")
 
 
 def shell_session(etat):
@@ -445,8 +447,11 @@ def registre():
 
 
 def windows_installer(etat):
+    """Positif (produit réellement installé, retrouvé par son code de mise à niveau) et négatif (GUID aléatoire) évalués
+    indépendamment : une erreur du négatif fait échouer le contrôle sans masquer le positif ; la première erreur des
+    tentatives positives est conservée au détail (recette nº 9)."""
     paquets = sorted(glob.glob(os.path.join(w.racine_systeme(), 'Installer', '*.msi')))[:20]
-    trouve, illisibles = None, 0
+    trouve, illisibles, premiere = None, 0, None
     for p in paquets:
         try:
             code = w.propriete_msi(p, 'ProductCode')
@@ -456,20 +461,26 @@ def windows_installer(etat):
             if not amont:
                 continue
             lies = w.produits_msi(amont)
-        except RuntimeError:
+        except RuntimeError as e:
             illisibles += 1
+            premiere = premiere or f'{os.path.basename(p)} : {type(e).__name__} : {e}'
             continue
         trouve = (os.path.basename(p), code, amont, lies)
         break
     aleatoire = '{' + str(uuid.uuid4()).upper() + '}'
-    etat_inconnu, lies_inconnu = w.etat_produit_msi(aleatoire), w.produits_msi(aleatoire)
+    try:
+        etat_inconnu, lies_inconnu, erreur_inconnu = w.etat_produit_msi(aleatoire), w.produits_msi(aleatoire), None
+    except Exception as e:  # noqa: BLE001 — erreur du négatif : échec du contrôle, positif conservé au détail
+        etat_inconnu, lies_inconnu, erreur_inconnu = None, None, f'{type(e).__name__} : {e}'
     evenements = w.journal_msi(etat['t_debut'])
     positif = trouve is not None and any(str(x.get('code') or '').casefold() == trouve[1].casefold() for x in trouve[3])
-    ok = positif and etat_inconnu == -1 and lies_inconnu == [] and isinstance(evenements, list)
+    ok = positif and erreur_inconnu is None and etat_inconnu == -1 and lies_inconnu == [] and isinstance(evenements, list)
     detail = (f"produit installé {trouve[1]} (paquet en cache {trouve[0]}, code de mise à niveau {trouve[2]}) : ProductState 5, "
-              f"RelatedProducts {[x.get('code') for x in trouve[3]]}" if trouve else
-              f'aucun paquet en cache exploitable parmi {len(paquets)} ({illisibles} illisible(s))')
-    return ok_ou_echec(ok), detail + f" ; GUID aléatoire : ProductState {etat_inconnu}, RelatedProducts {lies_inconnu} ; journal MsiInstaller : {len(evenements)} événement(s)"
+              f"RelatedProducts {[x.get('code') for x in trouve[3]]}" if trouve else f'aucun paquet en cache exploitable parmi {len(paquets)}')
+    if illisibles:
+        detail += f' ; paquets illisibles {illisibles}, première erreur : {premiere}'
+    negatif = f'erreur {erreur_inconnu}' if erreur_inconnu else f'ProductState {etat_inconnu}, RelatedProducts {lies_inconnu}'
+    return ok_ou_echec(ok), detail + f" ; GUID aléatoire : {negatif} ; journal MsiInstaller : {len(evenements)} événement(s)"
 
 
 def journalisation_msi(etat, rec):

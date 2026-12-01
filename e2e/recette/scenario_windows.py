@@ -1,7 +1,8 @@
 """Scénario Windows NSIS ou MSI (lot 6B.2) : mise à jour réelle A → B par l'installeur natif.
 
-Runner windows-2025 : compte administrateur, contrôle de compte d'utilisateur désactivé (aucun dialogue) ; limites
-déclarées non couvertes (dialogue UAC, compte standard, SmartScreen et Authenticode, Windows client : lot 6C).
+Runner windows-2025 : compte administrateur à jeton déjà élevé, contrôle de compte d'utilisateur actif, élévation
+sans invite (aucun dialogue ; recette nº 9) ; limites déclarées non couvertes (dialogue UAC, compte standard,
+SmartScreen et Authenticode, Windows client : lot 6C).
 1. contexte : privilèges, shell de session, moteur WebView2 ;
 2. empreintes de référence : exécutable extrait de chaque installeur sans l'installer (NSIS : 7-Zip ; MSI :
    installation administrative), A et B distincts ;
@@ -36,7 +37,8 @@ from parcours_windows import parcours  # noqa: E402
 
 LIMITES = {
     'uac-dialogue': ('dialogue du contrôle de compte d\'utilisateur (UAC)',
-                     'runner administrateur, UAC désactivé : l\'élévation ne présente aucun dialogue ; à valider sur un poste client (lot 6C)'),
+                     'runner administrateur à jeton déjà élevé, UAC actif, élévation sans invite : aucun dialogue présenté ; à valider sur un '
+                     'poste client (lot 6C)'),
     'compte-standard': ('installation et mise à jour sous un compte standard', 'reportée au lot 6C'),
     'smartscreen-authenticode': ('SmartScreen et signature Authenticode des installeurs',
                                  'installeurs de recette non signés Authenticode ; réputation SmartScreen hors de portée d\'un runner'),

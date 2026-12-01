@@ -269,15 +269,18 @@ Write-Output $val
 
 
 def produits_msi(code_mise_a_niveau):
-    """Produits installés liés à un code de mise à niveau (Installer.RelatedProducts, lecture seule)."""
+    """Produits installés liés à un code de mise à niveau (Installer.RelatedProducts, lecture seule) : [] si la
+    collection est vide, un élément par produit sinon ; une erreur COM reste une erreur (RuntimeError). La StringList
+    est affectée directement (renvoyée par un bloc de script, PowerShell la déroulerait : rien si elle est vide, une
+    chaîne si elle n'a qu'un élément ; recette nº 9), son existence vérifiée, puis parcourue par énumération (For
+    Each), comme Microsoft le recommande : ni Count, à ne lire que sur une liste existante et non vide, ni Item."""
     script = """
 $i = New-Object -ComObject WindowsInstaller.Installer
 $get = { param($nom, $args2) $i.GetType().InvokeMember($nom, 'GetProperty', $null, $i, $args2) }
 $res = @()
-$l = & $get 'RelatedProducts' @($env:RECETTE_CODE)
-$n = $l.GetType().InvokeMember('Count', 'GetProperty', $null, $l, $null)
-for ($j = 0; $j -lt $n; $j++) {
-  $c = $l.GetType().InvokeMember('Item', 'GetProperty', $null, $l, @($j))
+$l = $i.GetType().InvokeMember('RelatedProducts', 'GetProperty', $null, $i, @($env:RECETTE_CODE))
+if ($null -eq $l) { throw 'RelatedProducts : aucune collection renvoyée par Windows Installer' }
+foreach ($c in $l) {
   $res += [pscustomobject]@{ code=$c; version=(& $get 'ProductInfo' @($c, 'VersionString')); nom=(& $get 'ProductInfo' @($c, 'ProductName'));
     affectation=(& $get 'ProductInfo' @($c, 'AssignmentType')); emplacement=(& $get 'ProductInfo' @($c, 'InstallLocation')) }
 }
@@ -368,11 +371,20 @@ def politique_journal_msi(activer):
 
 
 def contexte_privileges():
+    """Contexte d'exécution. élevé : groupe Administrateurs actif dans le jeton effectif (WindowsPrincipal) ET niveau
+    d'intégrité élevé ou système, lu par le whoami du système (chemin absolu, code de sortie contrôlé) : sous Git Bash,
+    PATH place le whoami de Git (usr\\bin) avant System32 (recette nº 9)."""
     return powershell_json("""
 $p = 'HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Policies\\System'
-$eleve = (whoami /groups) -match 'S-1-16-12288'
+$admin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+$whoami = Join-Path $env:SystemRoot 'System32\\whoami.exe'
+$groupes = & $whoami /groups /fo csv /nh
+if ($LASTEXITCODE -ne 0) { throw ('whoami.exe /groups : code ' + $LASTEXITCODE) }
+$integrite = @($groupes | ConvertFrom-Csv -Header nom, type, sid, attributs | Where-Object { $_.sid -like 'S-1-16-*' } | ForEach-Object { $_.sid })
+$eleve = $admin -and $integrite.Count -eq 1 -and @('S-1-16-12288', 'S-1-16-16384') -contains $integrite[0]
 Add-Type -Namespace Recette -Name Shell -MemberDefinition '[DllImport("user32.dll")] public static extern IntPtr GetShellWindow();'
 ConvertTo-Json -InputObject @{ EnableLUA=(Get-ItemProperty $p).EnableLUA; ConsentPromptBehaviorAdmin=(Get-ItemProperty $p).ConsentPromptBehaviorAdmin;
+  FilterAdministratorToken=(Get-ItemProperty $p).FilterAdministratorToken; administrateur=[bool]$admin; integrite=($integrite -join ',');
   eleve=[bool]$eleve; compte=[Security.Principal.WindowsIdentity]::GetCurrent().Name; session=(Get-Process -Id $PID).SessionId;
   explorer=@(Get-Process explorer -ErrorAction SilentlyContinue).Count; shell=([Recette.Shell]::GetShellWindow() -ne [IntPtr]::Zero) } -Compress
 """)

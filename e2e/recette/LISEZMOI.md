@@ -54,7 +54,7 @@ exécutés sur l'application installée, chacun **réussi**, **échoué**, **par
   si elle est absente ou partielle, identités établies conservées, défauts rapportés) ; l'absence de processus résiduels n'est conclue que
   sur un tel relevé. Banc réussi : son rapport doit figurer dans le dossier validé par le garde, avant le dépôt
   (`banc_windows.py --verifier-depot`).
-- Lectures impossibles sous Windows : sur le runner (administrateur, UAC désactivé), Git Bash active les privilèges
+- Lectures impossibles sous Windows : sur le runner (administrateur, jeton élevé), Git Bash active les privilèges
   de sauvegarde et lit à travers toute ACL (recette nº 4). Les témoins éprouvent donc le refus d'une ACL avec le garde
   lancé sans ces privilèges (`--sans-sauvegarde --delai=N` : absence prouvée par une sortie de `whoami` concluante,
   sinon code 125 sans rien exécuter ; commande bornée, 124 au-delà), et le refus d'un fichier ou dossier verrouillé
@@ -110,7 +110,9 @@ Lot 6B.1 :
 - Le runner n'est pas une session de bureau : pas de gestionnaire de fenêtres, d'agent polkit ni de lanceur.
 
 Lot 6B.2 (Windows, déclarées « non couvert » dans chaque rapport) :
-- Dialogue du contrôle de compte d'utilisateur : le runner est administrateur, UAC désactivé.
+- Dialogue du contrôle de compte d'utilisateur : sur le runner, UAC est actif (`EnableLUA` 1), mais le compte
+  (Administrateur intégré) s'exécute avec un jeton déjà élevé et l'élévation des administrateurs est sans invite
+  (`ConsentPromptBehaviorAdmin` 0) : aucun dialogue n'y est présenté (recette nº 9).
 - Compte standard : reporté au lot 6C.
 - SmartScreen et signature Authenticode des installeurs : installeurs de recette non signés.
 - Windows client (10, 11) sur un poste réel : runner `windows-2025` (Windows Server 2025) seulement ; lot 6C.

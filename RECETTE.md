@@ -1096,12 +1096,13 @@ Recette nº 4, 29 novembre 2026, sur `05d4836` (run 46310695233, job Windows NSI
 262 sur 262 ; compilation Windows de A et B (10 min 30) ; correctif UTF-8 confirmé ; 5 témoins des gardes Windows
 sur 7 ; nettoyage final. Échec des témoins « fichier illisible (accès refusé) » et « dossier illisible (accès
 refusé) », 17 secondes après le début du job de scénario.
-- Cause : la préparation des témoins, pas le garde. Le runner exécute les jobs en administrateur, UAC désactivé ; le
-  runtime MSYS2 de Git Bash (git-for-windows/msys2-runtime) active SeBackupPrivilege et SeRestorePrivilege au
-  démarrage de chaque processus et ouvre fichiers et dossiers avec `FILE_OPEN_FOR_BACKUP_INTENT` : grep, find et cp
-  lisent à travers toute ACL de refus, et le PowerShell lancé par le garde hérite de ce jeton. Le garde avait donc
-  inspecté complètement, puis validé à juste titre (comme root sous Linux, que les témoins Linux contournent déjà par
-  le compte nobody). Reproduit sous Linux (root, `chmod 000`) : 5 sur 7, mêmes échecs. Dans le contexte réel du
+- Cause : la préparation des témoins, pas le garde. Le runner exécute les jobs en administrateur, jeton élevé (UAC
+  actif, élévation sans invite : recette nº 9, la formulation « UAC désactivé » était inexacte) ; le runtime MSYS2 de
+  Git Bash (git-for-windows/msys2-runtime) active SeBackupPrivilege et SeRestorePrivilege au démarrage de chaque
+  processus et ouvre fichiers et dossiers avec `FILE_OPEN_FOR_BACKUP_INTENT` : grep, find et cp lisent à travers
+  toute ACL de refus, et le PowerShell lancé par le garde hérite de ce jeton. Le garde avait donc inspecté
+  complètement, puis validé à juste titre (comme root sous Linux, que les témoins Linux contournent déjà par le
+  compte nobody). Reproduit sous Linux (root, `chmod 000`) : 5 sur 7, mêmes échecs. Dans le contexte réel du
   workflow, le garde lit au moins tout ce que lit le dépôt (sens sûr) ; seule une ouverture exclusive peut lui rendre
   un chemin illisible. `garde_artefact.sh` est inchangé.
 - Témoins des gardes sous Windows (7 → 14) :
@@ -1270,3 +1271,48 @@ un statut admis (aucun succès par omission).
 - Non éprouvé hors d'un runner Windows : chaque contrôle d'exécution du banc (il lit l'état réel de Windows). Prochaine
   étape : campagne « banc seul » (case `windows_a_vide`, prévalidation comprise). Un banc réussi ne valide pas la
   recette native.
+
+## Lot 6B.2b : recette GitHub nº 9 (`f5525d7`), banc à vide, incident et correctif
+
+Recette nº 9, 1er décembre 2026, sur `f5525d7`, banc à vide (run 46603654832) : plan Ubuntu 516 sur 516 ; prévalidation
+Windows 16 sur 16 ; banc 15 sur 17, sans aucune compilation de Fontshift. Acquis : shell de session présent
+(explorer.exe) ; Selenium, 17 dépendances conformes ; tauri-driver 2.1.0 compilé en 60 secondes ; moteur WebView2 et
+msedgedriver de sa version exacte (157.0.4341.60, signature Microsoft valide) ; `/status` des deux pilotes,
+observateur, TLS en quatre temps, nettoyage après interruption et nettoyage final ; garde et dépôt des 6 fichiers.
+Deux contrôles échoués, `privileges` et `windows-installer` : deux défauts de `windows.py`, non du runner. Ces deux
+fonctions servent aussi à la recette native, qui aurait échoué de même.
+- `privileges` : « élevé False » alors que le jeton était élevé. `whoami` était appelé sans chemin, donc cherché par
+  PowerShell dans `PATH` ; sous Git Bash, `Git\usr\bin` y précède System32 et contient le whoami de GNU coreutils,
+  qui ignore `/groups` (sortie vide ; Windows PowerShell 5.1 n'examine pas le code de sortie d'un programme externe).
+  Correctif : groupe Administrateurs actif lu sur le jeton effectif (`WindowsPrincipal.IsInRole`), niveau
+  d'intégrité lu par `System32\whoami.exe` (chemin absolu, sortie CSV, code de sortie contrôlé) ; « élevé » exige les
+  deux ; `administrateur`, `integrite` et `FilterAdministratorToken` relevés au contexte et affichés au détail du
+  banc. Critère du contrôle inchangé (identique à la recette native).
+- `windows-installer` : `InvokeMethodOnNull` sur la collection de `RelatedProducts` (GUID inconnu). La StringList,
+  renvoyée par un bloc de script, était déroulée par PowerShell (vide : `$null` ; un élément : une chaîne ; plusieurs :
+  un tableau) : `Count` ne pouvait être lu dans aucun cas. Correctif conforme à Microsoft (`Count` à ne lire que sur
+  une StringList existante et non vide ; parcours recommandé par For Each) : StringList affectée directement, existence
+  vérifiée (collection absente : erreur explicite), parcours par énumération, ni `Count` ni `Item`. Collection vide :
+  `[]` ; non vide : un élément par produit ; erreur COM : erreur. Contrôle du banc : première erreur des tentatives
+  positives conservée au détail ; négatif (GUID aléatoire) évalué indépendamment, son erreur fait échouer le contrôle
+  sans masquer le résultat du positif.
+- Contexte d'élévation du runner. Observations établies : UAC actif (`EnableLUA` 1), élévation des administrateurs
+  sans invite (`ConsentPromptBehaviorAdmin` 0), session 2, compte `runneradmin` (job du banc) ; Administrateur intégré
+  (RID 500), groupe Administrateurs actif, intégrité élevée S-1-16-12288 (job de prévalidation du même run, whoami du
+  système) ; dans le job du banc, import de l'autorité dans le magasin de la machine et écriture dans HKLM réussis. La
+  formulation « UAC désactivé » des documents antérieurs était inexacte ; elle est rectifiée (lot 6B.2a ci-dessus,
+  `LISEZMOI.md`, commentaire des témoins, scénario natif et limite `uac-dialogue`). Hypothèses à confirmer : jeton non
+  filtré parce que le compte intégré échappe au mode d'approbation Administrateur (`FilterAdministratorToken`, relevé
+  à partir de ce correctif) ; aucun dialogue lors d'une installation par machine (msiexec) ou par utilisateur (NSIS),
+  attendu d'un jeton déjà élevé (recette native) ; StringList vide, et non absente, pour un GUID inconnu (prochain
+  passage du banc ; sinon échec explicite du négatif) ; positif sur un produit réellement installé, non prouvé par ce
+  run (erreurs des tentatives alors comptées sans détail).
+- Contrôles : témoins 523 sur 523 sous root et 523 sur 523 sous un compte non-root (7 de plus : scripts PowerShell
+  des deux fonctions capturés, détail des privilèges, première erreur du positif, négatif indépendant) ; avec le code
+  de `f5525d7`, ces 7 témoins échouent (défauts décelés statiquement) ; 11 mutations (6 du diagnostic, 5 des
+  ajustements) sous les deux comptes, toutes détectées ; 306 mutations distinctes détectées au total depuis le lot
+  6B.1, sans rejeu intégral ; actionlint, pyflakes, contrôle de confidentialité. Quinze contrôles réussis, gardes,
+  nettoyage, workflow, chemins Linux et application inchangés.
+- Effet réel à prouver par le prochain passage du banc : `privileges` réussi (Administrateurs actifs True, intégrité
+  S-1-16-12288) ; `windows-installer` réussi (positif : ProductState 5 et code présent dans `RelatedProducts` ;
+  négatif : -1 et `[]`). Un banc réussi ne valide pas la recette native.

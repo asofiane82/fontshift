@@ -2408,12 +2408,96 @@ def temoins_banc_a_vide(tmp):
                f'banc à vide, pip check : {libelle} → {len(bl)} bloquant(s), {len(et)} étranger(s) signalé(s)')
 
 
+def temoins_recette9(tmp):
+    # Recette nº 9 (banc à vide). Scripts PowerShell envoyés par contexte_privileges() et produits_msi(), capturés ;
+    # contrôles privileges et windows-installer du banc, éprouvés sur doubles.
+    import banc_windows as b
+    pris = []
+    ancien = w.powershell_json
+    w.powershell_json = lambda script, env=None, delai=120: pris.append(script) or []
+    try:
+        w.contexte_privileges()
+        w.produits_msi('{00000000-0000-0000-0000-000000000000}')
+    finally:
+        w.powershell_json = ancien
+    ctx, msi = pris
+    temoin(re.search(r'(?<![$\\\w])whoami(?![\w.])', ctx) is None and "$whoami = Join-Path $env:SystemRoot 'System32\\whoami.exe'" in ctx
+           and '& $whoami /groups /fo csv /nh' in ctx and 'if ($LASTEXITCODE -ne 0) { throw' in ctx,
+           'privilèges : whoami du système par son chemin absolu (jamais celui de PATH), code de sortie contrôlé, sortie CSV')
+    temoin('IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)' in ctx
+           and "$eleve = $admin -and $integrite.Count -eq 1 -and @('S-1-16-12288', 'S-1-16-16384') -contains $integrite[0]" in ctx
+           and 'administrateur=[bool]$admin' in ctx and "integrite=($integrite -join ',')" in ctx,
+           'privilèges : élevé = Administrateurs actifs dans le jeton effectif ET intégrité élevée ou système ; les deux relevés au contexte')
+    nul, boucle = msi.find('if ($null -eq $l) { throw'), msi.find('foreach ($c in $l) {')
+    temoin("& $get 'RelatedProducts'" not in msi and -1 < nul
+           and "$l = $i.GetType().InvokeMember('RelatedProducts', 'GetProperty', $null, $i, @($env:RECETTE_CODE))" in msi,
+           'Windows Installer : collection RelatedProducts affectée directement (jamais déroulée), collection absente = erreur')
+    temoin(-1 < nul < boucle and re.search(r"'(Count|Item)'", msi) is None,
+           'Windows Installer : StringList parcourue par For Each après vérification de son existence, ni Count ni Item (Microsoft)')
+
+    # Contrôle privileges du banc : critère inchangé (équivalence avec la recette native), relevés du jeton au détail.
+    base = {'compte': 'runner\\admin', 'eleve': True, 'EnableLUA': 1, 'ConsentPromptBehaviorAdmin': 0, 'session': 2,
+            'administrateur': True, 'integrite': 'S-1-16-12288', 'FilterAdministratorToken': None}
+    ancien_ctx, vus = w.contexte_privileges, []
+    try:
+        for c in (base, dict(base, eleve=False, administrateur=False, integrite='S-1-16-8192')):
+            w.contexte_privileges = lambda c=c: dict(c)
+            vus.append(b.privileges({}))
+    except Exception as e:  # noqa: BLE001 — témoin en échec, jamais un arrêt des témoins
+        vus.append((None, f'{type(e).__name__} : {e}'))
+    finally:
+        w.contexte_privileges = ancien_ctx
+    (s1, d1), (s2, d2) = (vus + [(None, '')] * 2)[:2]
+    temoin(s1 == REUSSI and s2 == ECHOUE and 'Administrateurs actifs True, intégrité S-1-16-12288' in d1
+           and 'FilterAdministratorToken None' in d1 and 'Administrateurs actifs False, intégrité S-1-16-8192' in d2,
+           'banc, privileges : verdict inchangé ; Administrateurs actifs, intégrité et FilterAdministratorToken au détail')
+
+    # Contrôle windows-installer du banc : première erreur du positif conservée ; négatif évalué indépendamment.
+    racine, produit, amont = os.path.join(tmp, 'recette9'), '{11111111-1111-1111-1111-111111111111}', '{22222222-2222-2222-2222-222222222222}'
+    os.makedirs(os.path.join(racine, 'Installer'))
+    for n in ('a.msi', 'b.msi'):
+        open(os.path.join(racine, 'Installer', n), 'w').close()
+
+    def installer(positif_en_erreur, negatif_en_erreur):
+        def propriete(p, nom):
+            if positif_en_erreur or p.endswith('a.msi'):
+                raise RuntimeError(f'PowerShell (1) : lecture de {os.path.basename(p)} impossible')
+            return produit if nom == 'ProductCode' else amont
+
+        def produits(code):
+            if code == amont:
+                return [{'code': produit}]
+            if negatif_en_erreur:
+                raise RuntimeError('PowerShell (1) : InvokeMethodOnNull sur le GUID inconnu')
+            return []
+        doubles = {'racine_systeme': lambda: racine, 'propriete_msi': propriete, 'etat_produit_msi': lambda c: 5 if c == produit else -1,
+                   'produits_msi': produits, 'journal_msi': lambda t: []}
+        anciens = {k: getattr(w, k) for k in doubles}
+        for k, v in doubles.items():
+            setattr(w, k, v)
+        try:
+            return b.windows_installer({'t_debut': 0})
+        except Exception as e:  # noqa: BLE001 — exception propagée : le témoin échoue
+            return None, f'{type(e).__name__} : {e}'
+        finally:
+            for k, v in anciens.items():
+                setattr(w, k, v)
+    (sa, da), (sc, dc), (sb, db) = installer(False, False), installer(True, False), installer(False, True)
+    premiere = 'première erreur : a.msi : RuntimeError : PowerShell (1) : lecture de a.msi impossible'
+    temoin(sa == REUSSI and produit in da and 'paquets illisibles 1, ' + premiere in da and 'ProductState -1, RelatedProducts []' in da
+           and sc == ECHOUE and 'aucun paquet en cache exploitable parmi 2' in dc and 'paquets illisibles 2, ' + premiere in dc
+           and 'ProductState -1, RelatedProducts []' in dc,
+           'banc, windows-installer : première erreur des tentatives positives conservée au détail, négatif toujours évalué')
+    temoin(sb == ECHOUE and produit in db and 'ProductState 5' in db and 'InvokeMethodOnNull sur le GUID inconnu' in db,
+           'banc, windows-installer : erreur du négatif = échec du contrôle, sans masquer le résultat du positif')
+
+
 # --- 8. gardes sous Windows -------------------------------------------------------------------------------------
-# Recette nº 4 : le runner GitHub exécute les jobs sous un compte administrateur, UAC désactivé (jeton élevé). Le
-# runtime MSYS2 de Git Bash active SeBackupPrivilege et SeRestorePrivilege au démarrage de chaque processus et ouvre
-# fichiers et dossiers avec FILE_OPEN_FOR_BACKUP_INTENT : grep, find et cp y lisent à travers toute ACL, et le
-# PowerShell lancé par le garde hérite de ce jeton. Une ACL de refus n'y rend donc rien illisible pour le garde
-# (comme root sous Linux). Lectures impossibles éprouvées ici :
+# Recette nº 4 : le runner GitHub exécute les jobs sous un compte administrateur, jeton élevé (UAC actif, élévation
+# sans invite : recette nº 9). Le runtime MSYS2 de Git Bash active SeBackupPrivilege et SeRestorePrivilege au
+# démarrage de chaque processus et ouvre fichiers et dossiers avec FILE_OPEN_FOR_BACKUP_INTENT : grep, find et cp y
+# lisent à travers toute ACL, et le PowerShell lancé par le garde hérite de ce jeton. Une ACL de refus n'y rend donc
+# rien illisible pour le garde (comme root sous Linux). Lectures impossibles éprouvées ici :
 # - ACL de refus, garde lancé sans ces deux privilèges (retirés du jeton : l'équivalent du compte nobody sous Linux) ;
 # - verrou exclusif (aucun partage), qu'aucun privilège ne lève, garde lancé exactement comme dans le workflow.
 # Chaque cas relève sa précondition par les lecteurs du garde : lisible avant, illisible pendant, lisible après.
@@ -3296,6 +3380,7 @@ def main():
             temoins_recette6(tmp)
             temoins_recette7(tmp)
             temoins_banc_a_vide(tmp)
+            temoins_recette9(tmp)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     print(f'\ntémoins : {sum(resultats)}/{len(resultats)} réussis')
