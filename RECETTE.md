@@ -1534,3 +1534,71 @@ en IPv4 et IPv6 (`port-debogage-ferme`) réussis.
   10 mutations ciblées (6 du critère de terminaison et des lancements après le clic, 4 de la fraîcheur), toutes
   détectées sous les deux comptes ; 397 mutations distinctes détectées au total depuis le lot 6B.1, sans rejeu
   intégral ; pyflakes, contrôle de confidentialité. Prochaine étape : nouvelle recette native NSIS.
+
+## Lot 6B.2b : recette native NSIS nº 14 (`983454b`), relance native validée
+
+Recette nº 14, 2 décembre 2026, sur `983454b`, NSIS (run 46902446635, conclusion « success ») : témoins 554 sur 554 ;
+prévalidation Windows 16 sur 16 ; contrôles natifs 28 sur 28 réussis, 0 échoué, 0 partiel, 4 non couverts ; garde des
+11 fichiers réussie. Artefact : ID 15617071807, SHA-256
+`fb63d735d0ee3c6b367b7264dc9834189de69bfad23a45a7851feecb9c56b8c`.
+- Relance native validée : la preuve de relance corrigée après la recette nº 13 (pilotes terminés au moment de la
+  preuve, aucun processus lancé par le banc ou par un pilote après le clic, filiation inchangée, relevé confirmé frais)
+  réussit en conditions réelles, sans intervention du banc.
+- `983454b` est la tête publiée sur GitHub ; la recette MSI nº 15 a été exécutée sur le même commit.
+
+## Lot 6B.2b : recette native MSI nº 15 (`983454b`), preuve complémentaire de relance par Windows Installer
+
+Recette nº 15, 2 décembre 2026, sur `983454b`, MSI (run 46905675600) : 27 réussis, 0 échoué, 1 partiel, 4 non
+couverts. Sessions sur A et sur B ouvertes en mode d'attachement (`session-1-debogage` et `session-2-debogage`
+conformes) ; conversion réelle, refus de l'artefact altéré, téléchargement, installation explicite, produit unique,
+persistance des préférences et fermeture du port en IPv4 et IPv6 (`port-debogage-ferme`) réussis. Artefact original
+recoupé (SHA-256 `7db76634adcc4b9001d703c5cee03bd54ad53ecf7e9963c4589ab20435d43202`).
+- Seul partiel : `redemarrage`, « origine non prouvée (Windows Installer hors de l'installation en cours) ».
+  Filiation : A (PID 8248, lancée par le banc) → client msiexec `/i` du greffon (PID 4164, enfant de A,
+  `AUTOLAUNCHAPP=True`, `LAUNCHAPPARGS` conforme) ; B (PID 4384) enfant du service Windows Installer (`msiexec /V`,
+  PID 3276) ; B vivante après 5 s, sous le compte du banc, manifeste demandé. Observateur : 321 relevés, 0 erreur,
+  0 ligne illisible.
+- Dates présentes dans le rapport : créations exactes du client à 1796223332,851 et de B à 1796223333,694 ; fins en
+  bornes supérieures (premier relevé sans le processus) : A à 1796223332,931, client à 1796223333,862 ; événements
+  MsiInstaller, exacts à la milliseconde : début de transaction (1040) du client 4164 à 1796223332,963, 1033 et 11707 à
+  1796223333,726, fin de transaction (1042) du client à 1796223333,769. Journal détaillé (deux copies identiques :
+  `TEMP` et `%LOCALAPPDATA%\Temp` désignent ici le même dossier, en écriture courte et longue) : `CLIENTPROCESSID = 4164`,
+  `AUTOLAUNCHAPP = True`, `OriginalDatabase` = paquet du client, « Doing action: LaunchApplication » par le serveur
+  `(CC:…)` à 14:55:33:691, heure du journal, seulement recopiée dans le détail. Dates reconstituées : le clic, absent,
+  balayé sur [1796223332,681 ; 1796223332,851], qui contient la date déduite du détail (installeur « lancé 0.1 s après
+  le clic ») ; le dernier relevé où figurait le client, non consigné par `983454b`, seulement borné : antérieur à la
+  création de B, d'après le verdict.
+- Cause : aucun défaut de l'observateur. `_vivant_certain()` refuse à bon droit : la fin observée du client n'est
+  qu'une borne supérieure et son dernier relevé précède la création de B ; l'observateur seul ne peut pas certifier
+  que l'installation lancée par le greffon était encore en cours.
+- Correctif : preuve complémentaire `windows.transaction_msi`, examinée en MSI seulement, relevé confirmé frais, parent
+  de B appartenant à Windows Installer et certainement actif à la création de B. Aucune borne supérieure de fin n'est
+  prise pour une preuve de vie.
+  - Événements : début (1040) puis première fin (1042) de la transaction du client (PID du msiexec `/i` du greffon)
+    pour son paquet (celui de sa ligne de commande), encadrant la création de B ; début postérieur ou égal à la
+    création du client, un début antérieur appartenant à un autre processus de même PID ; aucune autre transaction
+    commencée ou terminée entre les deux.
+  - Journal détaillé : `CLIENTPROCESSID` = ce client, `OriginalDatabase` = ce paquet, `AUTOLAUNCHAPP = True`,
+    LaunchApplication exécutée (« Doing action », jamais « Skipping action ») par un serveur dont le PID a pour octet
+    faible celui du parent de B. Le journal ne donne que cet octet et n'identifie jamais le PID complet : la preuve
+    est refusée si un autre msiexec observé pendant la transaction le partage, et le détail ne prête jamais au journal
+    l'identification du parent.
+  - Parcours : événements et journaux détaillés lus après la confirmation de fraîcheur, en MSI seulement, journaux lus
+    sur place (UTF-16 ou UTF-8 stricts, sans remplacement) ; lecture impossible consignée, sans preuve. Preuve
+    `processus` : dernier relevé de chaque processus (`dernier`) désormais consigné.
+  - Inchangés : NSIS (transaction jamais examinée), fraîcheur, filiation, pilotes et lancements après le clic.
+  - Ajustements après arbitrage : A1, ambiguïté de l'octet faible (3276 = 0xCCC et 3532 = 0xDCC donnaient le même
+    journal `CC`) ; A2, début de transaction antérieur à la création du client, auparavant accepté.
+  - Limite : seuls les msiexec observés (relevés toutes les 150 ms) peuvent révéler une ambiguïté d'octet.
+- Recoupement avec l'artefact réel (historique, événements et journal du rapport ; dates reconstituées balayées) :
+  l'ancien critère redonne exactement le motif du rapport. Le correctif réussit (transaction du client 4164 de
+  1796223332,963 à 1796223333,769, création de B à 1796223333,694, serveur d'octet faible `CC`, celui du parent 3276,
+  seul msiexec observé pendant la transaction avec cet octet). Il donne partiel sans journal ou sans événements, échoué
+  sans fraîcheur. msiexec du rapport : 3276 (`CC`) et 4164 (`44`) ; 1040 112 ms après la création du client.
+  Variantes des données réelles : msiexec 3532 (`CC`) actif pendant la transaction, ou B enfant de 3532 avec le
+  service actif, partiel (journal ambigu) ; 3532 terminé avant la transaction, réussi ; 1040 1 ms avant la création du
+  client, ou client créé après le 1040 réel, partiel ; 1040 à la création même du client, réussi.
+- Contrôles : témoins 562 sur 562 sous root et sous un compte non-root (8 de plus que `983454b`) ; 25 mutations
+  ciblées (18 de la preuve complémentaire, de sa lecture et de sa transmission, 7 de A1 et A2), toutes détectées sous
+  les deux comptes ; 422 mutations distinctes détectées au total depuis le lot 6B.1, sans rejeu intégral ; pyflakes,
+  contrôle de confidentialité strict. Prochaine étape : nouvelle recette native MSI.

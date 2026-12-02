@@ -132,7 +132,7 @@ def _infrastructure_msi(p):
             and bool(re.search(r'(?:^|\s)/V(?:\s|$)', cmd, re.IGNORECASE) or re.search(r'(?:^|\s)-Embedding(?:\s|$)', cmd, re.IGNORECASE)))
 
 
-def preuve_relance(historique, t_clic, exe_installe, fmt, vb, pids_a, pids_banc=(), releve_frais=False):
+def preuve_relance(historique, t_clic, exe_installe, fmt, vb, pids_a, pids_banc=(), releve_frais=False, msi_evenements=(), msi_journaux=()):
     """Relance spontanée de B par l'installeur, distinguée de tout lancement par le banc.
     historique : processus observés (pid, ppid, nom, exe, cmd ; debut = création ; fin = borne supérieure de la fin,
     première observation où le processus manque ; None s'il vit encore). Exige : A arrêtée ; installeur du greffon
@@ -146,7 +146,11 @@ def preuve_relance(historique, t_clic, exe_installe, fmt, vb, pids_a, pids_banc=
     Parent accepté :
     - l'installeur lancé par le greffon lui-même (NSIS : l'exécutable /P /UPDATE /R ; MSI : le msiexec /i du paquet) ;
     - MSI seulement : Windows Installer (service ou serveur d'actions personnalisées), et seulement pendant
-      l'installation en cours, c'est-à-dire tant que le msiexec lancé par le greffon est certainement actif ;
+      l'installation en cours : tant que le msiexec lancé par le greffon est certainement actif, ou, à défaut, quand
+      la transaction de ce client et son journal détaillé prouvent la relance (transaction_msi, recette nº 15 :
+      transaction commencée après la création du client, octet faible du serveur partagé par aucun autre msiexec
+      observé ; msi_evenements : événements MsiInstaller, msi_journaux : textes des journaux détaillés), le parent
+      étant alors certainement actif à la création de B ;
     - NSIS seulement : le shell de session pendant que l'installeur est certainement actif
       (nsis_tauri_utils::RunAsUser crée le processus sous le shell pour ne pas hériter de ses droits).
     Tout autre parent (msiexec dans un scénario NSIS, msiexec d'une autre installation, installation terminée) :
@@ -194,6 +198,11 @@ def preuve_relance(historique, t_clic, exe_installe, fmt, vb, pids_a, pids_banc=
         return REUSSI, detail + ' ; relancée par l\'installeur lancé par le greffon'
     if parent and fmt == 'msi' and _infrastructure_msi(parent) and en_cours:
         return REUSSI, detail + ' ; relancée par Windows Installer pendant l\'installation lancée par le greffon'
+    transaction = ''
+    if parent and fmt == 'msi' and _infrastructure_msi(parent) and _vivant_certain(parent, r['debut']):
+        prouvee, transaction = transaction_msi(msi_evenements, msi_journaux, apres[0], r, parent, historique)
+        if prouvee:
+            return REUSSI, detail + f' ; relancée par Windows Installer pendant la transaction de l\'installation lancée par le greffon ({transaction})'
     if parent and fmt == 'nsis' and nom(parent) == 'explorer.exe' and en_cours:
         return REUSSI, detail + ' ; créée sous le shell de session pendant l\'installation (RunAsUser du NSIS)'
     motif = ('msiexec dans un scénario NSIS' if parent and fmt == 'nsis' and nom(parent) == 'msiexec.exe' else
@@ -202,7 +211,69 @@ def preuve_relance(historique, t_clic, exe_installe, fmt, vb, pids_a, pids_banc=
              'Windows Installer hors de l\'installation en cours' if parent and fmt == 'msi' and _infrastructure_msi(parent) else
              'msiexec sans lien avec l\'installation en cours' if parent and nom(parent) == 'msiexec.exe' else
              'shell hors de l\'installation en cours' if parent and nom(parent) == 'explorer.exe' else 'parent hors des installeurs observés')
-    return PARTIEL, detail + f' ; origine non prouvée ({motif})'
+    return PARTIEL, detail + f' ; origine non prouvée ({motif}' + (f' ; transaction non prouvée : {transaction}' if transaction else '') + ')'
+
+
+def paquet_msi(cmd):
+    """Paquet d'une commande « msiexec /i <paquet> » (chemin entre guillemets, ou jusqu'à l'espace suivant)."""
+    m = re.search(r'(?i)(?:^|\s)/i\s+(?:"([^"]+)"|(\S+))', str(cmd or ''))
+    return (m.group(1) or m.group(2)) if m else None
+
+
+def transaction_msi(evenements, journaux, client, b, parent, historique):
+    """Preuve complémentaire de relance par Windows Installer (recette nº 15), quand l'observateur ne peut certifier
+    que le client msiexec du greffon vivait encore à la création de B (dernier relevé où il figurait antérieur ; sa fin
+    observée n'est qu'une borne supérieure). Deux sources indépendantes de l'observateur :
+    - événements MsiInstaller, datés à la milliseconde : début (1040) puis première fin (1042) de la transaction de ce
+      client (même PID que le msiexec /i du greffon) pour son paquet (celui de sa ligne de commande), encadrant la date
+      de création de B (exacte) ; début postérieur ou égal à la création du client (exacte) : un début antérieur
+      appartient à un autre processus (PID réutilisé) ; aucun début ni aucune fin d'une autre transaction entre les deux ;
+    - journal détaillé de cette installation : propriétés serveur CLIENTPROCESSID (le client), OriginalDatabase (le
+      paquet) et AUTOLAUNCHAPP = True ; action LaunchApplication exécutée (« Doing action ») par un processus serveur
+      dont le PID finit par l'octet faible de celui du parent de B. Le journal ne donne que cet octet et n'identifie
+      jamais le PID complet : le lien avec le parent n'est admis que si aucun autre msiexec observé (historique)
+      pendant la transaction ne partage cet octet ; sinon, journal ambigu, preuve refusée.
+    Ni un msiexec quelconque ni une simple proximité temporelle ne suffisent. Renvoie (prouvée, détail)."""
+    paquet = paquet_msi(client.get('cmd'))
+    if not paquet:
+        return False, 'paquet du msiexec du greffon illisible'
+    props = lambda e: [str(x) for x in e.get('proprietes') or []]  # noqa: E731
+    transactions = [e for e in evenements if e.get('id') in (1040, 1042) and isinstance(e.get('t'), int)]
+    propres = [e for e in transactions if len(props(e)) > 1 and props(e)[0].casefold() == paquet.casefold() and props(e)[1] == str(client['pid'])]
+    t_b = round(b['debut'] * 1000)
+    debuts = [e['t'] for e in propres if e['id'] == 1040 and e['t'] <= t_b]
+    if not debuts:
+        return False, f'aucun début de transaction (1040) du client {client["pid"]} pour son paquet avant la création de B'
+    t0 = max(debuts)
+    t_client = round(client['debut'] * 1000)
+    if t0 < t_client:
+        return False, (f'début de transaction (1040) du PID {client["pid"]} à {t0 / 1000:.3f}, antérieur à la création du client '
+                       f'msiexec du greffon ({t_client / 1000:.3f}) : autre processus')
+    fins = [e['t'] for e in propres if e['id'] == 1042 and e['t'] >= t0]
+    if not fins or min(fins) < t_b:
+        return False, f'transaction du client {client["pid"]} terminée avant la création de B, ou fin (1042) absente'
+    t1 = min(fins)
+    autres = [e for e in transactions if t0 <= e['t'] <= t1 and e not in propres]
+    if autres:
+        return False, f'autre transaction Windows Installer pendant celle du client ({autres[0]["id"]}, {props(autres[0])[1:2]})'
+    octet = f'{parent["pid"] & 0xFF:02X}'
+    homonymes = sorted(p['pid'] for p in historique if str(p.get('nom') or '').casefold() == 'msiexec.exe' and p['pid'] != parent['pid']
+                       and p['pid'] & 0xFF == parent['pid'] & 0xFF and round(p['debut'] * 1000) <= t1
+                       and (p.get('fin') is None or round(p['fin'] * 1000) >= t0))
+    if homonymes:
+        return False, (f'journal ambigu : octet faible {octet} du parent de B (pid {parent["pid"]}) partagé par d\'autres msiexec observés '
+                       f'pendant la transaction (pid {", ".join(map(str, homonymes))})')
+    action = re.compile(rf'MSI \(s\) \({octet}:[0-9A-F]{{2}}\) \[([0-9:]+)\]: Doing action: LaunchApplication')
+    for texte in journaux:
+        lignes = {l.strip() for l in texte.splitlines()}
+        heure = min((m.group(1) for l in lignes for m in [action.fullmatch(l)] if m), default=None)
+        if (f'Property(S): CLIENTPROCESSID = {client["pid"]}' in lignes and 'Property(S): AUTOLAUNCHAPP = True' in lignes
+                and f'Property(S): OriginalDatabase = {paquet}'.casefold() in {l.casefold() for l in lignes} and heure):
+            return True, (f'transaction du client {client["pid"]} de {t0 / 1000:.3f} à {t1 / 1000:.3f}, création de B à {t_b / 1000:.3f} ; '
+                          f'journal : LaunchApplication exécutée à {heure} (heure du journal) par un serveur d\'octet faible {octet}, '
+                          f'celui du parent de B (pid {parent["pid"]}), seul msiexec observé pendant la transaction avec cet octet')
+    return False, (f'aucun journal détaillé du client {client["pid"]} (paquet, AUTOLAUNCHAPP = True) où un serveur d\'octet faible {octet}, '
+                   'celui du parent de B, exécute LaunchApplication')
 
 
 # --- PowerShell ----------------------------------------------------------------------------------------------------
@@ -349,10 +420,10 @@ def texte_utf8(chemin):
             f.write(data.decode('utf-16'))
 
 
-def journaux_msi(depuis, dest):
-    """Journaux détaillés de Windows Installer (stratégie Logging) écrits depuis un instant : copiés dans dest."""
-    os.makedirs(dest, exist_ok=True)
-    copies = []
+def sources_journaux_msi(depuis):
+    """Journaux détaillés de Windows Installer (stratégie Logging) écrits depuis un instant, dans les dossiers
+    temporaires de l'utilisateur et de Windows."""
+    sources = []
     dossiers = {os.environ.get(v) for v in ('TEMP', 'TMP')} | {os.path.join(os.environ.get('LOCALAPPDATA', ''), 'Temp'),
                                                                  os.path.join(os.environ.get('WINDIR', r'C:\Windows'), 'Temp')}
     for d in sorted(x for x in dossiers if x and os.path.isdir(x)):
@@ -364,13 +435,39 @@ def journaux_msi(depuis, dest):
             f = os.path.join(d, n)
             try:
                 if n.upper().startswith('MSI') and n.upper().endswith('.LOG') and os.path.getmtime(f) >= depuis:
-                    copie = os.path.join(dest, f'{len(copies):02d}-{n}')
-                    shutil.copy(f, copie)
-                    texte_utf8(copie)
-                    copies.append(f)
+                    sources.append(f)
             except OSError:
                 continue
+    return sources
+
+
+def journaux_msi(depuis, dest):
+    """Journaux détaillés de Windows Installer écrits depuis un instant (sources_journaux_msi) : copiés dans dest."""
+    os.makedirs(dest, exist_ok=True)
+    copies = []
+    for f in sources_journaux_msi(depuis):
+        try:
+            copie = os.path.join(dest, f'{len(copies):02d}-{os.path.basename(f)}')
+            shutil.copy(f, copie)
+            texte_utf8(copie)
+            copies.append(f)
+        except OSError:
+            continue
     return copies
+
+
+def textes_journaux_msi(depuis):
+    """Textes des journaux détaillés de Windows Installer écrits depuis un instant, lus sur place sans copie :
+    UTF-16 avec BOM, sinon UTF-8 strict. Un journal illisible est ignoré (jamais de remplacement de caractère) : il
+    ne peut alors servir de preuve."""
+    textes = []
+    for f in sources_journaux_msi(depuis):
+        try:
+            data = open(f, 'rb').read()
+            textes.append(data.decode('utf-16') if data.startswith((b'\xff\xfe', b'\xfe\xff')) else data.decode('utf-8'))
+        except (OSError, UnicodeDecodeError):
+            continue
+    return textes
 
 
 def politique_journal_msi(activer):

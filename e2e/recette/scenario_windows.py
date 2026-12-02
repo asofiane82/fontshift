@@ -277,12 +277,13 @@ class ScenarioWindows:
         attendre(lambda: not self.obs.vivants(self.est_application) or None, 15, 0.25)
 
     def historique_utile(self, depuis):
-        """Processus vivants autour de l'installation (30 s avant le clic et après) ; shell seulement s'il est parent."""
+        """Processus vivants autour de l'installation (30 s avant le clic et après) ; shell seulement s'il est parent.
+        « dernier » : dernier relevé où le processus figurait (vivant certain jusque-là ; recette nº 15)."""
         hist = self.obs.instantane()
         parents = {h.get('ppid') for h in hist if h['debut'] >= depuis}
         garder = [h for h in hist if (h.get('fin') is None or h['fin'] >= depuis - 30)
                   and (str(h.get('nom') or '').casefold() != 'explorer.exe' or h['pid'] in parents)]
-        return [{k: h.get(k) for k in ('pid', 'ppid', 'nom', 'exe', 'cmd', 'debut', 'fin')} for h in sorted(garder, key=lambda h: h['debut'])]
+        return [{k: h.get(k) for k in ('pid', 'ppid', 'nom', 'exe', 'cmd', 'debut', 'dernier', 'fin')} for h in sorted(garder, key=lambda h: h['debut'])]
 
     # --- pilotage ----------------------------------------------------------------------------------------------
     def lancer(self):

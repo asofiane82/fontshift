@@ -16,7 +16,7 @@ import shutil
 import time
 
 import windows as w
-from commun import ECHOUE, PARTIEL, REUSSI, attendre, journal_serveur, lire
+from commun import ECHOUE, PARTIEL, REUSSI, attendre, journal_serveur, lire, texte_erreur
 from parcours import prefs
 
 PRET = 'Mise à jour téléchargée et signature vérifiée'
@@ -168,7 +168,17 @@ def parcours(r, rec, sc):
     if relance:
         time.sleep(1)
         frais = sc.obs.attendre_releve()  # fraîcheur exigée par la preuve (aucun succès sans elle)
-    statut, detail = w.preuve_relance(sc.obs.instantane(), t_clic, sc.exe, sc.fmt, vb, set(pids_a), sc.pids_banc, frais)
+    historique = sc.obs.instantane()
+    # MSI : transaction Windows Installer du client et journal détaillé, preuve complémentaire de la relance
+    # (recette nº 15) ; une lecture impossible n'apporte aucune preuve et ne masque rien.
+    evenements, journaux, lecture = [], [], ''
+    if relance and sc.fmt == 'msi':
+        try:
+            evenements, journaux = w.journal_msi(t_clic - 5), w.textes_journaux_msi(t_clic - 5)
+        except Exception as e:  # noqa: BLE001
+            lecture = f' ; événements ou journaux de Windows Installer illisibles ({texte_erreur(e)})'
+    statut, detail = w.preuve_relance(historique, t_clic, sc.exe, sc.fmt, vb, set(pids_a), sc.pids_banc, frais, evenements, journaux)
+    detail += lecture
     if relance:
         b = relance[0]
         try:

@@ -130,7 +130,16 @@ Lot 6B.2, points établis par les recettes natives (hors des quatre limites déc
   pilotes, dont la fin peut suivre la relance de quelques dixièmes de seconde. La preuve exige donc : aucun pilote lancé
   après le clic ; tous les pilotes terminés au moment de la preuve, avant toute nouvelle session ; aucun processus
   observé lancé par le banc ou par un pilote après le clic ; filiation de B inchangée ; relevé de l'observateur
-  confirmé frais juste avant la preuve, sans quoi aucun succès. Aucune tolérance temporelle.
+  confirmé frais juste avant la preuve, sans quoi aucun succès. Aucune tolérance temporelle. Relance native NSIS
+  validée en conditions réelles par la recette nº 14.
+- Relance MSI par le service Windows Installer (recette nº 15) : le client msiexec du greffon peut disparaître des
+  relevés avant la création de B, et sa fin observée n'est qu'une borne supérieure. Faute de le savoir certainement
+  actif, la preuve examine, en MSI seulement et après confirmation de fraîcheur, la transaction Windows Installer de ce
+  client (1040 puis 1042 pour son paquet, encadrant la création de B, commencée après la création du client, aucune
+  autre transaction entre les deux) et son journal détaillé (`CLIENTPROCESSID`, `OriginalDatabase`, `AUTOLAUNCHAPP =
+  True`, LaunchApplication exécutée). Le journal ne donne que l'octet faible du PID serveur : la preuve n'est admise
+  que si aucun autre msiexec observé pendant la transaction ne le partage avec le parent de B, et le journal ne vaut
+  jamais identification du PID complet.
 
 Lot 6B.2b, banc Windows à vide (déclarées « non couvert » dans son rapport) : recette native, session WebDriver sur le
 moteur chargé par Fontshift, installation de A, relance par l'installeur, unicité, événements et journaux détaillés de

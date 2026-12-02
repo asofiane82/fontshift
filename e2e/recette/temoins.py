@@ -1043,9 +1043,111 @@ def temoins_relance():
     temoin(len(frais) == 3 and all(ok == REUSSI and non[0] == defaut[0] == ECHOUE and non[1].endswith('non confirmé frais avant la preuve : preuve impossible')
                                    and 'relancée' not in non[1].rsplit(' ; ', 1)[1] for ok, non, defaut in frais)
            and '    frais = False\n    if relance:\n        time.sleep(1)\n        frais = sc.obs.attendre_releve()' in texte
-           and 'set(pids_a), sc.pids_banc, frais)' in texte and texte.count('attendre_releve()') == 2,
+           and 'set(pids_a), sc.pids_banc, frais, evenements, journaux)' in texte and texte.count('attendre_releve()') == 2,
            'preuve de relance : relevé non confirmé frais (ou non transmis) → échoué ; parcours : retour de l\'attente du relevé exploité, '
            'aucune attente ajoutée')
+    # Recette nº 15 : client msiexec du greffon non observé à la création de B (dernier relevé antérieur, fin observée
+    # postérieure : borne supérieure) ; parent : service Windows Installer. Preuve complémentaire : transaction MSI de ce
+    # client (1040 puis 1042, même paquet) encadrant la création de B, et journal détaillé (LaunchApplication exécutée
+    # par un serveur d'octet faible celui du parent de B, seul msiexec observé pendant la transaction avec cet octet ;
+    # transaction commencée après la création du client). Ni un msiexec quelconque ni une proximité temporelle ne suffisent.
+    paquet = w.paquet_msi(msi)
+    client = dict(releve(60, 10, 'msiexec.exe', 1000.6, 1006.1, sys32, msi), dernier=1005.9)
+    tr = lambda ident, t, pid=60, chemin=paquet: {'id': ident, 't': t, 'proprietes': [chemin, str(pid), '(NULL)']}  # noqa: E731
+    evts15 = [tr(1040, 1000700), {'id': 1033, 't': 1006050, 'proprietes': ['Fontshift', '1.6.1.1', '1033', '0']}, tr(1042, 1006100)]
+    journal15 = '\r\n'.join(['=== Verbose logging started: 12/2/2026  14:55:32  Build type: SHIP UNICODE 5.00.10011.00 ===',
+                             'MSI (s) (3D:44) [14:55:33:328]: Skipping action: LaunchApplication (condition is false)',
+                             'MSI (s) (3D:C4) [14:55:33:691]: Doing action: LaunchApplication', 'Property(S): AUTOLAUNCHAPP = True',
+                             'Property(S): CLIENTPROCESSID = 60', f'Property(S): OriginalDatabase = {paquet}', ''])
+
+    def relance15(evenements=evts15, journaux=(journal15,), fmt='msi', b_parent=61, frais=True, ajout=(), service_dernier=None):
+        hist, e = base(fmt, b_parent=b_parent, installeur=client if fmt == 'msi' else None)
+        if service_dernier is not None:  # service observé terminé : fin (borne supérieure) après B, dernier relevé avant
+            hist = [dict(x, fin=1006.2, dernier=service_dernier) if x['pid'] == 61 else x for x in hist]
+        return w.preuve_relance(hist + list(ajout), 1000.0, e, fmt, '1.6.1-1', {10}, {banc}, frais, evenements, list(journaux))
+    statut, detail = relance15()
+    temoin(paquet == r'C:\Users\r\AppData\Local\Temp\x\Fontshift-1.6.1-1-installer.msi' and statut == REUSSI
+           and detail.endswith("relancée par Windows Installer pendant la transaction de l'installation lancée par le greffon (transaction du client 60 "
+                               'de 1000.700 à 1006.100, création de B à 1006.000 ; journal : LaunchApplication exécutée à 14:55:33:691 (heure du journal) '
+                               "par un serveur d'octet faible 3D, celui du parent de B (pid 61), seul msiexec observé pendant la transaction avec cet octet)")
+           and relance15(evenements=())[0] == PARTIEL,
+           'preuve de relance : MSI, client non observé à la relance, transaction du client et journal détaillé → réussi (recette nº 15) ; sans eux → partiel')
+    refus = {
+        'événements d\'un autre client': relance15(evenements=[tr(1040, 1000700, 99), tr(1042, 1006100, 99)]),
+        'événements d\'un autre paquet': relance15(evenements=[tr(1040, 1000700, chemin=r'C:\autre\paquet.msi'), tr(1042, 1006100, chemin=r'C:\autre\paquet.msi')]),
+        'transaction terminée avant la création de B': relance15(evenements=[tr(1040, 1000700), tr(1042, 1005990)]),
+        'transaction commencée après la création de B': relance15(evenements=[tr(1040, 1006010), tr(1042, 1006100)]),
+        'fin de transaction absente': relance15(evenements=[tr(1040, 1000700)]),
+        'autre transaction commencée pendant celle du client': relance15(evenements=evts15 + [tr(1040, 1003000, 99, r'C:\autre\paquet.msi')]),
+        'autre transaction terminée pendant celle du client': relance15(evenements=evts15 + [tr(1042, 1004000, 99, r'C:\autre\paquet.msi')]),
+        'journal absent': relance15(journaux=()),
+        'journal sans LaunchApplication exécutée': relance15(journaux=[journal15.replace('Doing action: LaunchApplication', 'Action ended: LaunchApplication')]),
+        'journal d\'un autre client': relance15(journaux=[journal15.replace('CLIENTPROCESSID = 60', 'CLIENTPROCESSID = 99')]),
+        'journal sans AUTOLAUNCHAPP': relance15(journaux=[journal15.replace('Property(S): AUTOLAUNCHAPP = True', 'Property(S): AUTOLAUNCHAPP = False')]),
+        'journal d\'un autre paquet': relance15(journaux=[journal15.replace(f'OriginalDatabase = {paquet}', r'OriginalDatabase = C:\autre\paquet.msi')]),
+        'LaunchApplication exécutée par un autre serveur': relance15(journaux=[journal15.replace('(3D:C4)', '(3E:C4)')]),
+        'service non observé à la création de B': relance15(service_dernier=1005.95),
+        'parent shell': relance15(b_parent=40),
+        # A2 : début de transaction de ce PID antérieur à la création du client (PID réutilisé).
+        'début de transaction antérieur à la création du client': relance15(evenements=[tr(1040, 1000599), tr(1042, 1006100)]),
+        # A1 : le journal ne donne que l'octet faible du PID serveur (61 = 0x3D, 317 = 0x13D) : ambiguïté refusée.
+        'octet du service partagé par un serveur d\'actions observé pendant la transaction':
+            relance15(ajout=[releve(317, 61, 'msiexec.exe', 1001.0, 1002.0, sys32, f'{sys32} -Embedding 4F')]),
+        'octet du service partagé par un msiexec encore actif': relance15(ajout=[releve(317, 61, 'msiexec.exe', 999.0, None, sys32, f'{sys32} -Embedding 4F')]),
+        'B lancée par un serveur d\'actions de même octet que le service (journal identique)':
+            relance15(b_parent=317, ajout=[releve(317, 61, 'msiexec.exe', 1001.0, None, sys32, f'{sys32} -Embedding 4F')]),
+    }
+    temoin(all(st == PARTIEL and 'origine non prouvée' in d for st, d in refus.values())
+           and all('transaction non prouvée' in d for k, (st, d) in refus.items() if k not in ('service non observé à la création de B', 'parent shell'))
+           and 'antérieur à la création du client msiexec du greffon (1000.600) : autre processus' in refus['début de transaction antérieur à la création du client'][1]
+           and all('journal ambigu : octet faible 3D du parent de B' in d for k, (st, d) in refus.items() if k.startswith(('octet', 'B lancée'))),
+           'preuve de relance : transaction MSI refusée (autre client ou paquet, hors de la transaction, transaction intercalée, journal absent, '
+           'sans LaunchApplication, autre client, sans AUTOLAUNCHAPP, autre paquet, autre serveur, service non certain, parent shell, '
+           'début antérieur à la création du client, octet du serveur partagé par un autre msiexec observé) → partiel')
+    admis = (relance15(evenements=[tr(1040, 1000600), tr(1042, 1006100)]),
+             relance15(ajout=[releve(317, 61, 'msiexec.exe', 990.0, 1000.65, sys32, f'{sys32} -Embedding 4F'),
+                              releve(573, 61, 'msiexec.exe', 1006.2, None, sys32, f'{sys32} -Embedding 4F'), releve(829, 1, 'explorer.exe', 100)]))
+    temoin(all(st == REUSSI and 'seul msiexec observé pendant la transaction' in d for st, d in admis),
+           'preuve de relance : transaction MSI commencée à la création même du client ; même octet hors de la transaction ou hors msiexec → réussi')
+    autres = (relance15(fmt='nsis', b_parent=61, ajout=[releve(61, 600, 'msiexec.exe', 500, None, sys32, f'{sys32} /V')]), relance15(frais=False))
+    temoin(autres[0][0] == PARTIEL and 'msiexec dans un scénario NSIS' in autres[0][1] and 'transaction' not in autres[0][1] and autres[1][0] == ECHOUE
+           and autres[1][1].endswith('non confirmé frais avant la preuve : preuve impossible'),
+           'preuve de relance : transaction MSI jamais examinée en NSIS ; relevé non frais → échoué malgré la transaction')
+    temoin(w.paquet_msi('msiexec.exe /I C:\\x\\p.msi /qn') == 'C:\\x\\p.msi' and w.paquet_msi('msiexec.exe /x {A}') is None and w.paquet_msi(None) is None,
+           'paquet MSI : chemin entre guillemets ou non, /i insensible à la casse ; aucun paquet sans /i')
+    # Journaux détaillés lus sur place : UTF-16 (BOM) ou UTF-8 strict ; illisible, antérieur ou autre fichier ignorés.
+    with tempfile.TemporaryDirectory() as d:
+        anciens_env = {k: os.environ.get(k) for k in ('TEMP', 'TMP', 'LOCALAPPDATA', 'WINDIR')}
+        try:
+            os.environ.update(TEMP=d, TMP=d, LOCALAPPDATA=os.path.join(d, 'absent'), WINDIR=os.path.join(d, 'absent'))
+            for n, octets in (('MSIa1.LOG', 'Property(S): AUTOLAUNCHAPP = True é'.encode('utf-16')), ('MSIb2.LOG', 'journal UTF-8 é'.encode('utf-8')),
+                              ('MSIc3.LOG', b'\xe9 illisible'), ('MSId4.LOG', b'ancien'), ('autre.LOG', b'autre')):
+                with open(os.path.join(d, n), 'wb') as f:
+                    f.write(octets)
+            os.utime(os.path.join(d, 'MSId4.LOG'), (100, 100))
+            lus = sorted(w.textes_journaux_msi(1000))
+        except Exception as e:  # noqa: BLE001
+            lus = [f'{type(e).__name__} : {e}']
+        finally:
+            for k, v in anciens_env.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+    temoin(lus == ['Property(S): AUTOLAUNCHAPP = True é', 'journal UTF-8 é'],
+           'journaux Windows Installer lus sur place : UTF-16 et UTF-8 décodés, illisible, antérieur et autre fichier ignorés')
+    import scenario_windows as sw
+    from types import SimpleNamespace
+    sc = object.__new__(sw.ScenarioWindows)
+    sc.obs = SimpleNamespace(instantane=lambda: [{'pid': 1, 'ppid': 0, 'nom': 'msiexec.exe', 'exe': 'x', 'cmd': 'c', 'debut': 10.0,
+                                                  'vu': 10.0, 'dernier': 11.0, 'fin': 12.0}])
+    temoin(sc.historique_utile(11) == [{'pid': 1, 'ppid': 0, 'nom': 'msiexec.exe', 'exe': 'x', 'cmd': 'c', 'debut': 10.0, 'dernier': 11.0, 'fin': 12.0}],
+           'preuve « processus » : dernier relevé où chaque processus figurait consigné (vivant certain jusque-là)')
+    texte = open(os.path.join(ICI, 'parcours_windows.py'), encoding='utf-8').read()
+    temoin("    if relance and sc.fmt == 'msi':\n        try:\n            evenements, journaux = w.journal_msi(t_clic - 5), w.textes_journaux_msi(t_clic - 5)\n"
+           "        except Exception as e:  # noqa: BLE001\n            lecture = f' ; événements ou journaux de Windows Installer illisibles ({texte_erreur(e)})'" in texte
+           and 'detail += lecture' in texte,
+           'parcours : événements et journaux de Windows Installer transmis à la preuve en MSI seulement ; lecture impossible consignée, sans preuve')
     # %SystemRoot% sur un autre lecteur : seul le msiexec de ce Windows-là est reconnu.
     os.environ['SystemRoot'] = r'D:\Windows'
     m = lambda chemin: {'nom': 'msiexec.exe', 'exe': chemin}  # noqa: E731
