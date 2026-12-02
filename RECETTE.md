@@ -1540,7 +1540,7 @@ en IPv4 et IPv6 (`port-debogage-ferme`) réussis.
 Recette nº 14, 2 décembre 2026, sur `983454b`, NSIS (run 46902446635, conclusion « success ») : témoins 554 sur 554 ;
 prévalidation Windows 16 sur 16 ; contrôles natifs 28 sur 28 réussis, 0 échoué, 0 partiel, 4 non couverts ; garde des
 11 fichiers réussie. Artefact : ID 15617071807, SHA-256
-`fb63d735d0ee3c6b367b7264dc9834189de69bfad23a45a7851feecb9c56b8c`.
+`fb63d735dd0ee3c6b367b7264dc9834189de69bfad23a45a7851feecb9c56b8c`.
 - Relance native validée : la preuve de relance corrigée après la recette nº 13 (pilotes terminés au moment de la
   preuve, aucun processus lancé par le banc ou par un pilote après le clic, filiation inchangée, relevé confirmé frais)
   réussit en conditions réelles, sans intervention du banc.
@@ -1589,7 +1589,8 @@ recoupé (SHA-256 `7db76634adcc4b9001d703c5cee03bd54ad53ecf7e9963c4589ab20435d43
   - Inchangés : NSIS (transaction jamais examinée), fraîcheur, filiation, pilotes et lancements après le clic.
   - Ajustements après arbitrage : A1, ambiguïté de l'octet faible (3276 = 0xCCC et 3532 = 0xDCC donnaient le même
     journal `CC`) ; A2, début de transaction antérieur à la création du client, auparavant accepté.
-  - Limite : seuls les msiexec observés (relevés toutes les 150 ms) peuvent révéler une ambiguïté d'octet.
+  - Limite : seuls les msiexec observés peuvent révéler une ambiguïté d'octet (relevés séparés par une pause de
+    150 ms, à laquelle s'ajoute la durée de chaque relevé).
 - Recoupement avec l'artefact réel (historique, événements et journal du rapport ; dates reconstituées balayées) :
   l'ancien critère redonne exactement le motif du rapport. Le correctif réussit (transaction du client 4164 de
   1796223332,963 à 1796223333,769, création de B à 1796223333,694, serveur d'octet faible `CC`, celui du parent 3276,
@@ -1602,3 +1603,61 @@ recoupé (SHA-256 `7db76634adcc4b9001d703c5cee03bd54ad53ecf7e9963c4589ab20435d43
   ciblées (18 de la preuve complémentaire, de sa lecture et de sa transmission, 7 de A1 et A2), toutes détectées sous
   les deux comptes ; 422 mutations distinctes détectées au total depuis le lot 6B.1, sans rejeu intégral ; pyflakes,
   contrôle de confidentialité strict. Prochaine étape : nouvelle recette native MSI.
+
+## Lot 6B.2b : recette native MSI nº 16 (`527d437`), relance prouvée par le critère historique
+
+Recette nº 16, 2 décembre 2026, sur `527d437`, MSI (run 46933030377, conclusion « success ») : témoins 562 sur 562 ;
+prévalidation Windows 16 sur 16 ; contrôles natifs 28 sur 28 réussis, 0 échoué, 0 partiel, 4 non couverts. Artefact :
+ID 15634946676, 493 568 octets, SHA-256 `86be1750a5ef4de2c207ea7754e6511bb8faab22311146903b56ee1502b3af70`.
+- Relance native prouvée par le critère historique : client msiexec du greffon certainement actif à la création de B
+  (`_vivant_certain()`). La preuve complémentaire par la transaction Windows Installer n'a pas été sollicitée.
+
+## Lot 6B.2b : campagne combinée NSIS et MSI nº 17 (`527d437`)
+
+Recette nº 17, 2 décembre 2026, sur `527d437`, NSIS et MSI dans une même campagne (run 46967071841, conclusion
+« success ») : témoins 562 sur 562 ; prévalidation Windows 16 sur 16 ; NSIS 28 sur 28, MSI 28 sur 28, soit
+56 contrôles natifs réussis sur 56, 0 échoué, 0 partiel ; 8 non couverts, les quatre limites déclarées de chaque
+scénario.
+- MSI, preuve complémentaire effectivement exercée et réussie : client msiexec du greffon PID 3476 ; B (PID 9532)
+  enfant du service Windows Installer (PID 5028, octet faible `A4`). Transaction du client : début (1040) à
+  1796245044,483, création de B à 1796245045,137, fin (1042) à 1796245045,211 : B créée 74 ms avant la fin de la
+  transaction. Journal détaillé : LaunchApplication exécutée à 20:57:25:135 (heure du journal) par un serveur d'octet
+  faible `A4`, celui du parent de B ; aucun autre msiexec observé pendant la transaction avec cet octet. Pilotes
+  terminés avant la preuve ; B active après 5 s, manifeste demandé.
+- Limites conservées : l'observateur relève les processus par échantillonnage (pause de 150 ms entre deux relevés ;
+  177 à 263 ms entre deux relevés consécutifs dans les rapports de cette recette) et seuls les msiexec observés
+  peuvent révéler une ambiguïté d'octet ; le journal MSI ne donne que l'octet faible du PID serveur, jamais le PID
+  complet : il complète l'observation des processus et n'en tient jamais lieu.
+- NSIS, non-régression : installeur PID 3680, B PID 1336, filiation directe.
+- Artefacts : NSIS ID 15652728066, 431 359 octets, garde de 11 fichiers, SHA-256
+  `47a2a2c4a660e8bca9e254de53c43d7e57b294dff46dae125f17860f0a1a28a6` ; MSI ID 15653442654, 493 398 octets, garde de
+  14 fichiers, SHA-256 `1230ec80ea9ce14dbf0ee2683803326db52982da94f802aa13ee460d38c4b788` ; empreintes concordantes
+  avec les métadonnées GitHub et les journaux de dépôt.
+
+## Lot 6B.2 : clôture du lot Windows
+
+État de référence : `main`, tête publiée `527d4371fe4c3cad1c3b6be821e01badf8d25c1a` ; Vérifications nº 34
+(run 46930555418) réussies, 17 étapes sur 17 ; gel fonctionnel de la version 1.6.0 maintenu.
+
+Périmètre automatisé Windows (runner `windows-2025`) validé définitivement et clos :
+- niveau 1, prévalidation Windows (témoins des gardes sur un vrai runner) : validé à la recette nº 8, de nouveau
+  16 sur 16 aux recettes nº 14, nº 16 et nº 17 ;
+- niveau 2, banc Windows à vide : validé à la recette nº 10 ;
+- NSIS natif : recettes nº 14 et nº 17, 28 sur 28 ;
+- MSI natif, preuve historique de relance (client msiexec certainement actif) : recette nº 16, 28 sur 28 ;
+- MSI natif, preuve complémentaire par la transaction Windows Installer, effectivement exercée : recette nº 17 ;
+- campagne combinée NSIS et MSI : recette nº 17, 56 sur 56, 0 échec, 0 partiel ;
+- gardes et nettoyage : étapes « Nettoyage » (autorité de recette, journalisation de Windows Installer) et « Garde des
+  résultats » réussies dans chaque job Windows (11 fichiers NSIS, 14 MSI), contrôles obligatoires `autorite-retiree`
+  et `port-debogage-ferme` réussis dans chaque scénario.
+
+Le banc Windows, ses gardes, les preuves de relance et leurs témoins ne sont plus modifiés sans incident réel.
+
+Limites reportées au lot 6C :
+- dialogue UAC réel ;
+- compte standard ;
+- SmartScreen et signature Authenticode ;
+- Windows 10 et 11 client sur un poste réel ;
+- relance d'une application lancée sans débogage.
+
+Reste ouverte : la campagne finale de non-régression Linux, unique, prévue en fin de lot 6B.

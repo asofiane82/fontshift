@@ -112,9 +112,9 @@ Lot 6B.1 :
 Lot 6B.2 (Windows, déclarées « non couvert » dans chaque rapport) :
 - Dialogue du contrôle de compte d'utilisateur : sur le runner, UAC est actif (`EnableLUA` 1), mais le compte
   (Administrateur intégré) s'exécute avec un jeton déjà élevé et l'élévation des administrateurs est sans invite
-  (`ConsentPromptBehaviorAdmin` 0) : aucun dialogue n'y est présenté (recette nº 9).
+  (`ConsentPromptBehaviorAdmin` 0) : aucun dialogue n'y est présenté (recette nº 9) ; dialogue réel reporté au lot 6C.
 - Compte standard : reporté au lot 6C.
-- SmartScreen et signature Authenticode des installeurs : installeurs de recette non signés.
+- SmartScreen et signature Authenticode des installeurs : installeurs de recette non signés ; lot 6C.
 - Windows client (10, 11) sur un poste réel : runner `windows-2025` (Windows Server 2025) seulement ; lot 6C.
 
 Lot 6B.2, points établis par les recettes natives (hors des quatre limites déclarées) :
@@ -139,7 +139,13 @@ Lot 6B.2, points établis par les recettes natives (hors des quatre limites déc
   autre transaction entre les deux) et son journal détaillé (`CLIENTPROCESSID`, `OriginalDatabase`, `AUTOLAUNCHAPP =
   True`, LaunchApplication exécutée). Le journal ne donne que l'octet faible du PID serveur : la preuve n'est admise
   que si aucun autre msiexec observé pendant la transaction ne le partage avec le parent de B, et le journal ne vaut
-  jamais identification du PID complet.
+  jamais identification du PID complet. Seuls les msiexec observés (relevés échantillonnés, séparés par une pause de
+  150 ms à laquelle s'ajoute la durée du relevé) peuvent révéler une ambiguïté. La recette nº 16 a réussi par le
+  critère historique (client certainement actif) ; la campagne combinée nº 17 a exercé et validé la preuve
+  complémentaire en conditions réelles.
+- Clôture du lot 6B.2 (recettes nº 14, nº 16 et nº 17) : périmètre automatisé Windows validé définitivement (niveaux 1
+  et 2, NSIS et MSI natifs, preuves de relance historique et complémentaire, campagne combinée, gardes et nettoyage).
+  Les quatre limites déclarées ci-dessus et la relance sans débogage sont reportées au lot 6C.
 
 Lot 6B.2b, banc Windows à vide (déclarées « non couvert » dans son rapport) : recette native, session WebDriver sur le
 moteur chargé par Fontshift, installation de A, relance par l'installeur, unicité, événements et journaux détaillés de
