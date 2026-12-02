@@ -164,10 +164,11 @@ def parcours(r, rec, sc):
 
     # Relance par l'installeur, observée sans aucune intervention du banc.
     relance = attendre(lambda: sc.relances(t_clic, pids_a) or None, 240, 0.25)
+    frais = False
     if relance:
         time.sleep(1)
-        sc.obs.attendre_releve()
-    statut, detail = w.preuve_relance(sc.obs.instantane(), t_clic, sc.exe, sc.fmt, vb, set(pids_a), sc.pids_banc)
+        frais = sc.obs.attendre_releve()  # fraîcheur exigée par la preuve (aucun succès sans elle)
+    statut, detail = w.preuve_relance(sc.obs.instantane(), t_clic, sc.exe, sc.fmt, vb, set(pids_a), sc.pids_banc, frais)
     if relance:
         b = relance[0]
         try:

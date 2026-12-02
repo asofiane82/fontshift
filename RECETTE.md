@@ -1490,3 +1490,47 @@ chemins lisibles). Une ligne de clé plus chargée en « / » restait donc lisib
   jetons, masquage des diagnostics, fixture du défaut), toutes détectées sous les deux comptes ; 387 mutations
   distinctes détectées au total depuis le lot 6B.1, sans rejeu intégral ; pyflakes, contrôle de confidentialité. Ni le
   mode d'attachement, ni le contrôle du port, ni l'application, ni les workflows ne sont modifiés.
+
+## Lot 6B.2b : recette native NSIS nº 13 (`f059754`), preuve de relance en mode d'attachement
+
+Recette nº 13, 1er décembre 2026, sur `f059754`, NSIS (run 46735932243) : 27 réussis, 1 échoué, 0 partiel, 4 non
+couverts. Mode d'attachement validé sur A et sur B (deux preuves `session-N-debogage` conformes) ; conversion réelle,
+refus de la signature altérée, téléchargement, installation explicite, persistance des préférences et fermeture du port
+en IPv4 et IPv6 (`port-debogage-ferme`) réussis.
+- Seul échec : `redemarrage`, « pilote WebDriver non terminé avant la relance (tauri-driver.exe pid 6916) ».
+  Filiation conforme : A (PID 3412, lancée par le banc) → installeur NSIS (PID 8848, enfant de A, arguments
+  `/P /UPDATE /R /ARGS` avec le commutateur de recette) → B (PID 9152, enfant direct de l'installeur, même commutateur) ;
+  B vivante après 5 s, sous le compte du banc, manifeste demandé. Observateur : 367 relevés, 0 erreur, 0 ligne
+  illisible.
+- Dates présentes dans le rapport (preuve `processus`) : créations exactes (date de création Windows) de l'installeur
+  à 1796156860,315 et de B à 1796156862,484 ; fins en bornes supérieures (premier relevé sans le processus) : A à
+  1796156860,382, tauri-driver (PID 6916) et msedgedriver (PID 4452) à 1796156862,694, soit 0,21 s après la création
+  de B. Date reconstituée : le clic, absent du rapport, entre 1796156860,132 et 1796156860,315 (installeur trouvé après
+  le clic ; arrêt des pilotes décidé « 0.2 s après le clic », une fois A observée terminée). Non consignée par
+  `f059754` : la fraîcheur du relevé précédant la preuve.
+- Cause : le critère « pilotes terminés avant la création de B » venait du mode lancement, où msedgedriver lançait
+  l'application. En mode d'attachement, le banc lance l'application et les pilotes ne lancent jamais rien ; le parcours
+  arrête les pilotes après la fermeture de A sans retenir l'installeur, qui relance B sans attendre : l'ordre entre la
+  fin des pilotes et la relance n'est pas maîtrisé, et la borne supérieure de l'observateur ne le tranche pas.
+- Correctif (`windows.preuve_relance`, sans tolérance temporelle, sans attente ajoutée ni ralentissement de
+  l'installeur) :
+  - aucun pilote lancé après le clic (inchangé) ;
+  - tous les pilotes terminés au moment de la preuve (observés absents dans le relevé), donc avant toute nouvelle
+    session ; le détail donne l'écart observé entre leur fin et la relance ;
+  - aucun processus observé lancé par le banc ou par un pilote après le clic, B ou autre (généralise l'ancien contrôle
+    du seul parent de B) ;
+  - filiation positive de B inchangée (installeur du greffon ; NSIS : shell de session ; MSI : Windows Installer,
+    pendant l'installation) ;
+  - fraîcheur : le retour de l'`attendre_releve()` déjà présent avant la preuve est transmis à `preuve_relance`
+    (`releve_frais`, défaut défavorable) ; sans fraîcheur confirmée, aucun succès (échec explicite).
+- Recoupement avec l'historique réel du rapport (preuve `processus` : relevé pris juste après le contrôle, processus
+  vivants ou terminés depuis 30 s avant le clic), la date du clic
+  balayée au millième sur tout l'intervalle possible (21 941 dates, des lancements du banc à l'installeur) : l'ancien
+  critère redonne exactement le message du rapport, pour toutes les dates ; le critère corrigé réussit pour toutes
+  (« relancée par l'installeur lancé par le greffon », fin des pilotes « au plus tard +0.2 s par rapport à la
+  relance ») ; sans fraîcheur confirmée, il échoue pour toutes. Aucun processus lancé par le banc ou par un pilote
+  après le clic (A, tauri-driver et msedgedriver sont antérieurs).
+- Contrôles : témoins 554 sur 554 sous root et 554 sur 554 sous un compte non-root (6 de plus que `f059754`) ;
+  10 mutations ciblées (6 du critère de terminaison et des lancements après le clic, 4 de la fraîcheur), toutes
+  détectées sous les deux comptes ; 397 mutations distinctes détectées au total depuis le lot 6B.1, sans rejeu
+  intégral ; pyflakes, contrôle de confidentialité. Prochaine étape : nouvelle recette native NSIS.

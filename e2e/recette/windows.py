@@ -132,13 +132,18 @@ def _infrastructure_msi(p):
             and bool(re.search(r'(?:^|\s)/V(?:\s|$)', cmd, re.IGNORECASE) or re.search(r'(?:^|\s)-Embedding(?:\s|$)', cmd, re.IGNORECASE)))
 
 
-def preuve_relance(historique, t_clic, exe_installe, fmt, vb, pids_a, pids_banc=()):
+def preuve_relance(historique, t_clic, exe_installe, fmt, vb, pids_a, pids_banc=(), releve_frais=False):
     """Relance spontanée de B par l'installeur, distinguée de tout lancement par le banc.
     historique : processus observés (pid, ppid, nom, exe, cmd ; debut = création ; fin = borne supérieure de la fin,
     première observation où le processus manque ; None s'il vit encore). Exige : A arrêtée ; installeur du greffon
     lancé après le clic, aucun avant ; aucun pilote WebDriver (tauri-driver, msedgedriver) lancé après le clic, tous
-    terminés avant la création du nouveau processus ; nouveau processus lancé depuis l'exécutable installé, après
-    l'installeur, ni par le banc ni par un pilote. Parent accepté :
+    terminés au moment de la preuve, donc avant toute nouvelle session ; aucun processus observé lancé par le banc ou
+    par un pilote après le clic ; nouveau processus lancé depuis l'exécutable installé, après l'installeur. En mode
+    d'attachement (recette nº 12), les pilotes ne lancent jamais l'application : leur fin peut suivre de peu la
+    relance, que l'installeur ne fait pas attendre (recette nº 13), et seule la filiation prouve l'origine de B.
+    releve_frais : retour d'Observateur.attendre_releve() juste avant l'instantané ; sans fraîcheur confirmée, aucun
+    succès (échec explicite), faute de prouver l'état des pilotes et des lancements au moment de la preuve.
+    Parent accepté :
     - l'installeur lancé par le greffon lui-même (NSIS : l'exécutable /P /UPDATE /R ; MSI : le msiexec /i du paquet) ;
     - MSI seulement : Windows Installer (service ou serveur d'actions personnalisées), et seulement pendant
       l'installation en cours, c'est-à-dire tant que le msiexec lancé par le greffon est certainement actif ;
@@ -167,17 +172,24 @@ def preuve_relance(historique, t_clic, exe_installe, fmt, vb, pids_a, pids_banc=
     tardifs = [p for p in pilotes if p['debut'] >= t_clic]
     if tardifs:
         return ECHOUE, f'pilote WebDriver lancé après le clic ({tardifs[0]["nom"]} pid {tardifs[0]["pid"]})'
-    actifs = [p for p in pilotes if p.get('fin') is None or p['fin'] > r['debut']]
+    actifs = [p for p in pilotes if p.get('fin') is None]
     if actifs:
-        return ECHOUE, f'pilote WebDriver non terminé avant la relance ({actifs[0]["nom"]} pid {actifs[0]["pid"]})'
-    if r['ppid'] in set(pids_banc) | {p['pid'] for p in pilotes}:
-        return ECHOUE, f'processus lancé par le banc ou un pilote (parent {r["ppid"]})'
+        return ECHOUE, f'pilote WebDriver encore actif au moment de la preuve ({actifs[0]["nom"]} pid {actifs[0]["pid"]})'
+    lanceurs = set(pids_banc) | {p['pid'] for p in pilotes}
+    lances = sorted((p for p in historique if p['debut'] >= t_clic and p['ppid'] in lanceurs), key=lambda p: p['debut'])
+    if lances:
+        return ECHOUE, f'processus lancé par le banc ou un pilote après le clic ({lances[0]["nom"]} pid {lances[0]["pid"]}, parent {lances[0]["ppid"]})'
+    fin_pilotes = max((p['fin'] for p in pilotes if p.get('fin') is not None), default=None)
     parents = [p for p in historique if p['pid'] == r['ppid'] and _vivant(p, r['debut'])]
     parent = parents[0] if parents else None
     detail = (f"A arrêtée ; installeur {apres[0]['nom']} (pid {apres[0]['pid']}) lancé {apres[0]['debut'] - t_clic:.1f} s après le clic ; "
-              f"pilotes terminés avant la relance ; B relancée {r['debut'] - apres[0]['debut']:.1f} s après l'installeur "
+              + (f"pilotes terminés avant la preuve (fin observée au plus tard {fin_pilotes - r['debut']:+.1f} s par rapport à la relance) ; "
+                 if fin_pilotes is not None else 'aucun pilote observé ; ')
+              + f"B relancée {r['debut'] - apres[0]['debut']:.1f} s après l'installeur "
               f"(pid {r['pid']}, parent {r['ppid']} {parent['nom'] if parent else 'non observé'}) depuis {exe_installe}")
     en_cours = any(_vivant_certain(p, r['debut']) for p in apres)
+    if not releve_frais:
+        return ECHOUE, detail + " ; relevé de l'observateur non confirmé frais avant la preuve : preuve impossible"
     if parent and parent in apres:
         return REUSSI, detail + ' ; relancée par l\'installeur lancé par le greffon'
     if parent and fmt == 'msi' and _infrastructure_msi(parent) and en_cours:

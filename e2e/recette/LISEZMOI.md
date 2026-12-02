@@ -126,6 +126,11 @@ Lot 6B.2, points établis par les recettes natives (hors des quatre limites déc
   MSI `LAUNCHAPPARGS`) ; B relancée reprend donc le commutateur de recette et rouvre le port. La preuve de relance
   native, sans intervention du banc, n'en dépend pas. La relance d'une application lancée sans débogage, comme sur un
   poste client, reste à confirmer au lot 6C.
+- Preuve de relance en mode d'attachement (recette nº 13) : l'installeur NSIS relance B sans attendre l'arrêt des
+  pilotes, dont la fin peut suivre la relance de quelques dixièmes de seconde. La preuve exige donc : aucun pilote lancé
+  après le clic ; tous les pilotes terminés au moment de la preuve, avant toute nouvelle session ; aucun processus
+  observé lancé par le banc ou par un pilote après le clic ; filiation de B inchangée ; relevé de l'observateur
+  confirmé frais juste avant la preuve, sans quoi aucun succès. Aucune tolérance temporelle.
 
 Lot 6B.2b, banc Windows à vide (déclarées « non couvert » dans son rapport) : recette native, session WebDriver sur le
 moteur chargé par Fontshift, installation de A, relance par l'installeur, unicité, événements et journaux détaillés de

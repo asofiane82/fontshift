@@ -942,7 +942,7 @@ def temoins_relance():
         ('lancée par msedgedriver', base(b_parent=21), 'nsis', ECHOUE),
         ('lancée par le banc', base(b_parent=banc), 'nsis', ECHOUE),
         ('pilote encore actif', base(pilote_fin=None), 'nsis', ECHOUE),
-        ('pilote terminé après la relance', base(pilote_fin=1006.5), 'nsis', ECHOUE),
+        ('pilote terminé après la relance, avant la preuve', base(pilote_fin=1006.5), 'nsis', REUSSI),
         ('installeur lancé avant le clic', base(installeur=releve(30, 10, 'Fontshift-1.6.1-1-installer.exe', 999, 1008, cmd=nsis)), 'nsis', ECHOUE),
         ('installeur sans relance demandée (/R absent)', base(installeur=releve(30, 10, 'Fontshift-1.6.1-1-installer.exe', 1000.5, 1008, cmd=nsis.replace(' /R', ''))), 'nsis', ECHOUE),
         ('A jamais fermée', base(a_fin=None), 'nsis', ECHOUE),
@@ -984,12 +984,35 @@ def temoins_relance():
     for libelle, chemin_exe in (('MSI : msiexec du greffon hors des répertoires système', r'C:\Users\r\AppData\Local\Temp\msiexec.exe'),
                                 ('MSI : msiexec du greffon sans chemin d\'exécutable', None)):
         cas.append((libelle, base('msi', b_parent=60, installeur=releve(60, 10, 'msiexec.exe', 1000.6, 1010, chemin_exe, msi)), 'msi', ECHOUE))
+    # Mode d'attachement (recette nº 13) : A lancée par le banc ; pilotes arrêtés après la fermeture de A, leur fin
+    # observée 0,21 s après la création de B par l'installeur (borne supérieure), bien avant la preuve.
+    hist, e = base()
+    hist = [dict(x, ppid=banc) if x['pid'] == 10 else dict(x, fin=1006.21) if x['pid'] in (20, 21) else x for x in hist]
+    cas.append(('mode d\'attachement : pilotes terminés 0,2 s après la relance, avant la preuve (recette nº 13)', (hist, e), 'nsis', REUSSI))
+    hist, e = base()
+    cas.append(('tauri-driver encore actif au moment de la preuve', ([dict(x, fin=None) if x['pid'] == 20 else x for x in hist], e), 'nsis', ECHOUE))
+    hist, e = base()
+    cas.append(('processus lancé par le banc après le clic (autre que B)', (hist + [releve(55, banc, 'msedgewebview2.exe', 1003, None)], e), 'nsis', ECHOUE))
+    hist, e = base()
+    cas.append(('processus lancé par un pilote après le clic (autre que B)', (hist + [releve(56, 21, 'msedgewebview2.exe', 1001.2, 1001.5)], e), 'nsis', ECHOUE))
+    hist, e = base()
+    cas.append(('processus lancé par le banc avant le clic', (hist + [releve(57, banc, 'msedgewebview2.exe', 999, None)], e), 'nsis', REUSSI))
     hist, e = base(installeur=releve(30, 10, 'Fontshift-1.6.1-1-installer.exe', 999, 1000.2, cmd=nsis))
     hist.append(releve(31, 10, 'Fontshift-1.6.1-1-installer.exe', 1000.5, 1008, cmd=nsis))
     hist = [dict(x, ppid=31) if x['pid'] == 50 else x for x in hist]
     cas.append(('installeur lancé avant le clic, puis un second après', (hist, e), 'nsis', ECHOUE))
     motifs = {'installeur lancé avant le clic': 'avant le clic', 'installeur lancé avant le clic, puis un second après': 'avant le clic',
-              'pilote encore actif': 'pilote', 'lancée par msedgedriver': 'pilote', 'A jamais fermée': 'A toujours',
+              'pilote encore actif': 'pilote WebDriver encore actif au moment de la preuve',
+              'lancée par msedgedriver': 'lancé par le banc ou un pilote après le clic (Fontshift.exe pid 50, parent 21)',
+              'lancée par le banc': 'lancé par le banc ou un pilote après le clic (Fontshift.exe pid 50, parent 5)',
+              'pilote terminé après la relance, avant la preuve': 'pilotes terminés avant la preuve (fin observée au plus tard +0.5 s',
+              'mode d\'attachement : pilotes terminés 0,2 s après la relance, avant la preuve (recette nº 13)':
+                  'pilotes terminés avant la preuve (fin observée au plus tard +0.2 s par rapport à la relance)',
+              'tauri-driver encore actif au moment de la preuve': 'tauri-driver.exe pid 20',
+              'processus lancé par le banc après le clic (autre que B)': 'après le clic (msedgewebview2.exe pid 55, parent 5)',
+              'processus lancé par un pilote après le clic (autre que B)': 'après le clic (msedgewebview2.exe pid 56, parent 21)',
+              'NSIS : relancée par l\'installeur': 'pilotes terminés avant la preuve (fin observée au plus tard -4.4 s',
+              'A jamais fermée': 'A toujours',
               'NSIS : parent msiexec (service Windows Installer)': 'msiexec dans un scénario NSIS',
               'NSIS : parent msiexec lancé pour un autre paquet': 'msiexec dans un scénario NSIS',
               'MSI : service Windows Installer après la fin de l\'installation': 'hors de l\'installation en cours',
@@ -1002,12 +1025,27 @@ def temoins_relance():
               'MSI : msiexec du greffon hors des répertoires système': 'aucun installeur du greffon',
               'MSI : msiexec du greffon sans chemin d\'exécutable': 'aucun installeur du greffon'}
     for libelle, (hist, e), fmt, attendu in cas:
-        statut, detail = w.preuve_relance(hist, 1000.0, e, fmt, '1.6.1-1', {10}, {banc})
+        statut, detail = w.preuve_relance(hist, 1000.0, e, fmt, '1.6.1-1', {10}, {banc}, releve_frais=True)
         ok = statut == attendu and motifs.get(libelle, '') in detail
         temoin(ok, f'preuve de relance : {libelle} → {statut}' + ('' if ok else f' (attendu {attendu} ; {detail[:100]})'))
     hist, e = base()
     hist.append(releve(22, banc, 'tauri-driver.exe', 1003, 1004))
-    temoin(w.preuve_relance(hist, 1000.0, e, 'nsis', '1.6.1-1', {10}, {banc})[0] == ECHOUE, 'preuve de relance : pilote lancé après le clic → échoué')
+    temoin(w.preuve_relance(hist, 1000.0, e, 'nsis', '1.6.1-1', {10}, {banc}, releve_frais=True)[0] == ECHOUE,
+           'preuve de relance : pilote lancé après le clic → échoué')
+    # Fraîcheur du relevé (recette nº 13) : sans confirmation, aucun succès ; valeur par défaut défavorable.
+    frais = []
+    for fmt, b_parent in (('nsis', 30), ('nsis', 40), ('msi', 61)):
+        hist, e = base(fmt, b_parent=b_parent)
+        frais.append((w.preuve_relance(hist, 1000.0, e, fmt, '1.6.1-1', {10}, {banc}, releve_frais=True)[0],
+                      w.preuve_relance(hist, 1000.0, e, fmt, '1.6.1-1', {10}, {banc}, releve_frais=False),
+                      w.preuve_relance(hist, 1000.0, e, fmt, '1.6.1-1', {10}, {banc})))
+    texte = open(os.path.join(ICI, 'parcours_windows.py'), encoding='utf-8').read()
+    temoin(len(frais) == 3 and all(ok == REUSSI and non[0] == defaut[0] == ECHOUE and non[1].endswith('non confirmé frais avant la preuve : preuve impossible')
+                                   and 'relancée' not in non[1].rsplit(' ; ', 1)[1] for ok, non, defaut in frais)
+           and '    frais = False\n    if relance:\n        time.sleep(1)\n        frais = sc.obs.attendre_releve()' in texte
+           and 'set(pids_a), sc.pids_banc, frais)' in texte and texte.count('attendre_releve()') == 2,
+           'preuve de relance : relevé non confirmé frais (ou non transmis) → échoué ; parcours : retour de l\'attente du relevé exploité, '
+           'aucune attente ajoutée')
     # %SystemRoot% sur un autre lecteur : seul le msiexec de ce Windows-là est reconnu.
     os.environ['SystemRoot'] = r'D:\Windows'
     m = lambda chemin: {'nom': 'msiexec.exe', 'exe': chemin}  # noqa: E731
