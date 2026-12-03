@@ -110,8 +110,8 @@ Lot 6B.1 :
 - Le runner n'est pas une session de bureau : pas de gestionnaire de fenêtres, d'agent polkit ni de lanceur.
 - Campagne finale de non-régression (recette nº 18, `cd71155`) : `.deb` pkexec 19, `.deb` sudo 19, AppImage 18,
   56 sur 56 ; avec la campagne Windows nº 17, lot 6B clos sur son périmètre automatisé (112 sur 112).
-- Les versions A et B de recette sont deux compilations de recette de la 1.6.0 : elles ne valent pas migration réelle
-  depuis la 1.5.5 publique (lot 6C).
+- Les versions A et B de recette sont deux compilations de recette de la 1.6.0 : elles ne valent pas migration depuis
+  la 1.5.5, version interne jamais publiée (contrôle ciblé de non-régression au lot 6C).
 
 Lot 6B.2 (Windows, déclarées « non couvert » dans chaque rapport) :
 - Dialogue du contrôle de compte d'utilisateur : sur le runner, UAC est actif (`EnableLUA` 1), mais le compte

@@ -113,20 +113,26 @@ signalé. Les installeurs d'une compilation précédente (restaurés avec le cac
 La 1.6.0 publie elle aussi son `latest.json` (version 1.6.0) : sans lui, une recherche manuelle depuis la 1.6.0
 afficherait « Le serveur des mises à jour ne répond pas correctement ».
 
-## Transition depuis la version 1.5.5
+## Première version publique : 1.6.0
 
-La version 1.5.5 n'a aucune adresse de mise à jour : elle ne vérifie rien. La 1.6.0 s'installe à la main (page de
-téléchargement), par-dessus la 1.5.5 : même identifiant (`app.fontshift.converter`), donc mêmes préférences (thème,
-apparence, langue, options de conversion). Les versions suivantes passent par le programme de mise à jour.
+La 1.6.0 est la première version publique de Fontshift. La 1.5.5 est une version interne, jamais publiée : aucune
+transition publique n'est à prévoir. La 1.6.0 s'installe à la main (page de téléchargement) ; les versions suivantes
+passent par le programme de mise à jour.
+
+La 1.5.5 n'a aucune adresse de mise à jour : elle ne vérifie rien. Une installation interne de la 1.5.5 remplacée par
+la 1.6.0 garde le même identifiant (`app.fontshift.converter`), donc les mêmes préférences (thème, apparence, langue,
+options de conversion) : contrôle ciblé de non-régression au lot 6C (`RECETTE.md`, « Lot 6C.0 »).
 
 ## Clé de signature de production
 
 - Clé publique configurée : identifiant `A8FB709CA44EBE03` (inchangée depuis la 1.5.0).
 - Clé privée : secret du dépôt uniquement. Jamais affichée, exportée, régénérée ni recherchée ; aucune des commandes
   ci-dessous ne la lit.
-- Correspondance vérifiée par l'utilisateur sur l'artefact officiel macOS 1.5.5 : identifiant `A8FB709CA44EBE03`,
-  signature cryptographique valide. Contrôle à renouveler sur les livrables 1.6.0.
-- Correspondance à confirmer sur le Mac, avec un artefact signé par une exécution « Publication » (fichier
+- Correspondance vérifiée par l'utilisateur sur l'artefact macOS 1.5.5 produit par le workflow Publication (version
+  interne, jamais publiée) : identifiant `A8FB709CA44EBE03`, signature cryptographique valide. Confirmée au lot 6C.0
+  sur les sept signatures de l'updater des originaux 1.5.5 (exécution nº 17 du workflow Publication, run
+  45609451738) : toutes valides pour cette clé. Contrôle à renouveler sur les livrables 1.6.0 (lot 6E).
+- Commandes de contrôle, sur le Mac, avec un artefact signé par une exécution « Publication » (fichier
   `.app.tar.gz` et sa `.sig`, archive `fontshift-macos-apple-silicon` de l'exécution), depuis le dépôt :
 
   ```sh

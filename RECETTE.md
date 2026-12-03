@@ -16,7 +16,8 @@ l'utilisateur a testé et validé :
 - le catalogue Google Fonts réel et le téléchargement des familles ;
 - l'ouverture du dossier des résultats dans le Finder.
 
-Restent à vérifier sur macOS : Mac Intel, migration depuis une installation 1.5.5, icônes du Dock et du Finder,
+Restent à vérifier sur macOS : Mac Intel, migration depuis une installation 1.5.5 (version interne, jamais publiée :
+contrôle ciblé de non-régression, lot 6C.1), icônes du Dock et du Finder,
 barre de titre intégrée et tailles minimales des fenêtres, échec d'un téléchargement Google Fonts et nouvel essai,
 pastilles de fichier de l'écran Résultats, « Rétablir les réglages par défaut » et changement de langue pendant une
 conversion, fenêtre principale fermée avec les Réglages ouverts (Fichier et Présentation désactivés) si ce cas n'a
@@ -90,8 +91,9 @@ Le lot 1 a été vérifié dans un navigateur, où les fenêtres se synchronisen
 
 À faire sur macOS (WKWebView, Apple Silicon et Intel), Windows 10 et 11 (WebView2) et Linux (WebKitGTK 4.1) :
 
-- migration depuis une installation 1.5.5 réelle : Emerald & Mint devient Lemon, les autres thèmes, l'apparence,
-  la langue, les options et le dossier de destination sont conservés ;
+- contrôle ciblé de non-régression depuis une installation de la 1.5.5 (version interne, jamais publiée ; obligatoire
+  sur macOS Apple Silicon, complémentaire ailleurs, lot 6C) : Emerald & Mint devient Lemon, les autres thèmes,
+  l'apparence, la langue, les options et le dossier de destination sont conservés ;
 - rendu de Lemon en clair et en sombre : filet olive des boutons, interrupteurs, boutons radio, focus clavier,
   et apparence « Système » qui suit le réglage du système ;
 - barre de titre intégrée de macOS, polices de l'interface, fenêtre à sa taille minimale (900 × 640) ;
@@ -594,7 +596,7 @@ automatiques, et les points « Avant publication » de `ROADMAP.md` restent ouve
 ## Lot 5 : mises à jour (validé, commit `7c79166`)
 
 Autorisé après la recette native macOS du lot 4E. Détail de l'architecture, de la signature, du manifeste, de la
-transition depuis la 1.5.5 et du protocole de mise à jour réelle : `MISES-A-JOUR.md`.
+première version publique (1.6.0) et du protocole de mise à jour réelle : `MISES-A-JOUR.md`.
 
 ### Retouche chromatique : curseurs en Lemon clair
 
@@ -1703,9 +1705,176 @@ Hors de ce périmètre, reporté au lot 6C :
 - Windows : dialogue UAC réel, compte standard, SmartScreen et signature Authenticode, Windows 10 et 11 client sur
   un poste réel ;
 - relance d'une application lancée sans débogage ;
-- migration réelle depuis la version publique 1.5.5 : les versions A et B de recette (`1.6.0-recette.1` → `.2` sous
-  Linux, `1.6.0-1` → `1.6.1-1` sous Windows) sont deux compilations de recette de la 1.6.0 et n'en tiennent pas lieu.
+- migration depuis la 1.5.5, version interne jamais publiée (contrôle ciblé de non-régression depuis le lot 6C.0) :
+  les versions A et B de recette (`1.6.0-recette.1` → `.2` sous Linux, `1.6.0-1` → `1.6.1-1` sous Windows) sont deux
+  compilations de recette de la 1.6.0 et n'en tiennent pas lieu.
 
 Encore ouvertes : mise à jour réelle sur macOS Intel et sur Linux `.rpm`.
 
 Prochain chantier : lot 6C.
+
+## Lot 6C.0 : préparation du lot 6C (clôture)
+
+3 décembre 2026. Préparation documentaire : aucune modification du code applicatif ni des workflows, aucune
+compilation, aucune recette. État de référence : `main`, tête publiée `f845b0c9e14f4e589f67211f08983222d4aed680` ;
+Vérifications nº 36 réussies, 17 étapes sur 17 ; gel fonctionnel de la version 1.6.0 maintenu. Acquis du lot 6B
+inchangés : banc, gardes et preuves de relance non modifiés, 112 contrôles natifs sur les runners (recettes nº 17
+et nº 18).
+
+### Requalification de la 1.5.5
+
+La 1.5.5 est une version interne, jamais publiée ; la 1.6.0 sera la première version publique. Aucun utilisateur
+public ne migre depuis la 1.5.5. Conséquences :
+- parcours critiques : première installation de la 1.6.0 sur chaque cible ; mises à jour futures 1.6.0 → 1.6.x,
+  validées par mise à jour réelle avec une clé de test ;
+- migration 1.5.5 → 1.6.0 : contrôle ciblé de non-régression, obligatoire une fois sur macOS Apple Silicon,
+  complémentaire ailleurs ; aucun nouveau banc automatisé ;
+- les versions A et B de recette restent deux compilations de recette de la 1.6.0 et ne valent pas migration ;
+- les originaux 1.5.5 restent la base historique : identités d'installation, signatures, pipeline de signature et de
+  notarisation macOS.
+
+### Arbitrages
+
+| Sujet | Arbitrage |
+|---|---|
+| Matériel | Mac Apple Silicon seulement : ni PC Windows x64, ni Mac Intel |
+| Budget | aucun achat ; aucun certificat Authenticode payant ; logiciels gratuits seulement |
+| Migration | contrôles manuels ciblés ; aucun nouveau banc automatisé |
+| Windows | Windows 11 client en machine virtuelle ARM sur le Mac, binaires x64 émulés ; acquis NSIS et MSI du lot 6B (Windows Server 2025, x64 natif) conservés ; Windows client x64 natif et Windows 10 : limites documentées |
+| Linux | Ubuntu Desktop 24.04 LTS (GNOME) et Fedora Workstation en émulation x86_64 sous UTM, à éprouver ; `.deb`, AppImage et `.rpm` maintenus |
+| macOS Intel | cible maintenue ; runner `macos-15-intel` pour ce qui est réalisable, périmètre minimal défini avant toute modification de workflow |
+| Signatures | Developer ID, notarisation et signature Ed25519 de l'updater maintenues ; distribution Windows non signée à arbitrer avant 6F (R3) |
+| Kits de recette | production reportée juste avant chaque session : les installeurs de recette ne sont conservés qu'un jour |
+
+### Originaux 1.5.5
+
+Exécution nº 17 du workflow Publication (`.github/workflows/release.yml`, run 45609451738, 25 novembre 2026), commit
+`448daacd12392a2a196dab77441b9f4cffc0cabb` : cinq archives, `fontshift-macos-apple-silicon`, `fontshift-macos-intel`,
+`fontshift-windows`, `fontshift-linux` et `fontshift-telechargements`, conservées par GitHub jusqu'au 23 février
+2027.
+
+Récupérées par l'utilisateur et conservées hors du dépôt, en lecture seule. Contrôles bloquants avant extraction :
+tailles, SHA-256, CRC, listes des fichiers et chemins conformes ; empreintes des preuves et des fichiers extraits
+conformes. Scripts de préparation, hors du dépôt :
+- `recuperer-1.5.5.sh`, SHA-256 `2ed0d8671f94f0263de6cfb9ad8935464da613111a9b96dda4bc8b9a3576dea6` ;
+- `inventorier-1.5.5.sh`, SHA-256 `78c48cd9078a5e2dbe64651191a1cee2ea5d6a2d0ae6e4ecb459af3891f51e69`.
+
+### Inventaire des identités et des signatures
+
+Exécuté par l'utilisateur sur macOS, en lecture seule (aucune installation ; images disque montées en lecture seule
+puis démontées) ; résultats relus en revue indépendante. Inventaire, SHA-256
+`1752b35e1471c369089a4a6a35b8d97d3143786208193849e76399263010cee7` : 44 réussis, 0 échoué, 5 non couverts,
+4 relevés ; code de sortie 0.
+- Lot de téléchargements : copies identiques aux installeurs des archives par plateforme, 9 sur 9 ; `version.json` en
+  version 1.5.5.
+- Signatures Ed25519 de l'updater : 7 sur 7 valides, clé `A8FB709CA44EBE03`, identique à la clé publique configurée
+  dans le dépôt.
+- Applications macOS Apple Silicon et Intel : identifiant `app.fontshift.converter`, version 1.5.5, système minimum
+  13.0 ; architectures `arm64` et `x86_64` ; `codesign --verify --deep --strict` valide, signature Developer ID
+  Application, notarisation et ticket agrafé à chaque application ; Gatekeeper (`spctl -a -t exec`) : « accepted »,
+  source « Notarized Developer ID », selon la sortie consignée par l'inventaire.
+- Images disque des deux cibles : signature Developer ID ; contrôle complémentaire
+  `codesign --verify --strict --verbose=2` : « valid on disk » et « satisfies its Designated Requirement ».
+- AppImage : exécutable ELF 64 bits x86-64.
+
+Réserves :
+- les images disque `.dmg` ne portent pas de ticket de notarisation agrafé (seules les applications en ont un) : à
+  examiner en 6E ;
+- le code de retour de `spctl` n'a pas été consigné séparément ;
+- non couverts faute d'outils sur le Mac : propriétés du MSI, Authenticode du NSIS et du MSI (absence attendue :
+  aucune étape Authenticode dans le workflow), en-têtes `.deb` et `.rpm` ; à compléter en 6C.2 et 6C.3 ;
+- cet inventaire n'établit ni lancement natif sur Intel ni validation des futurs artefacts 1.6.0.
+
+### Contrôles attendus des sous-lots 6C.1 à 6C.5
+
+O : obligatoire ; C : complémentaire ; L : limite documentée. Chaque kit de recette est produit juste avant sa
+session, avec une clé de test, jamais la clé de production. 6C.1 peut commencer dès la fin de 6C.0 ; 6C.2, 6C.3 et
+6C.4 sont indépendants entre eux.
+
+6C.1, macOS Apple Silicon (Mac de l'utilisateur ; deux comptes de recette neufs, standard, sans identifiant Apple) :
+- isolement : rien n'est installé dans `/Applications`, partagé entre les comptes ; chaque compte installe dans son
+  propre `~/Applications` et lance l'application par son chemin complet, chemin du processus vérifié ; l'éventuelle
+  application du compte principal est relevée (version, empreinte) avant et après la session et doit être inchangée ;
+  comptes supprimés en fin de session ;
+- O-M1 : première installation propre du candidat de recette, dans un compte qui n'a jamais lancé Fontshift :
+  préférences par défaut (Lemon), conversion réelle ;
+- O-M2 : dans un autre compte neuf, original 1.5.5 notarisé, préférences réglées dans son interface, puis candidat
+  installé par-dessus : Emerald & Mint devient Lemon ; apparence, langue, options et dossier conservés ;
+- O-M3 : points d'interface restants de ce document, dont la confirmation de sortie (lot 6A).
+
+6C.2, Windows 11 client en machine virtuelle ARM, binaires x64 émulés (un instantané vierge par installeur) :
+- O-W1 : première installation NSIS : constat SmartScreen et état de Smart App Control, UAC réel, mode
+  d'installation relevé, lancement, conversion ;
+- O-W2 : idem pour le MSI ;
+- O-W3 : compte standard : installation et lancement, NSIS et MSI ;
+- O-W4 : mise à jour réelle A → B (kit de recette, serveur dans la machine virtuelle), relance sans débogage, NSIS et
+  MSI ;
+- O-W5 : interface WebView2, points restants, confirmation de sortie ;
+- O : inventaire 1.5.5 complété : propriétés du MSI, `Get-AuthenticodeSignature` sur le NSIS et le MSI ;
+- C : migration 1.5.5 (NSIS, courte) ; contraste élevé ;
+- L : Windows client x64 natif (aucune machine x64 ; le x64 natif reste couvert côté serveur par le lot 6B) ;
+  Windows 10 (sur ARM, il n'émule que le x86) ; origine Internet simulée par la marque `ZoneId=3`, l'expérience réelle
+  du téléchargement étant reconfirmée après publication.
+
+6C.3, Linux x86_64 émulé sous UTM :
+- Ubuntu Desktop 24.04 LTS (GNOME) : O-L1, première installation du `.deb`, lancement, conversion, et AppImage
+  (exécutable, lancement) ; O-L2, mise à jour réelle du `.deb` A → B avec le dialogue polkit réel de GNOME ; O-L3,
+  interface WebKitGTK sur bureau, lanceurs ; C : voie sudo avec zenity, migration 1.5.5 ;
+- Fedora Workstation : O-L4, installation du `.rpm` par `dnf`, avec la résolution des dépendances jamais vérifiée
+  jusqu'ici, lancement, conversion ; O-L5, mise à jour réelle du `.rpm` (`rpm -U` sous pkexec, même chemin que le
+  `.deb` dans le greffon), qui dépend du kit `.rpm` (R1) ; C : migration 1.5.5 ;
+- O : inventaire 1.5.5 complété : en-têtes `.deb` et `.rpm` ;
+- L : KDE et kdialog (aucun environnement prévu) ; si l'émulation se révèle inutilisable, contrôles partiels en
+  conteneur `linux/amd64` (installation des paquets) et limite documentée.
+
+6C.4, macOS Intel, runner `macos-15-intel` (dernier runner x86_64 de GitHub, prévu jusqu'en août 2027) ; workflow
+dédié, lancé à la main, en lecture seule sur les artefacts, sans secret, sans écriture dans le dépôt, à autoriser
+(R2) :
+- sur les originaux 1.5.5 : I-1, intégrité (taille, SHA-256, CRC) ; I-2, `lipo` (x86_64 seul), montage de l'image,
+  copie, lancement, processus vivant pendant 30 s, aucun rapport de plantage ; I-4, `codesign --verify --deep
+  --strict`, `spctl -a -t exec`, `stapler validate`. Ces contrôles qualifient le pipeline Intel tel qu'il a produit la
+  1.5.5 : ils ne valident pas la 1.6.0 ;
+- en 6E, sur les artefacts officiels 1.6.0 Intel, seule validation Intel de la 1.6.0 : I-1, I-2 et I-4 ; I-3, la
+  1.5.5 Intel remplacée par la 1.6.0 (identifiant conservé, version relue), sans les préférences ; I-5, version 1.6.0
+  relue dans `Info.plist` ;
+- L : interface (clic, saisie, menus, rendu visuel), préférences créées par l'interface, mise à jour complète,
+  expérience Gatekeeper d'un premier lancement.
+
+6C.5 : bilan consolidé de 6C.1 à 6C.4 ; limites arbitrées seulement après la meilleure couverture réalisable ;
+décision d'entrée en 6D.
+
+| Cible | Première installation | Mise à jour réelle (clé de test) | Élévation | Interface | Migration 1.5.5 | Signatures |
+|---|---|---|---|---|---|---|
+| macOS Apple Silicon | O-M1 | faite (lot 5) | — | O-M3 | O-M2 | 6E |
+| macOS Intel | 1.6.0 : 6E (I-2 sur la 1.5.5 : pipeline seulement) | L | — | L | 6E : I-3, remplacement seul ; préférences L | 1.6.0 : 6E (I-4 sur la 1.5.5 : pipeline seulement) |
+| Windows NSIS | faite (6B, Server) ; O-W1 (client émulé) | faite (6B) ; O-W4 | O-W1, O-W3 | O-W5 | C | constat O-W1 ; Authenticode selon R3 |
+| Windows MSI | faite (6B) ; O-W2 | faite (6B) ; O-W4 | O-W2, O-W3 | O-W5 | C | idem |
+| Linux `.deb` | faite (6B) ; O-L1 | faite (6B, règles de recette) ; O-L2 | O-L2 | O-L3 | C | — |
+| Linux AppImage | faite (lot 5, 6B) ; O-L1 | faite | — | O-L3 | C | — |
+| Linux `.rpm` | O-L4 | O-L5 | O-L5 | C | C | — |
+
+Preuves attendues :
+- partout : empreintes des installeurs avant usage, heures de début et de fin, captures, version affichée, fiche
+  datée (commit, kit) ;
+- macOS Apple Silicon : `codesign -dv`, `spctl`, préférences relues après migration, conversion réelle (fichiers et
+  SHA-256) ;
+- Windows 11 : état de Smart App Control, captures SmartScreen et UAC, `Get-AuthenticodeSignature`, clé de
+  désinstallation, journal `msiexec /l*v`, journal du serveur de recette, PID de B et de son parent ;
+- Ubuntu et Fedora : capture du dialogue polkit, `journalctl` (polkit, pkexec), `dpkg -s` et `rpm -qi`, journal du
+  serveur ;
+- macOS Intel : rapport du workflow (tailles, SHA-256, CRC, `lipo`, `codesign`, `spctl`, processus, rapports de
+  plantage).
+
+### Décisions ouvertes
+
+- R1, kit `.rpm` : le banc sait préparer un `.rpm` (`preparer.py`), mais le workflow de recette ne compile que
+  `deb,appimage`. Ajouter `rpm` à la compilation Linux de recette, le compiler dans la machine virtuelle Fedora, ou
+  ramener O-L5 au rang de complément (chemin de code commun avec le `.deb`) en documentant la limite.
+- R2 : autoriser le workflow `macos-15-intel` de 6C.4.
+- R3, distribution Windows non signée, à arbitrer avant 6F : aucune solution Authenticode gratuite admissible à
+  périmètre constant (Azure Artifact Signing réservé, pour un développeur individuel, aux États-Unis et au Canada ;
+  SignPath Foundation exige une licence OSI, le dépôt est `UNLICENSED`) ; 6C.2 fournit les faits : avertissement
+  SmartScreen et son contournement, blocage par Smart App Control lorsqu'il est actif, aide à prévoir sur la page de
+  téléchargement.
+
+Lot 6C.0 clos. Prochaine étape : mise en place des environnements, puis 6C.1.
