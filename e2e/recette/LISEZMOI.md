@@ -105,9 +105,13 @@ Dossier de travail : `RECETTE_DIR`, sinon `$RUNNER_TEMP/fontshift-recette`, sino
 Lot 6B.1 :
 
 - Voie `pkexec` : la règle polkit de recette remplace le dialogue de mot de passe ; ce dialogue réel (agent de
-  GNOME ou KDE) reste à valider à la main sur un bureau Linux.
-- Voie `sudo` : sudo sans mot de passe pour la seule commande de mise à jour ; zenity et kdialog non exercés.
+  GNOME ou KDE) reste à valider à la main sur un bureau Linux (lot 6C).
+- Voie `sudo` : sudo sans mot de passe pour la seule commande de mise à jour ; zenity et kdialog non exercés (lot 6C).
 - Le runner n'est pas une session de bureau : pas de gestionnaire de fenêtres, d'agent polkit ni de lanceur.
+- Campagne finale de non-régression (recette nº 18, `cd71155`) : `.deb` pkexec 19, `.deb` sudo 19, AppImage 18,
+  56 sur 56 ; avec la campagne Windows nº 17, lot 6B clos sur son périmètre automatisé (112 sur 112).
+- Les versions A et B de recette sont deux compilations de recette de la 1.6.0 : elles ne valent pas migration réelle
+  depuis la 1.5.5 publique (lot 6C).
 
 Lot 6B.2 (Windows, déclarées « non couvert » dans chaque rapport) :
 - Dialogue du contrôle de compte d'utilisateur : sur le runner, UAC est actif (`EnableLUA` 1), mais le compte

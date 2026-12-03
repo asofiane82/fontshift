@@ -1661,3 +1661,51 @@ Limites reportées au lot 6C :
 - relance d'une application lancée sans débogage.
 
 Reste ouverte : la campagne finale de non-régression Linux, unique, prévue en fin de lot 6B.
+
+## Lot 6B : campagne finale de non-régression Linux nº 18 (`cd71155`)
+
+Recette nº 18, 3 décembre 2026, sur `cd71155`, Linux (run 47072992504, conclusion « success ») : témoins 562 sur 562 ;
+`.deb` voie pkexec 19 sur 19, `.deb` voie sudo 19 sur 19, AppImage 18 sur 18, soit 56 contrôles natifs réussis sur
+56 ; 0 échoué, 0 partiel ; 2 non couverts attendus (dialogue de mot de passe réel de l'agent polkit ; zenity ou
+kdialog). Scénarios Windows non sélectionnés, jobs sautés conformément au plan. Compilation sur Ubuntu 22.04.5 (comme
+« Publication »), clé de test `3ECB5F65724E573C`, distincte de celle de production, supprimée dans le job ; scénarios
+sur Ubuntu 24.04.5 LTS, x86_64. Vérifications nº 35 (run 47069430518) sur `cd71155` : réussies, 17 étapes sur 17.
+- Voies : pkexec, règle polkit seule préparée, pkexec journalisé, sudo non utilisé ; sudo, règle sudoers seule
+  préparée, sudo utilisé, pkexec non journalisé ; AppImage, fichier remplacé sur place par le greffon, sans privilège.
+- Paquets `1.6.0-recette.1` puis `.2` ; redémarrage réel dans chaque scénario (ancien processus terminé, nouveau
+  lancé). Empreintes des exécutables installés relevées et comparées par le banc ; non recalculées hors du runner, les
+  binaires ne faisant pas partie des archives de résultats.
+- Gardes réussies avant chaque dépôt : résultats 15, 15 et 11 fichiers ; installeurs 13 ; journaux de compilation 2 ;
+  aucune suite masquée dans les résultats.
+- Artefacts : `.deb` pkexec ID 15703187192, 563 124 octets, SHA-256
+  `7d79fb490eaae6a166302cc5d8191e8989fa592948e0760c4b80545c5e42e72b` ; `.deb` sudo ID 15703292536, 563 256 octets,
+  SHA-256 `a15b237d20253733aec0ece139f4da53a93e5381933bfd02dfc9a89f374d7a2e` ; AppImage ID 15703788374,
+  570 969 octets, SHA-256 `6455ec80d708ee986e87dfacc4aee3531485f64ba65b7c6148c6707499db3297` ; empreintes
+  concordantes avec les métadonnées GitHub, les journaux de dépôt et le nouveau téléchargement du résumé.
+
+## Lot 6B : clôture
+
+État de référence : `main`, tête publiée `cd711557a0a4857efa4104a3ece9651a37458ea0` ; Vérifications nº 35 réussies ;
+gel fonctionnel de la version 1.6.0 maintenu.
+
+Lot 6B clos sur son périmètre validé, l'infrastructure de recette automatisée sur les runners GitHub :
+- 6B.1 : workflow `recette.yml`, banc partagé `e2e/recette/`, Linux `.deb` (voies pkexec et sudo) et AppImage :
+  campagne CI nº 1, puis non-régression finale nº 18, 56 sur 56 ;
+- 6B.2 : Windows NSIS et MSI, niveaux 1 et 2, preuves de relance historique et complémentaire, campagne combinée
+  nº 17, 56 sur 56 (clos le 2 décembre 2026).
+
+Campagnes finales : Windows nº 17, 56 sur 56 ; Linux nº 18, 56 sur 56 ; soit 112 contrôles natifs réussis sur 112,
+aucun échec, aucun partiel, aucune régression constatée dans le périmètre automatisé.
+
+Hors de ce périmètre, reporté au lot 6C :
+- dialogues graphiques d'authentification Linux : dialogue de mot de passe réel de l'agent polkit (GNOME, KDE),
+  zenity et kdialog, sur un bureau Linux réel ;
+- Windows : dialogue UAC réel, compte standard, SmartScreen et signature Authenticode, Windows 10 et 11 client sur
+  un poste réel ;
+- relance d'une application lancée sans débogage ;
+- migration réelle depuis la version publique 1.5.5 : les versions A et B de recette (`1.6.0-recette.1` → `.2` sous
+  Linux, `1.6.0-1` → `1.6.1-1` sous Windows) sont deux compilations de recette de la 1.6.0 et n'en tiennent pas lieu.
+
+Encore ouvertes : mise à jour réelle sur macOS Intel et sur Linux `.rpm`.
+
+Prochain chantier : lot 6C.
