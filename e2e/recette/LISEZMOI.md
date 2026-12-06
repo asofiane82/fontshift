@@ -111,7 +111,8 @@ Lot 6B.1 :
 - Campagne finale de non-régression (recette nº 18, `cd71155`) : `.deb` pkexec 19, `.deb` sudo 19, AppImage 18,
   56 sur 56 ; avec la campagne Windows nº 17, lot 6B clos sur son périmètre automatisé (112 sur 112).
 - Les versions A et B de recette sont deux compilations de recette de la 1.6.0 : elles ne valent pas migration depuis
-  la 1.5.5, version interne jamais publiée (contrôle ciblé de non-régression au lot 6C).
+  la 1.5.5, version interne jamais publiée (contrôle ciblé de non-régression : fait sur macOS Apple Silicon au lot
+  6C.1).
 
 Lot 6B.2 (Windows, déclarées « non couvert » dans chaque rapport) :
 - Dialogue du contrôle de compte d'utilisateur : sur le runner, UAC est actif (`EnableLUA` 1), mais le compte

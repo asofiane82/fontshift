@@ -121,7 +121,8 @@ passent par le programme de mise à jour.
 
 La 1.5.5 n'a aucune adresse de mise à jour : elle ne vérifie rien. Une installation interne de la 1.5.5 remplacée par
 la 1.6.0 garde le même identifiant (`app.fontshift.converter`), donc les mêmes préférences (thème, apparence, langue,
-options de conversion) : contrôle ciblé de non-régression au lot 6C (`RECETTE.md`, « Lot 6C.0 »).
+options de conversion) : contrôle ciblé de non-régression fait sur macOS Apple Silicon au lot 6C.1 (`RECETTE.md`,
+« Lot 6C.1 », O-M2).
 
 ## Clé de signature de production
 

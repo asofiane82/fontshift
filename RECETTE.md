@@ -16,12 +16,11 @@ l'utilisateur a testé et validé :
 - le catalogue Google Fonts réel et le téléchargement des familles ;
 - l'ouverture du dossier des résultats dans le Finder.
 
-Restent à vérifier sur macOS : Mac Intel, migration depuis une installation 1.5.5 (version interne, jamais publiée :
-contrôle ciblé de non-régression, lot 6C.1), icônes du Dock et du Finder,
-barre de titre intégrée et tailles minimales des fenêtres, échec d'un téléchargement Google Fonts et nouvel essai,
-pastilles de fichier de l'écran Résultats, « Rétablir les réglages par défaut » et changement de langue pendant une
-conversion, fenêtre principale fermée avec les Réglages ouverts (Fichier et Présentation désactivés) si ce cas n'a
-pas été couvert, Cmd+Q pendant une conversion. Windows et Linux de bureau restent entièrement à vérifier.
+Vérifiés sur macOS Apple Silicon au lot 6C.1 (voir « Lot 6C.1 ») : migration depuis une installation 1.5.5, icônes,
+barre de titre intégrée et tailles minimales, échec d'un téléchargement Google Fonts et nouvel essai (après C6-17),
+« Rétablir les réglages par défaut », fermeture de la fenêtre principale (après C6-16), Cmd+Q pendant une conversion.
+Restent : Mac Intel (6C.4) ; pastilles de fichier de l'écran Résultats et changement de langue pendant une conversion,
+non établis. Windows et Linux de bureau : 6C.2 et 6C.3.
 (Vérification et installation d'une mise à jour : faites au lot 5 en recette native réelle sur macOS Apple Silicon et
 Linux AppImage.)
 
@@ -148,8 +147,7 @@ texte, gestion des fenêtres.
 
 Hors de portée de cet environnement et non encore vérifié par l'utilisateur :
 
-- macOS : fenêtre principale fermée avec les Réglages ouverts (Fichier et Présentation désactivés), si ce cas
-  n'était pas compris dans la gestion des fenêtres ; Cmd+Q pendant une conversion ; Mac Intel ;
+- macOS : Mac Intel (6C.4) ; le reste est vérifié au lot 6C.1 (voir « Lot 6C.1 ») ;
 - Windows : barre Fichier, Affichage, Aide de la fenêtre principale ; raccourcis Ctrl+O, Ctrl+Entrée, Ctrl+virgule et
   Ctrl+1 à 4 quand le focus est dans la vue web (WebView2) : leur transmission au menu n'a pas pu être vérifiée ;
   touche Alt, Quitter ; édition de texte dans les champs (pas de menu Édition, gérée par WebView2) ;
@@ -1878,3 +1876,103 @@ Preuves attendues :
   téléchargement.
 
 Lot 6C.0 clos. Prochaine étape : mise en place des environnements, puis 6C.1.
+
+## Lot 6C.1 : recette native macOS Apple Silicon (clôture)
+
+3 au 6 décembre 2026, sur le Mac de l'utilisateur (Apple Silicon, macOS 26.6.2), protocole 6C.1 v2.1.3 (privé, hors
+du dépôt) : trois comptes de recette standard et neufs, sans identifiant Apple (compilation, installation neuve,
+migration) ; rien d'installé dans `/Applications` ; aucune clé ni aucun secret de production ; validation
+proportionnée (un acquis n'est pas rejoué sans raison objective ; erreur de manipulation : reprise minimale, premier
+essai et ses preuves conservés intacts ; imperfection mineure consignée sans blocage ; vigilance bloquante maintenue
+sur la sécurité, la confidentialité, l'intégrité des fichiers, la signature et les mises à jour).
+
+### Compte principal et candidat nº 1
+
+- P-01 à P-03 réussis : inventaire de référence du compte principal (639 lignes), comptes de recette standard,
+  original 1.5.5 notarisé copié à l'empreinte de 6C.0. Premier P-01 arrêté par un ancien compte de recette détecté
+  à tort (défaut du contrôle, corrigé) ; reprise ciblée R-P01 réussie.
+- Candidat nº 1, `1.6.0-recette.6c1`, compilé sur `85d03d2` dans le compte de compilation : B-01 à B-07 et B-06-C
+  réussis (8 sur 8), compilation de 2 min 11 s ; Node v22.23.5 du seul compte de compilation, archive conforme à
+  SHASUMS256 et signée Developer ID « Node.js Foundation » (HX7739G8FX), Node 24 du système inchangé ; signature ad
+  hoc, Gatekeeper « rejected » comme attendu, aucune quarantaine ; clé de test (≠ `A8FB709CA44EBE03`) détruite après
+  la compilation ; clé et adresse de production absentes du binaire ; CDHash
+  `8b5c662f0c90cd31ae2e667bb3e520ad3ed22e85`. Option `codesign -R` de B-01 corrigée pendant l'exécution
+  (`-R '=anchor …'`, et non `-R='=anchor …'`).
+
+### O-M1, O-M2 et O-M3 (candidat nº 1)
+
+- O-M1, installation propre : M1-01 à M1-03 réussis ; M1-04 interrompu par une fermeture involontaire de
+  l'opérateur ; reprise ciblée R-M104, puis M1-04 à M1-08 réussis (préférences par défaut, Lemon, conversion réelle),
+  aucun rapport de plantage.
+- O-M2, migration 1.5.5 → candidat : M2-01 à M2-05 réussis ; arrêt en M2-06 (dossier de destination non
+  sélectionné, erreur de manipulation ; fichiers produits par la 1.5.5 conservés) ; reprise ciblée R-M206, 15 sur 15
+  (M2-05d, M2-06 à M2-14, M3-10). Préférences relues : 1.5.5 en Emerald & Mint, sombre, espagnol ; après migration :
+  Lemon, `prefsVersion` 2, apparence, langue, options et dossier identiques octet pour octet ; options 1.6.0 après
+  conversion. Icônes (M3-10) conformes ; aucun rapport de plantage.
+- O-M3, interface : 14 réussis, 6 échoués, 13 non exécutés, 1 non couvert (M3-18, défilement à la molette, sans
+  souris). Échecs examinés sur les preuves : M3-07-en (adresse comparée sans barre finale ; menu Aide conforme),
+  M3-09 (ombre de la fenêtre mesurée ; zones utiles de 900 × 640 et 520 × 560 points conformes) et M3-21 (`?#iefix`
+  du CSS EOT pris pour un fichier) : conformes, défauts du script ; M3-00 : défaut du protocole, Fontshift écrivant
+  le dossier de sortie d'un seul bloc en fin de conversion (le suivi progressif est inapplicable) ; M3-06 (Retour
+  tapé avant l'effet de Cmd+Q) et M3-22a (aucune conversion lancée) : non concluants. Non exécutés : M3-01a à
+  M3-05 et M3-14 (dépendants de M3-00), M3-06b, M3-11, M3-12, M3-22.
+- Compléments manuels, hors scripts (rapportés par l'utilisateur ; dialogues vérifiés sur captures) : confirmations
+  de sortie (Cmd+Q) et de fermeture (bouton rouge) pendant une conversion, thèmes clair et sombre, « Continuer la
+  conversion » par défaut, Retour et Échap conformes ; aucun dossier partiel, inventaire de sortie identique avant et
+  après fermeture ; déplacement de la fenêtre ; reconversion vers la même destination : nouveau dossier
+  « Playfair Display (4) », fichiers identiques octet pour octet à « Playfair Display (3) ». Deux anomalies :
+  - M3-11 : après une erreur réseau (Wi-Fi coupé), « Télécharger et convertir » restait sans effet jusqu'au
+    redémarrage, le service répondant de nouveau ;
+  - fermer la fenêtre principale (bouton rouge, Cmd+W) quittait Fontshift et retirait son icône du Dock, contraire
+    aux conventions de macOS.
+
+### Corrections (C6-16, C6-17)
+
+- C6-17, Google Fonts : la garde de `downloadSelected()` refusait toute relance tant que l'état du dernier
+  téléchargement, conservé pour afficher l'erreur, n'était pas vide. Elle ne bloque plus qu'un téléchargement en
+  cours ; la protection contre les téléchargements simultanés est conservée (`src/lib/state/catalog.svelte.ts`).
+- C6-16, macOS : la fenêtre principale fermée (bouton rouge, Cmd+W) est masquée, jamais détruite (sa destruction,
+  dernière fenêtre, quittait l'application) ; Fontshift reste dans le Dock et dans Cmd+Tab, la session (file de polices,
+  résultats, écran) est conservée ; un clic sur l'icône du Dock réaffiche la même fenêtre, Réglages ouverts ou non ; les
+  actions des menus Fichier et Présentation réaffichent la fenêtre (elles étaient désactivées quand la fenêtre était
+  détruite, Réglages ouverts) ; Cmd+Q et le redémarrage après une mise à jour sont inchangés. Pendant une conversion, le
+  dialogue est inchangé ; la fermeture confirmée annule la conversion comme le bouton Annuler, puis masque la fenêtre ;
+  la réservation est rendue par la fin de conversion existante. Dialogue sans fenêtre parente quand la fenêtre
+  principale est invisible. Windows et Linux : fermeture inchangée (`src-tauri/src/menu.rs`, `src-tauri/src/lib.rs`,
+  `src/lib/actions.svelte.ts`).
+- Annulation, sur les trois systèmes : vérifiée avant chaque écriture de fichier. Une écriture engagée se termine ;
+  aucune autre ne commence (auparavant, les fichiers restants de la police en cours étaient encore écrits, puis la
+  conversion annoncée annulée) (`src/lib/state/session.svelte.ts`).
+- Vérifications : svelte-check sans erreur ni avertissement, compilation de l'interface, clippy sans avertissement
+  et 13 tests Rust sous Linux ; banc temporaire sur les modules réels (relance après erreur, téléchargements
+  simultanés, téléchargement normal, annulation pendant l'écriture et pendant le moteur, conversion complète) :
+  6 sur 6, la version précédente échouant sur la relance et sur l'annulation.
+
+### Candidat nº 2 et recette ciblée
+
+- Candidat nº 2, `1.6.0-recette.6c1.2` : `85d03d2` et le correctif (5 fichiers), empreinte du correctif vérifiée,
+  arbre corrigé `5be7a71604eab25051bbf577e961191d3885bfb7` vérifié après application, après `npm ci` et après la
+  compilation ; B-01 à B-07 et B-06-C réussis, compilation de 1 min 27 s ; clé de test `177D356BD6F1853D` détruite ;
+  CDHash `5fac4add828fd08a726709b9bce4df8457ba6ed4`, différent du candidat nº 1 ; candidat nº 1 et ses preuves
+  vérifiés intacts avant et après ; aucun rapport de plantage.
+- Recette ciblée, rapportée par l'utilisateur : fermeture et réouverture de la fenêtre (bouton rouge, Cmd+W, Dock,
+  plein écran) et Cmd+Q conformes ; annulation pendant une conversion, file conservée ; nouvel essai d'un
+  téléchargement Google Fonts après coupure puis rétablissement du Wi-Fi, sans redémarrage. O-M1 et O-M2 ne sont pas
+  rejoués sur le candidat nº 2 : installation, migration et mises à jour ne sont pas modifiées.
+
+### Non couverts, non établis, limites
+
+- Non couvert : M3-18 (molette, sans souris).
+- Non établis : pastilles de fichier de l'écran Résultats (M3-12) ; changement de langue pendant une conversion
+  (M3-14) ; Réglages ouverts pendant une conversion (M3-05) ; Cmd+Q répété (M3-01c) ; sur le candidat nº 2, cas
+  « Réglages ouverts » de la réouverture par le Dock, libération de la réservation après une fermeture confirmée et
+  « Continuer la conversion » ou Échap, non rapportés séparément (le banc établit l'arrêt entre deux écritures).
+- Le suivi progressif du dossier de sortie (M3-00) ne s'applique pas : à corriger dans le protocole avant toute
+  réutilisation.
+- Limite acceptée, inchangée : sous macOS, « Quitter » du menu du Dock, la fermeture de session, l'arrêt et le
+  redémarrage ne sont pas retenus pendant une conversion.
+- macOS Intel : 6C.4. Collecte des preuves, contrôle final du compte principal (P-04, P-05), suppression des comptes
+  de recette et état final (A7, P-06) : hors du dépôt, sur autorisation distincte.
+
+Lot 6C.1 clos. Prochaine étape : 6C.2, Windows 11 client en machine virtuelle ARM, sur un commit intégrant C6-16 et
+C6-17.

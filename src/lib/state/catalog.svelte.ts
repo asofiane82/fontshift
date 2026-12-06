@@ -119,7 +119,8 @@ class Catalog {
   /** Télécharge les familles choisies et les place dans la file de conversion. */
   async downloadSelected(): Promise<string[]> {
     const names = [...this.selected];
-    if (!names.length || this.download) return [];
+    // Un seul téléchargement à la fois ; après un échec (erreur affichée, `download` conservé), relance possible.
+    if (!names.length || (this.download && this.download.done < this.download.total)) return [];
     this.download = { done: 0, total: names.length, failed: [] };
     const added: string[] = [];
     for (const name of names) {

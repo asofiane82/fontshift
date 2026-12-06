@@ -58,6 +58,8 @@ class Actions {
     else if (action === 'convert') this.convert();
     else if (action === 'settings') void openSettingsWindow();
     else if (action === 'about') void openSettingsWindow('about');
+    // macOS : fermeture de la fenêtre confirmée pendant une conversion (la fenêtre est masquée, pas détruite).
+    else if (action === 'cancel') session.cancel();
     else if (action.startsWith('nav:')) {
       const route = action.slice(4) as Route;
       if (ROUTES.includes(route)) this.navigate(route);

@@ -171,8 +171,16 @@ pub fn run() {
             updates::updater_restart, updates::updater_dismiss, updates::conversion_begin, updates::conversion_end,
             menu::menu_set, menu::menu_state, menu::open_settings_window
         ])
-        .run(tauri::generate_context!())
-        .expect("erreur au lancement de Fontshift");
+        .build(tauri::generate_context!())
+        .expect("erreur au lancement de Fontshift")
+        .run(|_app, _event| {
+            // macOS : clic sur l'icône du Dock, fenêtre principale réaffichée (masquée par sa fermeture). Sortie
+            // (Cmd+Q, redémarrage après mise à jour) non interceptée : comportement inchangé.
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _event {
+                menu::show_main(_app);
+            }
+        });
 }
 
 #[cfg(test)]

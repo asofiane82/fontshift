@@ -15,6 +15,8 @@
 //! `terminate:` sous macOS, `PostQuitMessage` sous Windows) ; avec la fermeture de la fenêtre principale (bouton,
 //! Cmd+W, Alt+F4), il demande une confirmation native tant qu'une conversion est réservée (`updates::converting`).
 //! « Continuer la conversion » est l'action par défaut : Entrée et Échap n'interrompent jamais la conversion.
+//! macOS : fermer la fenêtre principale la masque sans quitter (Fontshift reste dans le Dock et Cmd+Tab, session
+//! conservée) ; un clic sur l'icône du Dock la réaffiche (`show_main`). Windows et Linux : la fenêtre est détruite.
 //! Limite (macOS, sans refonte prévue) : « Quitter » du menu du Dock, la fermeture de session, l'arrêt et le
 //! redémarrage passent par `terminate:` et ne sont pas retenus ; la conversion s'interrompt alors sans
 //! confirmation (fichiers déjà enregistrés conservés, les autres non créés, comme après « Quitter » confirmé).
@@ -198,7 +200,7 @@ pub async fn menu_state(app: AppHandle, can_convert: bool) -> Result<(), String>
     Ok(())
 }
 
-/// Fenêtre principale fermée (macOS, Réglages encore ouverts) : ses actions de menu sont désactivées.
+/// Fenêtre principale détruite, Réglages encore ouverts : ses actions de menu sont désactivées.
 pub fn main_closed(app: &AppHandle) {
     let state = app.state::<MenuState>();
     let (items, convert) = match state.0.lock() {
@@ -347,7 +349,11 @@ fn confirm_leave(app: &AppHandle, leave: Leave, then: impl FnOnce(&AppHandle) + 
     let (title, stay) = (t("confirmTitle"), t("confirmContinue"));
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
-        let parent = handle.get_webview_window(MAIN);
+        // macOS : fenêtre principale masquée (fermée) ou réduite, dialogue sans parent ; une feuille attachée à une
+        // fenêtre invisible ne s'afficherait pas et bloquerait toute nouvelle demande (`confirming`).
+        let parent = handle
+            .get_webview_window(MAIN)
+            .filter(|w| !cfg!(target_os = "macos") || w.is_visible().unwrap_or(false));
         let buttons = rfd::MessageButtons::OkCancelCustom(stay, leave_label.clone());
         let done = move |handle: AppHandle, result: rfd::MessageDialogResult| {
             if let Ok(mut inner) = handle.state::<MenuState>().0.lock() {
@@ -396,15 +402,42 @@ fn request_quit(app: &AppHandle) {
 
 /// Fermeture de la fenêtre principale (bouton, Cmd+W, Alt+F4) : retenue pendant une conversion, puis fermée si
 /// l'utilisateur le confirme.
+/// - macOS : la fenêtre est masquée, jamais détruite (sa destruction, dernière fenêtre, quitterait l'application) ;
+///   pendant une conversion, la fermeture confirmée l'annule comme le bouton Annuler (aucun fichier de plus ; la
+///   réservation est rendue par l'interface à la fin de l'annulation).
+/// - Windows et Linux : la fenêtre est détruite, comme avant.
 pub fn on_main_close_requested(window: &tauri::Window, api: &tauri::CloseRequestApi) {
+    let hide = cfg!(target_os = "macos");
     if !updates::converting(window.app_handle()) {
+        if hide {
+            api.prevent_close();
+            let _ = window.hide();
+        }
         return;
     }
     api.prevent_close();
     let w = window.clone();
-    confirm_leave(window.app_handle(), Leave::CloseMain, move |_| {
-        let _ = w.destroy();
+    confirm_leave(window.app_handle(), Leave::CloseMain, move |app| {
+        if hide {
+            let _ = app.emit_to(MAIN, "menu:action", "cancel");
+            let _ = w.hide();
+        } else {
+            let _ = w.destroy();
+        }
     });
+}
+
+/// macOS : clic sur l'icône du Dock (ou nouvelle ouverture de l'application), Réglages ouverts ou non : la fenêtre
+/// principale masquée par sa fermeture, ou réduite, réapparaît. Toujours la même fenêtre, jamais une seconde.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub fn show_main(app: &AppHandle) {
+    let Some(main) = app.get_webview_window(MAIN) else { return };
+    if main.is_visible().unwrap_or(false) && !main.is_minimized().unwrap_or(false) {
+        return;
+    }
+    let _ = main.unminimize();
+    let _ = main.show();
+    let _ = main.set_focus();
 }
 
 #[cfg(test)]

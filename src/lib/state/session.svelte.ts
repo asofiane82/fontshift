@@ -712,6 +712,8 @@ class Session {
         if (this.cancelled) break;
         const saved: SavedOutput[] = [];
         for (const out of outputs) {
+          // Annulation (bouton Annuler, fermeture confirmée de la fenêtre) : fichiers écrits conservés, aucun autre.
+          if (this.cancelled) throw new Error('cancelled');
           let path: string;
           try {
             path = await writeOutput(dest, out.name, out.data);
