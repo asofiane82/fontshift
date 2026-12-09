@@ -1,7 +1,8 @@
 // Actions de l'application, partagées par la barre latérale, les écrans, les menus natifs et les raccourcis.
-// Un seul déclencheur par environnement : sous macOS et Linux, les raccourcis de l'application sont ceux des menus
-// natifs ; le gestionnaire clavier ci-dessous sert au navigateur (développement de l'interface) et à l'application
-// sous Windows, où la vue WebView2 garde les frappes et les raccourcis des menus ne se déclenchent pas (D-W1-7).
+// Sous macOS et Linux, les raccourcis de l'application sont ceux des menus natifs. La correspondance ci-dessous
+// (`browserShortcut`) sert au gestionnaire clavier de `MainWindow.svelte` : dans le navigateur (développement de
+// l'interface) et, sous Windows, dans l'application, où il complète les menus natifs pour les frappes captées par la
+// vue WebView2 (D-W1-7). Aucune exclusion mutuelle formelle n'est garantie entre ces deux voies.
 import { tick } from 'svelte';
 import { ui, type Route } from './state/ui.svelte';
 import { session } from './state/session.svelte';

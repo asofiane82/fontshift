@@ -152,6 +152,15 @@ Lot 6B.2, points établis par les recettes natives (hors des quatre limites déc
   et 2, NSIS et MSI natifs, preuves de relance historique et complémentaire, campagne combinée, gardes et nettoyage).
   Les quatre limites déclarées ci-dessus et la relance sans débogage sont reportées au lot 6C.
 
+Lot 6C.2, recette client hors du banc (Windows 11 en machine virtuelle ARM, binaires x64 émulés ; détail dans
+`RECETTE.md`, « Lot 6C.2 ») : sur les runners, les quatre limites ci-dessus restent déclarées « non couvert » (recette
+nº 21 : NSIS 28 sur 28, 4 non couverts attendus) ; elles relèvent de la recette client, qui a établi : invite UAC à
+identifiants (MSI depuis un compte standard) et absence d'invite pour le NSIS par utilisateur (installation et mise à
+jour) ; compte standard, NSIS et MSI ; avertissement SmartScreen sur les installeurs non signés ; Windows 11 client ;
+B relancée sans débogage : par Windows Installer en MSI (parent `msiexec.exe`) ; en NSIS, comportement cohérent avec
+une relance par l'installeur, parent non identifiable (filiation détaillée acquise ci-dessus, lot 6B). Restent hors de
+portée : Windows 10, client x64 natif, Smart App Control pleinement actif et signature Authenticode (R3).
+
 Lot 6B.2b, banc Windows à vide (déclarées « non couvert » dans son rapport) : recette native, session WebDriver sur le
 moteur chargé par Fontshift, installation de A, relance par l'installeur, unicité, événements et journaux détaillés de
 Windows Installer produits par une installation, requête de mise à jour et vérificateur TLS de Fontshift (le banc

@@ -3,7 +3,9 @@
 //! Les libellés viennent de l'interface (traductions FR, EN et ES de l'application) : la fenêtre principale
 //! les envoie au démarrage et à chaque changement de langue, puis l'état réel des actions (conversion
 //! possible ou non). Les raccourcis sont ceux des menus : ils ne fonctionnent que lorsque Fontshift est au
-//! premier plan et ne sont jamais enregistrés comme raccourcis globaux du système.
+//! premier plan et ne sont jamais enregistrés comme raccourcis globaux du système. Sous Windows, la vue WebView2
+//! garde les frappes : quand elle a le focus, les raccourcis des menus ne se déclenchent pas, et le gestionnaire
+//! clavier de l'interface (`src/MainWindow.svelte`) les prend en charge, en complément des menus natifs (D-W1-7).
 //!
 //! - macOS : barre de menus de l'application (Fontshift, Fichier, Édition, Présentation, Fenêtre, Aide),
 //!   avec les éléments natifs d'Apple pour l'édition de texte et la gestion des fenêtres.

@@ -254,6 +254,8 @@ production, sans aucune simulation (téléchargement, vérification de la signat
 |---|---|---|---|---|
 | 26 novembre 2026 | Linux x86_64 (environnement isolé, Xvfb) | AppImage | arbre de travail du lot 5, avant la correction de la version affichée dans « À propos » | 23 sur 23 |
 | 28 novembre 2026 | macOS Apple Silicon (compte standard dédié) | `.app.tar.gz` | commit `7c7916696164df5722071665d789465c5c510d0c` | 14 sur 14 |
+| 8 décembre 2026 | Windows 11 client (machine virtuelle ARM, x64 émulé) | NSIS `.exe`, par utilisateur | recette nº 20, commit `922153009c1ebeeb18e18e61bed9a1901aeb9045` (1.6.0-1 → 1.6.1-1) | réussi (W1-8) |
+| 8 décembre 2026 | Windows 11 client (machine virtuelle ARM, x64 émulé), compte standard | MSI, par machine | même kit | réussi (W2-3) |
 
 **Linux AppImage** (détail dans `RECETTE.md`) : manifeste de recette fabriqué et validé ; vérification automatique en
 HTTPS ; artefact altéré d'un octet refusé, A intacte ; téléchargement réel, AppImage remplacée à son emplacement ;
@@ -274,9 +276,20 @@ conservés.
 - thème Burgundy & Blush, mode sombre, langue française, options de conversion et fichiers convertis conservés ;
 - serveur arrêté et certificat temporaire retiré à la fin.
 
-**Restent à réaliser** (même protocole) : macOS Intel (`.app.tar.gz` Intel), Windows NSIS (`.exe`, installation
-passive : fermeture puis relance par l'installeur), Windows MSI, Linux `.deb` et `.rpm` (installation par pkexec,
-mot de passe administrateur, sur un bureau réel).
+**Windows NSIS et MSI** (lot 6C.2, sessions jetables ; détail dans `RECETTE.md`, « Lot 6C.2 ») : versions de recette
+1.6.0-1 et 1.6.1-1 signées avec une clé de test ; serveur HTTPS et autorité de recette dans la machine virtuelle,
+retirés à la fin ; vérification, téléchargement réel, signature vérifiée, installation passive, fermeture de A, puis
+B relancée sans débogage :
+
+- NSIS, par utilisateur (W1-8) : sans invite UAC ; une entrée `HKCU` 1.6.1-1, un processus ; comportement cohérent
+  avec une relance par l'installeur, parent non identifiable (filiation détaillée acquise sur les runners au lot 6B) ;
+- MSI, par machine, depuis un compte standard (W2-3) : cible MSI choisie ; invite UAC demandant les identifiants d'un
+  administrateur ; une seule entrée `HKLM` 1.6.1.1 ; B relancée par `msiexec.exe` ;
+- non rejoués (acquis des runners Windows Server au lot 6B) : artefact altéré refusé, préférences relues après A → B ;
+  limites : x64 émulé, sans client x64 natif ni Windows 10 ; installeurs non signés (R3).
+
+**Restent à réaliser** (même protocole) : macOS Intel (`.app.tar.gz` Intel), Linux `.deb` et `.rpm` (installation
+par pkexec, mot de passe administrateur, sur un bureau réel).
 
 ## Essais en compilation de développement
 

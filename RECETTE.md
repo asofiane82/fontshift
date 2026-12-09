@@ -20,7 +20,7 @@ Vérifiés sur macOS Apple Silicon au lot 6C.1 (voir « Lot 6C.1 ») : migration
 barre de titre intégrée et tailles minimales, échec d'un téléchargement Google Fonts et nouvel essai (après C6-17),
 « Rétablir les réglages par défaut », fermeture de la fenêtre principale (après C6-16), Cmd+Q pendant une conversion.
 Restent : Mac Intel (6C.4) ; pastilles de fichier de l'écran Résultats et changement de langue pendant une conversion,
-non établis. Windows et Linux de bureau : 6C.2 et 6C.3.
+non établis. Windows 11 client : vérifié au lot 6C.2 (voir « Lot 6C.2 ») ; Linux de bureau : 6C.3.
 (Vérification et installation d'une mise à jour : faites au lot 5 en recette native réelle sur macOS Apple Silicon et
 Linux AppImage.)
 
@@ -145,12 +145,14 @@ Validé ensuite par l'utilisateur sur macOS (Apple Silicon, voir « Validations 
 menus natifs dans les trois langues, raccourcis sur clavier AZERTY, absence de double déclenchement, édition de
 texte, gestion des fenêtres.
 
-Hors de portée de cet environnement et non encore vérifié par l'utilisateur :
+Hors de portée de cet environnement ; vérifié depuis en recette native ou restant à vérifier :
 
 - macOS : Mac Intel (6C.4) ; le reste est vérifié au lot 6C.1 (voir « Lot 6C.1 ») ;
-- Windows : barre Fichier, Affichage, Aide de la fenêtre principale ; raccourcis Ctrl+O, Ctrl+Entrée, Ctrl+virgule et
-  Ctrl+1 à 4 quand le focus est dans la vue web (WebView2) : leur transmission au menu n'a pas pu être vérifiée ;
-  touche Alt, Quitter ; édition de texte dans les champs (pas de menu Édition, gérée par WebView2) ;
+- Windows : vérifié au lot 6C.2 (voir « Lot 6C.2 ») : barre Fichier, Affichage, Aide de la fenêtre principale,
+  Quitter, Ctrl+A, C et V dans les champs ; les raccourcis Ctrl+O, Ctrl+Entrée, Ctrl+virgule et Ctrl+1 à 4 ne se
+  déclenchaient pas quand le focus était dans la vue WebView2 (D-W1-7) ; depuis `b14f19b`, le gestionnaire clavier de
+  l'interface les prend en charge quand la vue a le focus, validé en recette native ciblée ; touche Alt non vérifiée
+  séparément ;
 - Linux : bureau réel avec gestionnaire de fenêtres (GNOME, KDE), Wayland, clavier AZERTY (Ctrl+1 à 4).
 
 Constats préexistants (non corrigés) :
@@ -841,8 +843,8 @@ fenêtres, clavier et souris réels par XTEST), Chrome (profil temporaire isolé
   retenus : la conversion s'interrompt sans confirmation, avec le même résultat qu'après « Quitter » confirmé
   (fichiers déjà enregistrés conservés, les autres non créés, rien d'endommagé). Cmd+Q, le menu Fontshift et la
   fenêtre (bouton rouge, Cmd+W) sont retenus.
-- À vérifier (lot 6C) : macOS (Cmd+Q, bouton rouge, Cmd+W ; dialogue en feuille, Retour et Échap), Windows (menu
-  Quitter, bouton de fermeture, Alt+F4 ; Entrée et Échap).
+- Vérifié au lot 6C.1 sur macOS (Cmd+Q, bouton rouge ; Retour et Échap) et au lot 6C.2 sur Windows (bouton de
+  fermeture, menu Quitter ; Entrée et Échap) ; Alt+F4 non vérifié séparément.
 
 ### Lien Aide vers le site officiel
 
@@ -1976,3 +1978,106 @@ sur la sécurité, la confidentialité, l'intégrité des fichiers, la signature
 
 Lot 6C.1 clos. Prochaine étape : 6C.2, Windows 11 client en machine virtuelle ARM, sur un commit intégrant C6-16 et
 C6-17.
+
+## Lot 6C.2 : recette native Windows 11 (clôture)
+
+7 au 9 décembre 2026, protocole court 6C.2 v1 (privé, hors du dépôt) : Windows 11 Professionnel 26H2 (build
+26300.10075, ARM64) en machine virtuelle UTM sur le Mac de l'utilisateur, binaires x64 émulés ; un compte
+administrateur local et un compte standard, sans compte Microsoft ; chaque session en mode jetable à partir d'une base
+vierge contrôlée ; kit produit par le workflow « Recette », case `windows_nsis` seule (versions 1.6.0-1 et 1.6.1-1,
+NSIS et MSI, clé de test) ; serveur HTTPS et autorité de recette créés dans la machine virtuelle, retirés en fin de
+session ; aucune clé ni aucun secret de production ; validation proportionnée (acquis du lot 6B non rejoués). Statuts :
+réussi, partiel, échoué, non couvert ; SmartScreen et Smart App Control font l'objet de constats, non d'échecs.
+
+### Machine de base
+
+- Windows à jour ; UAC active (`EnableLUA` 1, après correction d'un 0 relevé au premier contrôle) ; Smart App Control
+  en mode évaluation (`VerifiedAndReputablePolicyState` 2), inchangé pendant toute la recette ; WebView2
+  158.0.4370.61 ; Git, Python 3.13 et Node 22 ARM64 (installeurs signés, `Valid`) ; dépôt à `9221530` vérifié.
+
+### W1, installeur NSIS (recette nº 20, `9221530`)
+
+- Kit : recette nº 20 (run 47910276250), artefact `recette-windows-installeurs` d'empreinte égale au condensat calculé
+  par GitHub (`4015eec8…82cf2`) ; installeurs égaux aux `SHA256SUMS` du kit. Deux téléchargements par le navigateur
+  d'empreintes divergentes (cause non établie) : kit récupéré par l'API de GitHub.
+- W1-1 : SmartScreen (« éditeur inconnu »), exécution autorisée ; Smart App Control (évaluation) sans blocage.
+- W1-2 : installation par utilisateur sans invite UAC (une entrée `HKCU` 1.6.0-1 sous `AppData\Local\Fontshift`, un
+  processus) ; thème Lemon.
+- W1-3 : conversion réelle (WOFF, TTF, CSS). Réserve : le WOFF n'a pas été rouvert.
+- W1-4 : fermeture de la fenêtre et Fichier › Quitter pendant une conversion : dialogue, « Continuer la conversion »
+  par défaut, Entrée et Échap sans effet, fermeture confirmée. Réserve : l'absence d'écriture après la fermeture n'a
+  pas été mesurée.
+- W1-5 : fermeture sans conversion : Fontshift se ferme (comportement Windows inchangé par C6-16).
+- W1-6 : nouvel essai d'un téléchargement Google Fonts après une erreur réseau, sans redémarrage (C6-17). Méthode
+  adaptée : règle sortante temporaire du pare-feu sur `fontshift.exe` (les téléchargements passent par le greffon
+  HTTP natif), après un redémarrage de Windows survenu pendant la session (lien avec la coupure de la carte réseau non
+  établi).
+- W1-7 : partiel : menus actifs à la souris, raccourcis affichés mais inopérants ; Ctrl+A, C et V fonctionnent
+  (traités par la vue web). Défaut D-W1-7, corrigé (voir plus bas).
+- W1-8 : mise à jour réelle A → B, sans invite UAC : signature vérifiée, installation passive, fermeture de A, B
+  relancée sans débogage (une entrée `HKCU` 1.6.1-1, un processus, sans commutateur de recette) ; comportement
+  cohérent avec une relance par l'installeur, parent non identifiable (terminé au moment du relevé) ; filiation
+  détaillée acquise au lot 6B. Délai d'apparition de l'installeur perçu comme long, non chronométré.
+- W1-9 : compte standard : installation par utilisateur et lancement sans invite UAC, 1.6.0-1.
+- W1-10 : nettoyage : aucune autorité de recette, aucun processus.
+- Écarts : premiers journaux du serveur perdus au redémarrage de Windows, serveur relancé avec enregistrement de son
+  journal ; session étalée sur deux jours, autorité du jour encore valable.
+
+### W2, installeur MSI (même kit)
+
+- Compte standard non administrateur, non élevé, intégrité moyenne. MSI A et B égaux au kit, non signés,
+  `ALLUSERS=1`.
+- W2-1 : SmartScreen ; invite UAC demandant les identifiants d'un administrateur ; installation par machine (entrée
+  `HKLM` 1.6.0.1 de Windows Installer, `C:\Program Files\Fontshift\`).
+- W2-2 : lancement, conversion WOFF, 1.6.0-1. Constat non bloquant : deux processus au premier lancement, créés à
+  131 ms d'écart et tous deux lancés par l'Explorateur (double activation depuis le shell ; double-clic involontaire
+  seulement supposé) ; Fontshift n'a pas de verrou d'instance unique ; un seul processus après fermeture et
+  relance. Aucun chantier.
+- W2-3 : mise à jour réelle A → B : cible MSI choisie (`Fontshift-Windows.msi` servi), signature vérifiée, fermeture
+  de A, invite UAC à identifiants (attestée par l'opérateur, cohérente avec le résultat), une seule entrée `HKLM`
+  1.6.1.1 (nouveau code produit, celle de A retirée), B relancée par `msiexec.exe`, un processus, sans commutateur
+  de recette.
+- W2-4 : inventaire 1.5.5 : installeurs sans signature Authenticode ; MSI 1.5.5 de même UpgradeCode que 1.6.0 et
+  1.6.1 (`{929A6581-F200-51CC-A81A-67E53543DC8E}`), `ALLUSERS=1` ; empreintes conformes aux originaux de 6C.0. Le
+  chemin de mise à niveau MSI 1.5.5 → 1.6.0 est cohérent ; il n'a pas été exercé.
+- W2-5 : nettoyage : aucune autorité de recette, aucun processus. Écart : Ctrl+C sans effet sur le serveur dans Git
+  Bash ; journal enregistré et vérifié avant l'arrêt de Windows.
+
+### Correction D-W1-7 et validation ciblée
+
+- Cause : sous Windows, les raccourcis des menus passent par la boucle de messages de l'application ; la vue WebView2,
+  qui a le focus, garde les frappes, et le gestionnaire clavier de l'interface n'était actif que dans le navigateur.
+  Pas une régression : la 1.5.5 n'avait aucun raccourci.
+- Correction (`b14f19b` : `src/lib/platform.ts`, `src/MainWindow.svelte`, `src/lib/actions.svelte.ts`) : le
+  gestionnaire existant est aussi actif dans l'application sous Windows, où il prend en charge les raccourcis quand la
+  vue WebView2 a le focus ; macOS, Linux et navigateur inchangés ; aucun changement natif. Contrôles rapportés par
+  Claude, non rejoués par la revue indépendante : svelte-check sans erreur ni avertissement ; contrôle simulé de
+  l'interface (Chromium sans affichage, agents utilisateurs des trois systèmes, côté natif imité) : 19 sur 19, la
+  version précédente échouant sur les 4 contrôles de l'application sous Windows.
+- CI nº 39 réussie. Recette nº 21 (run 48281906568, `b14f19b`, `windows_nsis` seul) réussie : témoins 562 sur 562,
+  prévalidation Windows 16 sur 16, NSIS 28 sur 28 (0 échec, 0 partiel, 4 non couverts attendus : limites des
+  runners), clé de test supprimée et autorité retirée ; artefact `recette-windows-installeurs` de 43 656 116 octets
+  (`c0389e65…5da53`), égal au condensat de GitHub ; empreintes internes de A et B conformes (8 sur 8). Premier
+  téléchargement par le navigateur divergent, cause non établie.
+- Validation native ciblée (9 décembre, session jetable, NSIS A de la recette nº 21, clavier AZERTY), rapportée par
+  l'utilisateur : Ctrl+Entrée sans police, rien ne démarre ; avec une police TTF, conversion réussie ; Ctrl+O, fenêtre
+  de choix ; Ctrl+1 à 4, navigation ; Ctrl+virgule, Réglages, fenêtre existante réutilisée ; menus natifs conformes.
+  Aucun effet de double déclenchement signalé par l'opérateur, sans preuve instrumentée ni relevé individuel des
+  derniers contrôles ; touche Alt non vérifiée séparément. D-W1-7 résolu sur le périmètre éprouvé.
+
+### Non couverts, limites, décisions ouvertes
+
+- Non rejoués (acquis du lot 6B) : unicité de l'installation, filiation détaillée et preuve de relance par
+  l'observateur, journaux détaillés de Windows Installer, refus TLS sans autorité, artefact altéré refusé, préférences
+  relues après A → B.
+- Non couverts : compléments facultatifs (migration 1.5.5 NSIS, contraste élevé) ; invite UAC d'un administrateur
+  (consentement simple) ; Alt+F4 et la touche Alt ; points d'interface des lots 4B à 4E sous WebView2 au-delà des
+  contrôles ci-dessus.
+- Limites : x64 émulé, sans client x64 natif ; pas de Windows 10 (sur ARM, il n'émule que le x86) ; origine Internet
+  simulée par la marque `ZoneId=3`, l'expérience réelle du téléchargement étant à reconfirmer après publication.
+- R3 reste ouverte avant publication : installeurs sans signature Authenticode ; avertissement SmartScreen
+  (« éditeur inconnu ») constaté et contournable ; Smart App Control observé seulement en mode évaluation, sans
+  blocage : aucun comportement sous Smart App Control pleinement actif n'est démontré ; aide à prévoir sur la page de
+  téléchargement.
+
+Lot 6C.2 clos. Prochaine étape : 6C.3, Linux x86_64 émulé (Ubuntu Desktop et Fedora Workstation).
