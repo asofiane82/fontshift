@@ -1,6 +1,7 @@
 // Actions de l'application, partagées par la barre latérale, les écrans, les menus natifs et les raccourcis.
-// Un seul déclencheur par environnement : dans l'application, les raccourcis sont ceux des menus natifs ;
-// le gestionnaire clavier ci-dessous ne sert qu'au navigateur (développement de l'interface).
+// Un seul déclencheur par environnement : sous macOS et Linux, les raccourcis de l'application sont ceux des menus
+// natifs ; le gestionnaire clavier ci-dessous sert au navigateur (développement de l'interface) et à l'application
+// sous Windows, où la vue WebView2 garde les frappes et les raccourcis des menus ne se déclenchent pas (D-W1-7).
 import { tick } from 'svelte';
 import { ui, type Route } from './state/ui.svelte';
 import { session } from './state/session.svelte';
@@ -69,7 +70,8 @@ class Actions {
 
 export const actions = new Actions();
 
-/** Raccourcis de la fenêtre principale dans le navigateur (dans l'application, les menus natifs s'en chargent). */
+/** Raccourcis de la fenêtre principale dans le navigateur et dans l'application sous Windows (ailleurs, les menus
+ *  natifs s'en chargent). */
 export function browserShortcut(e: KeyboardEvent): Action | null {
   const mod = isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey;
   if (!mod || e.altKey || e.shiftKey || e.isComposing) return null;

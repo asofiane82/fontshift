@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 export const isMac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.userAgent);
+export const isWindows = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent);
 
 export const FONT_EXTENSIONS = ['ttf', 'otf', 'woff', 'woff2', 'ttc', 'otc', 'eot', 'pfb', 'pfa'];
 

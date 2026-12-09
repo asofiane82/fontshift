@@ -10,7 +10,7 @@
   import { updates } from './lib/state/updates.svelte';
   import { onMenuAction, onNativeDrop, setAppMenu, setMenuState } from './lib/platform';
   import { t } from './lib/i18n/index.svelte';
-  import { isMac, isTauri, setWindowTitle } from './lib/platform';
+  import { isMac, isTauri, isWindows, setWindowTitle } from './lib/platform';
   import { actions, browserShortcut, menuLabels } from './lib/actions.svelte';
 
   // Le moteur démarre dès l'ouverture : il est prêt quand les premières polices arrivent.
@@ -57,10 +57,11 @@
     return () => off();
   });
 
-  // Navigateur seulement : mêmes raccourcis au clavier. Dans l'application, ce sont ceux des menus natifs,
-  // ce qui évite tout double déclenchement.
+  // Raccourcis au clavier du navigateur et de l'application sous Windows. Sous macOS et Linux, l'application s'en
+  // remet aux menus natifs. Sous Windows, la vue WebView2 garde les frappes et les raccourcis des menus ne se
+  // déclenchent pas (D-W1-7) : ce gestionnaire les assure, et les frappes qu'il reçoit n'atteignent pas ces menus.
   $effect(() => {
-    if (isTauri) return;
+    if (isTauri && !isWindows) return;
     const onKey = (e: KeyboardEvent) => {
       const action = browserShortcut(e);
       if (!action) return;
