@@ -28,7 +28,9 @@ jobs:
             args: ''
             name: windows
           - platform: ubuntu-22.04
-            args: ''
+            # Publication Linux officielle : .deb et AppImage seulement (arbitrage O5, lot 6C.3). Le RPM reste fabriqué
+            # par la recette (recette.yml, R1-a) ; bundle.targets « all » de tauri.conf.json n'est pas modifié.
+            args: '--bundles deb,appimage'
             name: linux
     runs-on: ${{ matrix.platform }}
     steps:
@@ -105,7 +107,28 @@ jobs:
           releaseBody: 'Installeurs macOS, Windows et Linux.'
           releaseDraft: true
           prerelease: false
+          # Manifeste unique : celui de scripts/updater-manifest.mjs (job telechargements). Le latest.json que
+          # l'action déposerait dans le brouillon contiendrait une cible Linux générique (arbitrage O5, ajustement A1).
+          includeUpdaterJson: false
           args: ${{ matrix.args }} ${{ env.UPDATER_ARGS }}
+      # Arbitrage O5 (lot 6C.3) : aucun RPM ni signature de RPM dans la publication officielle 1.6.0. Garde après la
+      # compilation Linux, avant la collecte et l'envoi des artefacts ; une erreur d'inspection fait échouer la garde.
+      # Limite acceptée : l'action ci-dessus envoie ses installeurs au brouillon avant cette garde.
+      - name: Garde O5 (aucun RPM produit)
+        if: matrix.platform == 'ubuntu-22.04'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! trouves=$(find src-tauri/target -path '*/release/bundle/*' \( -iname '*.rpm' -o -iname '*.rpm.sig' \) -print); then
+            echo "::error::Garde O5 : inspection impossible ou incomplète de src-tauri/target, publication refusée."
+            exit 1
+          fi
+          if [ -n "$trouves" ]; then
+            echo "::error::Garde O5 : RPM exclu de la publication officielle (arbitrage O5) :"
+            printf '%s\n' "$trouves"
+            exit 1
+          fi
+          echo "Garde O5 : aucun RPM produit."
       # Les installeurs sont rassemblés à plat : l'archive téléchargée les contient directement,
       # sans l'arborescence de compilation (target/…/release/bundle/…).
       - name: Rassembler les installeurs
@@ -113,7 +136,7 @@ jobs:
         run: |
           mkdir -p livrables
           find src-tauri/target -path '*/release/bundle/*' -type f \( -name '*.dmg' -o -name '*.msi' -o -name '*-setup.exe' \
-            -o -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.app.tar.gz' -o -name '*.sig' \) -exec cp {} livrables/ \;
+            -o -name '*.deb' -o -name '*.AppImage' -o -name '*.app.tar.gz' -o -name '*.sig' \) -exec cp {} livrables/ \;
           ls -la livrables
       - name: Installeurs (artefacts de l'exécution)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -126,7 +149,7 @@ jobs:
   # (la page de téléchargement lit version.json pour afficher la version et les tailles).
   # Mises à jour automatiques (artefact « fontshift-mises-a-jour », arborescence de
   # https://fontshift.app/updates/) : <version>/<installeurs signés> puis latest.json.
-  # Lot complet exigé : toutes les cibles, toutes les signatures, notes de version trilingues
+  # Lot complet exigé : toutes les cibles officielles (9, sans RPM), toutes les signatures, notes de version trilingues
   # (notes-de-version/<version>.txt) ; sinon l'exécution échoue, rien n'est produit.
   # Publication (manuelle, voir MISES-A-JOUR.md) : <version>/ d'abord, latest.json en dernier.
   telechargements:
@@ -137,6 +160,21 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: artefacts
+      # Seconde garde O5 : artefacts de toutes les plateformes, avant l'assemblage des téléchargements et du manifeste.
+      - name: Garde O5 (aucun RPM dans les artefacts)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! trouves=$(find artefacts \( -iname '*.rpm' -o -iname '*.rpm.sig' \) -print); then
+            echo "::error::Garde O5 : inspection impossible ou incomplète des artefacts, publication refusée."
+            exit 1
+          fi
+          if [ -n "$trouves" ]; then
+            echo "::error::Garde O5 : RPM exclu de la publication officielle (arbitrage O5) :"
+            printf '%s\n' "$trouves"
+            exit 1
+          fi
+          echo "Garde O5 : aucun RPM dans les artefacts."
       - name: Noms fixes et version.json
         run: |
           set -e
@@ -160,7 +198,6 @@ jobs:
           copy fontshift-windows             '*.msi'         Fontshift-Windows.msi
           copy fontshift-linux               '*.AppImage'    Fontshift-Linux.AppImage
           copy fontshift-linux               '*.deb'         Fontshift-Linux.deb
-          copy fontshift-linux               '*.rpm'         Fontshift-Linux.rpm
           VERSION=$(node -p "require('./package.json').version")
           node -e '
             const fs = require("fs");

@@ -122,12 +122,15 @@ code nécessaire).
 - Clé de production : `keyid` et `verify` sur un artefact signé par une exécution « Publication » (commandes dans
   `MISES-A-JOUR.md`). Faits au lot 6C.0 sur les sept signatures des originaux 1.5.5 : toutes valides pour
   `A8FB709CA44EBE03` ; à renouveler sur les livrables 1.6.0 (lot 6E).
-- Mise à jour réelle à vérifier sur macOS Intel et un bureau Linux réel (`.deb`, `.rpm`), avec le protocole de
-  `MISES-A-JOUR.md` (Linux AppImage et macOS Apple Silicon : faits ; Windows NSIS et MSI : validés sur les runners au
-  lot 6B et sur Windows 11 client au lot 6C.2 ; Linux `.deb` validé sur les runners au lot 6B ; bureaux Linux en
-  machines virtuelles au lot 6C ;
-  macOS Intel et Linux `.rpm` ouverts, mise à jour complète non réalisable sur le runner Intel : limite à arbitrer en
-  6C.5).
+- Mise à jour réelle à vérifier sur macOS Intel, avec le protocole de `MISES-A-JOUR.md` (Linux AppImage et macOS
+  Apple Silicon : faits ; Windows NSIS et MSI : validés sur les runners au lot 6B et sur Windows 11 client au lot
+  6C.2 ; Linux `.deb` validé sur les runners au lot 6B puis sous Ubuntu émulé au lot 6C.3 (U1) ; AppImage sous
+  Fedora émulé au lot 6C.3 (F2) ; macOS Intel ouvert, mise à jour complète non réalisable sur le runner Intel : limite
+  à arbitrer en 6C.5).
+- Linux `.rpm` : mise à jour intégrée refusée sous Fedora 45 faute de signature OpenPGP (6C.3, F1, O-L5 en échec) ;
+  arbitrage O5 : non distribué en 1.6.0, distribution officielle reportée après la 1.6.0 si la demande le justifie ;
+  compilation et recette RPM conservées (R1-a). Publication adaptée (`OFFICIAL_TARGETS`, `--bundles deb,appimage`,
+  gardes O5) ; absence de RPM dans le brouillon de release et les téléchargements à vérifier au build officiel (6E).
 - `notes-de-version/1.6.0.txt` (FR, EN, ES) : rédaction des notes définitives reportée au lot 6 ; `latest.json` de la
   1.6.0 à publier avec elle.
 
@@ -187,10 +190,12 @@ Interface seule, sans modification du moteur :
     corrections C6-16 et C6-17.
   - 6C.2 : Windows 11 client en machine virtuelle ARM, binaires x64 émulés ; clos le 9 décembre 2026, correction
     D-W1-7.
-  - 6C.3 : Linux x86_64 émulé : Ubuntu Desktop (`.deb`, AppImage) et Fedora Workstation (`.rpm`).
+  - 6C.3 : Linux x86_64 émulé : Ubuntu Desktop (`.deb`, AppImage) et Fedora Workstation (`.rpm`, puis AppImage) ;
+    en cours : recettes U1, F1 et F2 faites, arbitrage O5 (Linux 1.6.0 : `.deb` et AppImage), adaptation de la
+    publication à valider avant la clôture.
   - 6C.4 : macOS Intel sur le runner `macos-15-intel` (workflow à autoriser, R2).
   - 6C.5 : bilan consolidé, limites arbitrées, décision d'entrée en 6D.
-  - Décisions ouvertes : R1 (kit `.rpm`), R2 (workflow `macos-15-intel`), R3 (distribution Windows non signée, avant
+  - Décisions : R1 (kit `.rpm`) résolue en R1-a ; ouvertes : R2 (workflow `macos-15-intel`), R3 (distribution Windows non signée, avant
     6F ; faits de 6C.2 : avertissement SmartScreen contournable, Smart App Control observé seulement en évaluation).
 - 6D : passage en 1.6.0, première version publique, et notes de version trilingues qui la présentent comme telle.
 - 6E : compilation officielle, signatures et notarisation.

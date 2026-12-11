@@ -114,7 +114,7 @@ langue dans la fenêtre Réglages et contrôle que la fenêtre principale suit. 
 ## Construire les installeurs
 
 ```bash
-npm run tauri build      # sur la machine cible : .dmg/.app (macOS), .msi/.exe (Windows), .deb/.rpm/.AppImage (Linux)
+npm run tauri build      # sur la machine cible : .dmg/.app (macOS), .msi/.exe (Windows), .deb/.rpm/.AppImage (Linux ; .rpm pour la recette interne, non distribué en 1.6.0)
 ```
 
 Avec GitHub : pousser une étiquette `v1.2.0` déclenche `.github/workflows/release.yml`, qui produit
@@ -134,8 +134,9 @@ clé de mise à jour, le lot `fontshift-mises-a-jour` (`updates/<version>/` et `
 le démarrage (et à la demande dans Réglages › À propos) ; si une version plus récente existe, une
 carte discrète s'affiche dans la barre latérale. L'application télécharge la mise à jour, vérifie
 sa signature et l'installe ; le redémarrage reste au choix de l'utilisateur (sous Windows,
-l'installeur ferme puis relance Fontshift). macOS, Windows (NSIS ou MSI) et Linux (AppImage,
-.deb et .rpm) sont pris en charge. Architecture, fabrication du manifeste, ordre de publication,
+l'installeur ferme puis relance Fontshift). macOS, Windows (NSIS ou MSI) et Linux (AppImage et
+.deb) sont pris en charge. Le .rpm n'est pas distribué en 1.6.0 : sous Fedora 45, rpm refuse la mise
+à jour d'un paquet sans signature OpenPGP. Architecture, fabrication du manifeste, ordre de publication,
 clé de signature et protocole de recette : `MISES-A-JOUR.md`.
 
 1. Clé de signature : secrets du dépôt `TAURI_SIGNING_PRIVATE_KEY` et

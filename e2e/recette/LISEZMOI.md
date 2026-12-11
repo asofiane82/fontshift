@@ -78,7 +78,7 @@ exécutés sur l'application installée, chacun **réussi**, **échoué**, **par
 
 | Fichier | Rôle |
 |---|---|
-| `preparer.py` | `--cle --formats deb,appimage` : clé de test, configurations A et B ; `--tls` : autorité et certificat. |
+| `preparer.py` | `--cle --formats deb,appimage,rpm` (workflow, R1-a) : clé de test, configurations A et B ; `--tls` : autorité et certificat. Le `.rpm` est un format de recette interne, non distribué en 1.6.0 (arbitrage O5). |
 | `compiler.sh` | Compilations de publication A puis B signées par la clé de test ; installeurs dans `builds/A` et `B` ; clé supprimée. |
 | `publier.py` | Lot de B sous les noms fixes, manifeste fabriqué puis validé (`--config`, `--targets`). |
 | `serveur_https.py` | Serveur `https://localhost:8443` du site de recette, journal des requêtes (`/_log`). |
@@ -113,6 +113,15 @@ Lot 6B.1 :
 - Les versions A et B de recette sont deux compilations de recette de la 1.6.0 : elles ne valent pas migration depuis
   la 1.5.5, version interne jamais publiée (contrôle ciblé de non-régression : fait sur macOS Apple Silicon au lot
   6C.1).
+
+Lot 6C.3 (bureaux Linux émulés, sessions manuelles avec le kit de la recette nº 22, détail dans `RECETTE.md`) :
+
+- U1, Ubuntu 24.04.5 : dialogue polkit réel et mise à jour `.deb` A → B réussis.
+- F1, Fedora 45 : installation du `.rpm` par `dnf` réussie (O-L4) ; mise à jour intégrée refusée par rpm faute de
+  signature OpenPGP (O-L5 en échec).
+- F2, Fedora 45 : AppImage, mise à jour A → B sans privilège réussie.
+- Arbitrage O5 : le `.rpm` reste compilé par ce banc (R1-a) et sa cible `linux-x86_64-rpm` reste admise par
+  `publier.py --cibles`, qui la transmet à `updater-manifest.mjs --targets` ; il n'est pas distribué en 1.6.0.
 
 Lot 6B.2 (Windows, déclarées « non couvert » dans chaque rapport) :
 - Dialogue du contrôle de compte d'utilisateur : sur le runner, UAC est actif (`EnableLUA` 1), mais le compte

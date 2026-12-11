@@ -46,11 +46,19 @@ aucune télémétrie, aucun service payant.
 |---|---|---|---|
 | macOS (Apple Silicon, Intel) | `.app.tar.gz` | installation aussitôt (application en cours intacte) | « Redémarrer maintenant » ou au prochain lancement |
 | Windows (x64) | installeur NSIS `.exe` (MSI pour une installation MSI) | attente : « Installer et redémarrer » | l'installeur (mode passif) ferme puis relance Fontshift |
-| Linux (x64) | AppImage ; `.deb`, `.rpm` | installation aussitôt ; `.deb`/`.rpm` : mot de passe administrateur (pkexec) | « Redémarrer maintenant » ou au prochain lancement |
+| Linux (x64) | AppImage ; `.deb` | installation aussitôt ; `.deb` : mot de passe administrateur (pkexec) | « Redémarrer maintenant » ou au prochain lancement |
 
 Chaque exécutable connaît son format d'installation (inscrit à la compilation) : le programme cherche
 `{os}-{arch}-{format}`, puis `{os}-{arch}`. Pas de cible Linux générique : une installation `.deb` ou `.rpm` ne se voit
 jamais proposer l'AppImage.
+
+**Formats Linux de la 1.6.0 (arbitrage O5, lot 6C.3)** : `.deb` et AppImage. Le `.rpm` n'est pas distribué : sous
+Fedora 45 (rpm 6.1, `%_pkgverify_level` = `all`), la mise à jour intégrée (`pkexec rpm -U`) refuse un paquet sans
+signature OpenPGP (contrôle O-L5 en échec) ; l'installation par `dnf` réussit (O-L4). Le `.rpm` reste compilé et testé
+en recette (`recette.yml`, R1-a) ; sa distribution officielle est reportée après la 1.6.0, si la demande le justifie.
+Le workflow de publication compile Linux avec `--bundles deb,appimage`, refuse tout RPM par deux gardes (après la
+compilation Linux, puis sur les artefacts) et ne dépose pas le manifeste secondaire de `tauri-action`
+(`includeUpdaterJson: false`) : le seul manifeste est celui de `updater-manifest.mjs`.
 
 ## Fabrication et validation du manifeste
 
@@ -65,10 +73,14 @@ node scripts/updater-manifest.mjs validate mises-a-jour/updates/latest.json
 ```
 
 - Versions de `package.json`, `Cargo.toml` et `tauri.conf.json` identiques.
-- Lot complet exigé : les dix cibles (macOS Apple Silicon et Intel, Windows NSIS et MSI, Linux AppImage, `.deb`,
-  `.rpm`), chaque installeur et sa signature. Une signature ou un installeur manquant, une signature d'une autre clé,
-  une version signée différente : la commande échoue et rien n'est écrit (jamais de lot partiel). `--targets` est
-  refusé hors recette.
+- Lot complet exigé : les neuf cibles officielles (`OFFICIAL_TARGETS` : macOS Apple Silicon et Intel avec leurs alias,
+  Windows NSIS avec son alias et MSI, Linux AppImage et `.deb`), soit six fichiers de mise à jour, chaque installeur et
+  sa signature. Une signature ou un installeur manquant, une signature d'une autre clé, une version signée
+  différente : la commande échoue et rien n'est écrit (jamais de lot partiel). `--targets` est refusé hors recette.
+- `.rpm` (`linux-x86_64-rpm`, `RECETTE_ONLY`) : admis seulement en recette (`--config --targets`) ; un manifeste
+  officiel qui le contient est refusé, comme toute cible Linux générique.
+- Dossier de téléchargement officiel : huit fichiers binaires (six installeurs ou exécutables distribués, deux
+  archives de mise à jour macOS) et `version.json`, à ne pas confondre avec les neuf clés et six fichiers du manifeste.
 - Notes de version obligatoires : `notes-de-version/<version>.txt`, trois sections dans cet ordre, chaque titre seul sur
   sa ligne, chacune suivie d'au moins une ligne de texte, rien avant le premier titre :
 
@@ -288,8 +300,12 @@ B relancée sans débogage :
 - non rejoués (acquis des runners Windows Server au lot 6B) : artefact altéré refusé, préférences relues après A → B ;
   limites : x64 émulé, sans client x64 natif ni Windows 10 ; installeurs non signés (R3).
 
-**Restent à réaliser** (même protocole) : macOS Intel (`.app.tar.gz` Intel), Linux `.deb` et `.rpm` (installation
-par pkexec, mot de passe administrateur, sur un bureau réel).
+**Linux sur bureaux émulés** (lot 6C.3, détail dans `RECETTE.md`) : `.deb` sous Ubuntu 24.04.5 (U1, mise à jour
+réelle A → B avec dialogue polkit : réussie) ; AppImage sous Fedora 45 (F2, sans privilège : réussie) ; `.rpm` sous
+Fedora 45 (F1 : installation `dnf` réussie, mise à jour intégrée refusée faute de signature OpenPGP, O-L5 en échec ;
+format non distribué en 1.6.0).
+
+**Reste à réaliser** (même protocole) : macOS Intel (`.app.tar.gz` Intel).
 
 ## Essais en compilation de développement
 

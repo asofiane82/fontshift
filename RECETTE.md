@@ -2081,3 +2081,68 @@ réussi, partiel, échoué, non couvert ; SmartScreen et Smart App Control font 
   téléchargement.
 
 Lot 6C.2 clos. Prochaine étape : 6C.3, Linux x86_64 émulé (Ubuntu Desktop et Fedora Workstation).
+
+## Lot 6C.3 : recette Linux sur bureaux émulés et arbitrage O5 (en cours)
+
+Linux x86_64 émulé sous UTM, sessions jetables, kit de la recette nº 22 sur `9d65382` ; autorité HTTPS de recette
+transmise par `SSL_CERT_FILE`, sans import dans le système. Lot ouvert jusqu'à la validation de l'adaptation de la
+publication.
+
+### R1-a et recette nº 22
+
+- R1 résolue en R1-a : le workflow de recette compile aussi le `.rpm` (`--formats deb,appimage,rpm`, `9d65382`) ;
+  CI nº 41 réussie.
+- Recette nº 22 (scénario `.deb` pkexec seul) : six installeurs de recette et leurs signatures compilés, RPM
+  compris ; confidentialité conforme. Verdict partiel conservé tel quel : 18 réussis, 0 échoué, 1 partiel, 1 non
+  couvert (journal de la voie pkexec absent malgré l'installation effective de B).
+
+### U1, Ubuntu Desktop 24.04.5 LTS (10 décembre 2026)
+
+- O-L1 : `.deb` A installé et lancé depuis GNOME ; conversion en WOFF2 et WOFF avec CSS ; AppImage A lancée.
+- O-L2 : mise à jour HTTPS réelle A → B, dialogue polkit avec authentification, `dpkg` exécuté en root par pkexec ;
+  version B, « Fontshift est à jour ».
+- O-L3 : interface WebKitGTK et icône ; raccourcis confirmés par l'opérateur.
+- Inventaire du `.deb` 1.5.5 fait. Réserves : lenteur de l'émulation, avertissements Mesa/libEGL/ZINK, raccourcis
+  numériques en AZERTY avec Maj, avertissement APT de permissions sans incidence.
+
+### F1, Fedora Workstation 45 (11 décembre 2026)
+
+- O-L4 réussi : installation de A par `dnf` (vérification OpenPGP ignorée par DNF pour un paquet local, configuration
+  par défaut), lancement, conversion en WOFF et WOFF2 avec CSS.
+- O-L5 **en échec** : rpm 6.1.0, `%_pkgverify_level` = `all` ; `pkexec rpm -U` (greffon de mise à jour), puis ses
+  replis, refusent B faute de signature OpenPGP ; signature Tauri Ed25519 de B valide ; A reste installée. Hypothèse
+  H-F1 confirmée, sans aucun affaiblissement de la politique RPM.
+- Inventaire du `.rpm` 1.5.5 fait.
+
+### F2, AppImage sous Fedora Workstation 45 (11 décembre 2026)
+
+- A lancée sans root ni paquet FUSE ajouté ; conversion en WOFF2 ; mise à jour HTTPS réelle A → B, fichier remplacé
+  sur place (SHA-256 et `cmp`), sans invite et avec redémarrage automatique (rapportés par l'opérateur) ; version B,
+  « Fontshift est à jour ». Réussie.
+
+### Arbitrage O5 et adaptation de la publication
+
+- Formats Linux officiels de la 1.6.0 : `.deb` et AppImage. Distribution officielle du `.rpm` reportée après la 1.6.0,
+  si la demande le justifie ; R1-a et la recette RPM interne sont conservés. O5 est un choix de distribution : il ne
+  corrige pas la mise à jour du `.rpm`, et O-L5 reste en échec.
+- `scripts/updater-manifest.mjs` : cibles officielles (`OFFICIAL_TARGETS`, neuf clés, six fichiers de mise à jour)
+  distinctes de la table complète (`TARGETS`, `.rpm` compris, admis en recette par `--config --targets`) ;
+  validation exhaustive, alias, signatures et absence de cible Linux générique inchangés.
+- `.github/workflows/release.yml` : compilation Linux `--bundles deb,appimage` ; collecte et téléchargements sans
+  `.rpm` ; deux gardes O5 (après la compilation Linux, puis sur les artefacts de toutes les plateformes), qui échouent
+  aussi sur une erreur d'inspection ; manifeste secondaire de `tauri-action` désactivé (`includeUpdaterJson: false`).
+  Dossier de téléchargement : huit fichiers binaires (six installeurs ou exécutables, deux archives de mise à jour
+  macOS) et `version.json`.
+- Tests ciblés hors dépôt, clés jetables : manifeste 25 sur 25 (lot officiel complet, lot incomplet, `.rpm` et cible
+  générique refusés, recette `.rpm` admise, gardes cryptographiques) ; gardes O5 18 sur 18 (absence acceptée ;
+  `.rpm`, signature de `.rpm` et erreur d'inspection refusés) ; actionlint, shellcheck.
+- À confirmer au build officiel (6E) : aucun `.rpm` dans le brouillon de release, les artefacts ni les
+  téléchargements ; manifeste de neuf clés validé dans l'exécution.
+
+### Non couverts, limites
+
+- Migration réelle 1.5.5 → 1.6.0 non exécutée (1.5.5 jamais publiée) ; compte non administrateur reporté après la
+  1.6.0.
+- Voie sudo DEB couverte par la recette nº18 sur runner (19/19) ; contrôles sudo et zenity natifs sous Ubuntu non
+  exécutés et reportés conformément à C6-40.
+- Résultats établis sur Ubuntu 24.04.5 et Fedora 45 émulés, sans extrapolation aux autres distributions.

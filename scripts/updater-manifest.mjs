@@ -11,7 +11,7 @@
 //   node scripts/updater-manifest.mjs keyid [<fichier .sig | fichier .pub | clé en base64>]
 //
 // Publication officielle (sans --config) : versions de package.json, Cargo.toml et tauri.conf.json identiques, toutes
-// les cibles de TARGETS présentes avec leur installeur et sa signature, notes de version trilingues obligatoires ;
+// les cibles de OFFICIAL_TARGETS présentes avec leur installeur et sa signature, notes de version trilingues obligatoires ;
 // sinon rien n'est écrit et la commande échoue. Le dossier --publish reproduit le dossier de l'adresse du manifeste
 // (https://fontshift.app/updates/) : <dossier>/<version>/<installeurs> puis <dossier>/latest.json.
 // Adresse des fichiers : https://fontshift.app/updates/<version>/<nom fixe de l'installeur>.
@@ -45,6 +45,11 @@ export const TARGETS = [
   ['linux-x86_64-rpm', 'Fontshift-Linux.rpm'],
 ];
 const FILE = new Map(TARGETS);
+// Cibles de recette interne seulement : jamais exigées ni admises dans une publication officielle. RPM : distribution
+// officielle reportée après la 1.6.0 (arbitrage O5, lot 6C.3) ; compilation et recette conservées (--config --targets).
+export const RECETTE_ONLY = new Set(['linux-x86_64-rpm']);
+/** Cibles d'une publication officielle : 9 clés, 6 fichiers de mise à jour distincts. */
+export const OFFICIAL_TARGETS = TARGETS.filter(([t]) => !RECETTE_ONLY.has(t));
 const SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 /** Notes de version : trois sections, dans cet ordre, chacune sous son titre seul sur sa ligne. */
@@ -112,9 +117,9 @@ export function settings(configPath) {
 export const baseFor = (endpoint, version) => new URL(`${encodeURIComponent(version)}/`, new URL('.', endpoint)).href;
 export const urlFor = (endpoint, version, target) => new URL(encodeURIComponent(FILE.get(target)), baseFor(endpoint, version)).href;
 
-/** Cibles exigées : toutes en publication ; en recette, la liste explicite de --targets (toutes sinon). */
+/** Cibles exigées : les cibles officielles en publication ; en recette, la liste explicite de --targets (toutes sinon). */
 function requiredTargets(mode, list) {
-  if (!list) return { targets: TARGETS.map(([t]) => t), problems: [] };
+  if (!list) return { targets: (mode === 'recette' ? TARGETS : OFFICIAL_TARGETS).map(([t]) => t), problems: [] };
   if (mode !== 'recette') return { targets: [], problems: ['--targets n’est admis qu’en recette (--config) : une publication officielle couvre toutes les cibles'] };
   const targets = String(list).split(',').map((t) => t.trim()).filter(Boolean);
   const unknown = targets.filter((t) => !FILE.has(t));
