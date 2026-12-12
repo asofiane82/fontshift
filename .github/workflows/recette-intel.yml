@@ -1,0 +1,688 @@
+name: Recette Intel
+
+# Lot 6C.4 / R2 : contrôles I-1, I-2 et I-4 d'un artefact macOS Intel existant, sur le runner x86_64 macos-15-intel.
+# Par défaut : originaux 1.5.5 de la Publication nº 17. Ils qualifient le pipeline Intel tel qu'il a produit la 1.5.5
+# et ne valident pas la 1.6.0 (I-1 à I-5 sur les artefacts officiels 1.6.0 : lot 6E ; I-3 et I-5 non implémentés ici).
+# - Lancement manuel seulement. Aucune compilation, aucun secret, aucun checkout, aucune écriture dans le dépôt.
+#   Seul le GITHUB_TOKEN automatique, en lecture des artefacts (actions: read), est utilisé, à la seule étape I-1.
+# - Paramètres transmis par variables d'environnement et validés avant tout usage ; jamais interpolés dans le code.
+# - I-1 (bloquant) : métadonnées, taille, SHA-256 et CRC du zip brut original, liste exacte ; rien n'est extrait avant.
+# - Lancement (I-2) interdit si I-1, l'installation ou l'architecture, codesign ou stapler échouent, ou si Gatekeeper
+#   refuse explicitement l'application ; un refus n'est jamais déclassé en non concluant. Gatekeeper inactif sur le
+#   runner : I-4 non concluant, lancement permis, sécurité inchangée.
+# - Processus attribué par son PID, son heure de création et le chemin exact de l'exécutable installé, suivis pendant
+#   au moins 30 s (7 relevés) ; une erreur d'inspection n'est jamais comptée comme une absence.
+# - Données brutes isolées dans $RUNNER_TEMP/r2-brut, jamais affichées ni déposées. Preuves publiques (artefact lisible
+#   par tout utilisateur connecté) : liste explicite de fichiers, identité Developer ID masquée, dépôt seulement si le
+#   contrôle de confidentialité réussit, y compris après un échec fonctionnel.
+# - Non validés : interface, conversion, mise à jour, préférences, Gatekeeper d'un premier lancement réel (fichiers
+#   obtenus par l'API, sans attribut de quarantaine).
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Exécution « Publication » source (identifiant numérique)'
+        type: string
+        required: true
+        default: '45609451738'
+      artefact_id:
+        description: 'Artefact macOS Intel (identifiant numérique)'
+        type: string
+        required: true
+        default: '15018434994'
+      nom:
+        description: "Nom attendu de l'artefact"
+        type: string
+        required: true
+        default: 'fontshift-macos-intel'
+      taille:
+        description: 'Taille attendue du zip, en octets'
+        type: string
+        required: true
+        default: '23016834'
+      sha256:
+        description: 'SHA-256 attendu du zip'
+        type: string
+        required: true
+        default: '3f0cbc97b71ddbb44c1d6398414105f35f6449a2fdcfac81c4621ec24841d9c9'
+      version:
+        description: "Version de l'image (nom attendu Fontshift_<version>_x64.dmg)"
+        type: string
+        required: true
+        default: '1.5.5'
+
+permissions: {}
+
+concurrency:
+  group: recette-intel
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  intel:
+    name: macOS Intel x86_64 (I-1, I-2, I-4)
+    runs-on: macos-15-intel
+    timeout-minutes: 20
+    permissions:
+      actions: read
+    env:
+      P_RUN_ID: ${{ inputs.run_id }}
+      P_ARTEFACT_ID: ${{ inputs.artefact_id }}
+      P_NOM: ${{ inputs.nom }}
+      P_TAILLE: ${{ inputs.taille }}
+      P_SHA256: ${{ inputs.sha256 }}
+      P_VERSION: ${{ inputs.version }}
+    steps:
+      - name: Paramètres et dossiers
+        id: prep
+        run: |
+          set -euo pipefail
+          # Valeurs refusées jamais affichées.
+          entier='^[1-9][0-9]{0,19}$'
+          [[ $P_RUN_ID =~ $entier ]] || { echo "::error::Paramètre run_id invalide."; exit 1; }
+          [[ $P_ARTEFACT_ID =~ $entier ]] || { echo "::error::Paramètre artefact_id invalide."; exit 1; }
+          [[ $P_TAILLE =~ $entier ]] || { echo "::error::Paramètre taille invalide."; exit 1; }
+          [[ $P_SHA256 =~ ^[0-9a-f]{64}$ ]] || { echo "::error::Paramètre sha256 invalide."; exit 1; }
+          [[ $P_NOM =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$ ]] || { echo "::error::Paramètre nom invalide."; exit 1; }
+          [[ $P_VERSION =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}(-[0-9A-Za-z][0-9A-Za-z.]{0,30})?$ ]] \
+            || { echo "::error::Paramètre version invalide."; exit 1; }
+          BRUT="$RUNNER_TEMP/r2-brut"
+          rm -rf "$BRUT"
+          mkdir -m 700 "$BRUT"
+          {
+            echo "BRUT=$BRUT"
+            echo "PREUVES=$RUNNER_TEMP/preuves-r2-intel"
+            echo "CIBLE=/Applications/Fontshift.app"
+            echo "RAPPORTS_UTILISATEUR=$HOME/Library/Logs/DiagnosticReports"
+            echo "RAPPORTS_SYSTEME=/Library/Logs/DiagnosticReports"
+          } >> "$GITHUB_ENV"
+          printf 'run_id\t%s\nartefact_id\t%s\nnom\t%s\ntaille\t%s\nsha256\t%s\nversion\t%s\n' \
+            "$P_RUN_ID" "$P_ARTEFACT_ID" "$P_NOM" "$P_TAILLE" "$P_SHA256" "$P_VERSION" > "$BRUT/parametres.tsv"
+          echo "Paramètres valides : exécution $P_RUN_ID, artefact $P_ARTEFACT_ID ($P_NOM), version $P_VERSION."
+
+      - name: E0 — environnement x86_64 natif
+        id: e0
+        run: |
+          set -euo pipefail
+          f="$BRUT/environnement.txt"
+          # D4 : diagnostics des outils dans les seules données brutes ; journal limité à des messages maîtrisés.
+          m=$(uname -m 2>> "$BRUT/e0.err")
+          # -i : une clé inexistante (machine Intel) ne donne rien ; toute autre erreur arrête l'étape.
+          trad=$(sysctl -in sysctl.proc_translated 2>> "$BRUT/e0.err")
+          arm=$(sysctl -in hw.optional.arm64 2>> "$BRUT/e0.err")
+          if statut=$(spctl --status 2>&1); then :; else statut="erreur ($?)"; fi
+          case "$statut" in
+            'assessments enabled') gk=active ;;
+            'assessments disabled') gk=inactive ;;
+            *) gk=inconnu ;;
+          esac
+          {
+            echo "uname -m : $m"
+            echo "sysctl.proc_translated : ${trad:-absent}"
+            echo "hw.optional.arm64 : ${arm:-absent}"
+            echo "processeur : $(sysctl -n machdep.cpu.brand_string 2>&1 || echo illisible)"
+            sw_vers 2>&1 || echo "sw_vers illisible"
+            echo "ImageOS : ${ImageOS:-inconnu}"
+            echo "ImageVersion : ${ImageVersion:-inconnu}"
+            echo "xcrun : $(xcrun --version 2>&1 || echo illisible)"
+            echo "spctl --status : $statut ($gk)"
+          } > "$f"
+          echo "gatekeeper=$gk" >> "$GITHUB_OUTPUT"
+          if [ "$m" = x86_64 ] && [ "${trad:-0}" = 0 ] && [ "${arm:-0}" = 0 ]; then
+            printf 'E0\tRÉUSSI\tx86_64 natif, Gatekeeper %s\n' "$gk" >> "$BRUT/verdict.tsv"
+            echo "ok=oui" >> "$GITHUB_OUTPUT"
+            echo "E0 : RÉUSSI (x86_64 natif ; Gatekeeper $gk)"
+          else
+            printf 'E0\tÉCHOUÉ\tenvironnement non x86_64 natif (détail dans environnement.txt)\n' >> "$BRUT/verdict.tsv"
+            echo "ok=non" >> "$GITHUB_OUTPUT"
+            echo "::error::E0 : environnement non x86_64 natif ; aucun contrôle exécuté."
+          fi
+
+      - name: I-1 — intégrité du zip brut (avant toute extraction)
+        id: i1
+        if: steps.e0.outputs.ok == 'oui'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          c="$BRUT/controles-i1.tsv"
+          : > "$c"
+          fin() {
+            printf 'I-1\t%s\t%s\n' "$1" "$2" >> "$BRUT/verdict.tsv"
+            echo "ok=$3" >> "$GITHUB_OUTPUT"
+            echo "I-1 : $1 ($2)"
+            exit 0
+          }
+          echec() { fin ÉCHOUÉ "$1" non; }
+          api="repos/$GITHUB_REPOSITORY/actions/artifacts/$P_ARTEFACT_ID"
+          # Sorties d'erreur de gh (adresses comprises) conservées dans les seules données brutes.
+          if ! gh api "$api" --jq '[(.id|tostring), .name, (.size_in_bytes|tostring), .digest, (.expired|tostring),
+              (.workflow_run.id|tostring), .workflow_run.head_sha, .created_at, .expires_at] | @tsv' \
+              > "$BRUT/artefact-api.tsv" 2> "$BRUT/artefact-api.err"; then
+            echec "métadonnées illisibles (artefact introuvable ou accès refusé)"
+          fi
+          IFS=$'\t' read -r a_id a_nom a_taille a_digest a_expire a_run _ < "$BRUT/artefact-api.tsv" \
+            || echec "métadonnées incomplètes"
+          printf 'métadonnées\tid %s\tnom %s\ttaille %s\tdigest %s\texpiré %s\texécution %s\n' \
+            "$a_id" "$a_nom" "$a_taille" "$a_digest" "$a_expire" "$a_run" >> "$c"
+          [ "$a_id" = "$P_ARTEFACT_ID" ] || echec "identifiant d'artefact différent"
+          [ "$a_nom" = "$P_NOM" ] || echec "nom d'artefact différent"
+          [ "$a_expire" = false ] || echec "artefact expiré ou état inconnu"
+          [ "$a_taille" = "$P_TAILLE" ] || echec "taille annoncée différente"
+          [ "$a_digest" = "sha256:$P_SHA256" ] || echec "empreinte annoncée différente"
+          [ "$a_run" = "$P_RUN_ID" ] || echec "exécution source différente"
+          z="$BRUT/artefact.zip"
+          if ! gh api "$api/zip" > "$z" 2> "$BRUT/telechargement.err"; then
+            echec "téléchargement en échec (détail dans les données brutes, non publiées)"
+          fi
+          t=$(wc -c < "$z" 2>> "$BRUT/i1.err" | tr -d ' ')
+          h=$(shasum -a 256 "$z" 2>> "$BRUT/i1.err" | cut -c1-64)
+          printf 'zip\ttaille %s\tsha256 %s\n' "$t" "$h" >> "$c"
+          [ "$t" = "$P_TAILLE" ] || echec "taille différente de la valeur attendue (détail dans controles-i1.tsv)"
+          [ "$h" = "$P_SHA256" ] || echec "SHA-256 différent"
+          if unzip -tq "$z" > "$BRUT/crc.txt" 2>&1; then echo $'CRC\tconforme' >> "$c"; else echec "CRC non conforme"; fi
+          unzip -Z1 "$z" > "$BRUT/liste-zip.txt" 2> "$BRUT/liste-zip.err" || echec "liste du zip illisible"
+          printf '%s\n' Fontshift.app.tar.gz Fontshift.app.tar.gz.sig "Fontshift_${P_VERSION}_x64.dmg" \
+            | LC_ALL=C sort > "$BRUT/liste-attendue.txt"
+          LC_ALL=C sort "$BRUT/liste-zip.txt" > "$BRUT/liste-zip-triee.txt"
+          cmp -s "$BRUT/liste-zip-triee.txt" "$BRUT/liste-attendue.txt" \
+            || echec "contenu différent des trois fichiers attendus"
+          echo $'liste\tconforme (3 fichiers attendus, chemins sûrs)' >> "$c"
+          fin RÉUSSI "métadonnées, taille, SHA-256, CRC et liste exacte conformes" oui
+
+      - name: I-2a — installation et architecture
+        id: i2a
+        if: steps.i1.outputs.ok == 'oui'
+        run: |
+          set -euo pipefail
+          f="$BRUT/i2a-installation.txt"
+          : > "$f"
+          m="$BRUT/montage"
+          monte=non
+          # shellcheck disable=SC2329 # appelée par trap
+          demonter() {
+            if [ "$monte" = oui ]; then
+              if hdiutil detach "$m" >> "$f" 2>&1; then echo "démontage : réussi" >> "$f"; else echo "démontage : échec" >> "$f"; fi
+            fi
+          }
+          trap demonter EXIT
+          fin() {
+            printf 'I-2a\t%s\t%s\n' "$1" "$2" >> "$BRUT/verdict.tsv"
+            { echo "installe=$3"; echo "ok=$4"; } >> "$GITHUB_OUTPUT"
+            echo "I-2a : $1 ($2)"
+            exit 0
+          }
+          dmg="Fontshift_${P_VERSION}_x64.dmg"
+          x="$BRUT/extrait"
+          mkdir -m 700 "$x" "$m"
+          unzip -q "$BRUT/artefact.zip" "$dmg" -d "$x" >> "$f" 2>&1 || fin ÉCHOUÉ "extraction de l'image impossible" non non
+          if hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$m" "$x/$dmg" < /dev/null >> "$f" 2>&1; then
+            monte=oui
+          else
+            fin ÉCHOUÉ "montage de l'image impossible" non non
+          fi
+          if ! apps=$(find "$m" -mindepth 1 -maxdepth 1 -name '*.app' -type d 2>> "$f"); then
+            fin ÉCHOUÉ "inspection du volume impossible" non non
+          fi
+          [ "$apps" = "$m/Fontshift.app" ] || fin ÉCHOUÉ "racine de l'image : Fontshift.app seule attendue" non non
+          if [ -e "$CIBLE" ] || [ -L "$CIBLE" ]; then fin ÉCHOUÉ "$CIBLE existe déjà sur le runner" non non; fi
+          ditto "$apps" "$CIBLE" >> "$f" 2>&1 || fin ÉCHOUÉ "copie dans /Applications impossible" non non
+          echo "copie : $CIBLE" >> "$f"
+          info="$CIBLE/Contents/Info.plist"
+          exe=$(plutil -extract CFBundleExecutable raw -o - "$info" 2>> "$f") || fin ÉCHOUÉ "Info.plist illisible" oui non
+          [[ $exe =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] || fin ÉCHOUÉ "nom d'exécutable inattendu" oui non
+          bin="$CIBLE/Contents/MacOS/$exe"
+          if [ ! -f "$bin" ] || [ -L "$bin" ]; then fin ÉCHOUÉ "exécutable principal absent" oui non; fi
+          archs=$(lipo -archs "$bin" 2>> "$f") || fin ÉCHOUÉ "lipo en échec" oui non
+          echo "lipo -archs : $archs" >> "$f"
+          for k in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion; do
+            echo "$k : $(plutil -extract "$k" raw -o - "$info" 2>/dev/null || echo illisible)" >> "$f"
+          done
+          if noms=$(xattr "$CIBLE" 2>> "$f"); then
+            if printf '%s\n' "$noms" | grep -qx com.apple.quarantine; then q=présent; else q=absent; fi
+          else
+            q=illisible
+          fi
+          echo "attribut de quarantaine : $q" >> "$f"
+          echo "EXECUTABLE=$exe" >> "$GITHUB_ENV"
+          [ "$archs" = x86_64 ] || fin ÉCHOUÉ "architecture autre que x86_64 seule (détail dans i2a-installation.txt)" oui non
+          fin RÉUSSI "image montée, Fontshift.app copiée, exécutable x86_64 seul" oui oui
+
+      - name: I-4 — signature et notarisation (copie installée)
+        id: i4
+        if: steps.i2a.outputs.installe == 'oui'
+        env:
+          GATEKEEPER: ${{ steps.e0.outputs.gatekeeper }}
+        run: |
+          set -euo pipefail
+          g="$BRUT/i4"
+          mkdir -m 700 "$g"
+          # Sorties brutes seulement (l'identité Developer ID y figure) : jamais affichées ici.
+          if codesign --verify --deep --strict --verbose=2 "$CIBLE" > "$g/codesign.txt" 2>&1; then cs=0; else cs=$?; fi
+          if spctl -a -t exec -vv "$CIBLE" > "$g/spctl.txt" 2>&1; then sp=0; else sp=$?; fi
+          if xcrun stapler validate "$CIBLE" > "$g/stapler.txt" 2>&1; then st=0; else st=$?; fi
+          codesign -dv --verbose=4 "$CIBLE" > "$g/codesign-details.txt" 2>&1 || true
+          # D1 : présence d'une ligne de la réponse de spctl (oui, non ; erreur si la lecture échoue).
+          lire() {
+            local r
+            if grep -Eq -- "$1" "$g/spctl.txt" 2>> "$g/lecture.err"; then echo oui; else
+              r=$?
+              if [ "$r" -eq 1 ]; then echo non; else echo erreur; fi
+            fi
+          }
+          refuse=$(lire '(^|: )rejected$')
+          accepte=$(lire ': accepted$')
+          notarise=$(lire '^source=Notarized Developer ID$')
+          avec_source=$(lire '^source=')
+          derogation=$(lire '^override=security disabled$')
+          # D1 : un refus explicite reste un échec, quel que soit l'état de Gatekeeper ; désactivation constatée = état
+          # « inactive » ou dérogation « override=security disabled » ; sans acceptation explicite hors désactivation
+          # constatée, ou réponse illisible : lancement interdit. Aucune configuration de Gatekeeper n'est modifiée.
+          if [ "$sp" -ne 0 ] || [ "$refuse" = oui ]; then
+            spv=refus
+          elif [ "$refuse" = erreur ] || [ "$accepte" = erreur ] || [ "$notarise" = erreur ] || [ "$avec_source" = erreur ] \
+              || [ "$derogation" = erreur ]; then
+            spv=illisible
+          elif [ "$GATEKEEPER" = inactive ] || [ "$derogation" = oui ]; then
+            spv=desactive
+          elif [ "$accepte" = oui ] && [ "$notarise" = oui ]; then
+            if [ "$GATEKEEPER" = active ]; then spv=conforme; else spv=etat_inconnu; fi
+          elif [ "$accepte" = oui ] && [ "$avec_source" = oui ]; then
+            spv=non_conforme
+          elif [ "$accepte" = oui ]; then
+            spv=source_absente
+          else
+            spv=ambigu
+          fi
+          case "$spv" in
+            conforme) sl="acceptée, source notarisée" ;;
+            non_conforme) sl="acceptée, source non notarisée" ;;
+            source_absente) sl="acceptée, source absente" ;;
+            etat_inconnu) sl="acceptée, source notarisée, état de Gatekeeper inconnu" ;;
+            desactive) sl="désactivation constatée" ;;
+            refus) sl="refus explicite" ;;
+            ambigu) sl="réponse sans acceptation explicite" ;;
+            *) sl="réponse illisible" ;;
+          esac
+          if [ "$cs" -ne 0 ] || [ "$st" -ne 0 ] || [ "$spv" = refus ] || [ "$spv" = non_conforme ]; then
+            v=ÉCHOUÉ
+          elif [ "$spv" = conforme ]; then
+            v=RÉUSSI
+          else
+            v="NON CONCLUANT"
+          fi
+          case "$spv" in
+            conforme | non_conforme | source_absente | etat_inconnu | desactive) l=autorise ;;
+            *) l=interdit ;;
+          esac
+          if [ "$cs" -ne 0 ] || [ "$st" -ne 0 ]; then l=interdit; fi
+          # D4 : motif public maîtrisé (aucune valeur brute des outils).
+          if [ "$cs" -eq 0 ]; then csl=conforme; else csl=échec; fi
+          if [ "$st" -eq 0 ]; then stl=conforme; else stl=échec; fi
+          motif="codesign $csl, stapler $stl, spctl : $sl, Gatekeeper $GATEKEEPER ; lancement $l"
+          printf 'I-4\t%s\t%s\n' "$v" "$motif" >> "$BRUT/verdict.tsv"
+          echo "lancement=$l" >> "$GITHUB_OUTPUT"
+          echo "I-4 : $v ($motif)"
+
+      - name: I-2b — lancement et processus vivant 30 s
+        id: i2b
+        if: steps.i2a.outputs.ok == 'oui' && steps.i4.outputs.lancement == 'autorise'
+        run: |
+          set -euo pipefail
+          f="$BRUT/i2b-lancement.tsv"
+          journal="$BRUT/i2b-journal.txt"
+          : > "$journal"
+          attendu="$CIBLE/Contents/MacOS/$EXECUTABLE"
+          # D2 : PID éligible à l'arrêt seulement après validation de son chemin exact et de son heure de création.
+          pid=''; debut0=''; chemin0=''
+          fin() {
+            printf 'I-2b\t%s\t%s\n' "$1" "$2" >> "$BRUT/verdict.tsv"
+            echo "I-2b : $1 ($2)"
+            exit 0
+          }
+          # D3 : champ ps d'un PID. 0 = valeur non vide ; 1 = absent (code 1, ni sortie ni diagnostic) ; 2 = inspection
+          # impossible (autre code, diagnostic, ou valeur vide : une identité incomplète est refusée).
+          champ() {
+            local val rc
+            if val=$(ps -p "$1" -o "$2=" 2> "$BRUT/ps.err"); then rc=0; else rc=$?; fi
+            val="${val#"${val%%[![:space:]]*}"}"
+            val="${val%"${val##*[![:space:]]}"}"
+            if [ "$rc" -eq 0 ] && [ -n "$val" ] && [ ! -s "$BRUT/ps.err" ]; then printf '%s' "$val"; return 0; fi
+            if [ "$rc" -eq 1 ] && [ -z "$val" ] && [ ! -s "$BRUT/ps.err" ]; then return 1; fi
+            { echo "ps -p $1 -o $2= : code $rc"; cat "$BRUT/ps.err"; } >> "$journal"
+            return 2
+          }
+          # D3 : un zombie n'est pas vivant. 0 = vivant ; 1 = absent ou zombie ; 2 = inspection impossible.
+          vivant() {
+            local s rc
+            if s=$(champ "$1" stat); then :; else rc=$?; return "$rc"; fi
+            case "$s" in
+              Z*) echo "PID $1 : zombie" >> "$journal"; return 1 ;;
+              *) return 0 ;;
+            esac
+          }
+          # Identité « création|chemin » d'un PID vivant, complète ou refusée (mêmes codes que vivant).
+          identite() {
+            local d c rc
+            if vivant "$1"; then :; else rc=$?; return "$rc"; fi
+            if d=$(champ "$1" lstart); then :; else rc=$?; return "$rc"; fi
+            if c=$(champ "$1" comm); then :; else rc=$?; return "$rc"; fi
+            printf '%s|%s' "$d" "$c"
+          }
+          # D3 : processus vivants nommés comme l'exécutable (liste dans VIVANTS). 0 = au moins un ; 1 = aucun ;
+          # 2 = inspection impossible : code de pgrep autre que 0 ou 1, diagnostic (même avec le code 1) ou sortie
+          # incohérente.
+          chercher() {
+            local liste rc p
+            VIVANTS=''
+            if liste=$(pgrep -x "$EXECUTABLE" 2> "$BRUT/pgrep.err"); then rc=0; else rc=$?; fi
+            if [ -s "$BRUT/pgrep.err" ] || { [ "$rc" -ne 0 ] && [ "$rc" -ne 1 ]; } \
+                || { [ "$rc" -eq 1 ] && [ -n "$liste" ]; } || { [ "$rc" -eq 0 ] && [ -z "$liste" ]; }; then
+              { echo "pgrep : code $rc"; cat "$BRUT/pgrep.err"; } >> "$journal"
+              return 2
+            fi
+            [ "$rc" -eq 0 ] || return 1
+            while IFS= read -r p; do
+              [[ $p =~ ^[0-9]+$ ]] || return 2
+              if vivant "$p"; then VIVANTS="${VIVANTS:+$VIVANTS }$p"; else rc=$?; [ "$rc" -eq 1 ] || return 2; fi
+            done <<< "$liste"
+            if [ -n "$VIVANTS" ]; then return 0; fi
+            return 1
+          }
+          # D2 : signal envoyé seulement si l'identité validée est reconfirmée juste avant ; sinon aucun signal.
+          # shellcheck disable=SC2329 # appelée par arreter (trap)
+          confirme() {
+            local i
+            [ -n "$pid" ] || return 1
+            i=$(identite "$pid") || return 1
+            [ "$i" = "$debut0|$chemin0" ]
+          }
+          # shellcheck disable=SC2329 # appelée par trap
+          arreter() {
+            [ -n "$pid" ] || return 0
+            if ! confirme; then
+              echo "arrêt : aucun signal (processus disparu, identité changée ou illisible)" >> "$journal"
+              return 0
+            fi
+            kill -TERM "$pid" 2>/dev/null || { echo "arrêt : TERM non délivré" >> "$journal"; return 0; }
+            for _ in 1 2 3 4 5 6 7 8 9 10; do
+              if ! confirme; then
+                echo "arrêt : terminé après TERM, ou identité non confirmée (aucun autre signal)" >> "$journal"
+                return 0
+              fi
+              sleep 1
+            done
+            if confirme; then
+              kill -KILL "$pid" 2>/dev/null || true
+              echo "arrêt : KILL après 10 s, identité reconfirmée" >> "$journal"
+            else
+              echo "arrêt : identité non confirmée, aucun KILL" >> "$journal"
+            fi
+          }
+          trap arreter EXIT
+          # D3 : dossier de rapports réellement absent (absent de la liste de son dossier parent lisible) distingué d'un
+          # dossier inaccessible ; 0 = inventaire complet, 1 = inspection impossible.
+          rapports() {
+            local d parent base noms rc
+            : > "$1"
+            for d in "$RAPPORTS_UTILISATEUR" "$RAPPORTS_SYSTEME"; do
+              if [ -d "$d" ] && [ ! -L "$d" ]; then
+                find "$d" -type f -print >> "$1" 2>> "$journal" || return 1
+              elif [ -e "$d" ] || [ -L "$d" ]; then
+                echo "rapports : $d n'est pas un dossier ordinaire" >> "$journal"
+                return 1
+              else
+                parent=$(dirname "$d"); base=$(basename "$d")
+                if ! noms=$(ls -A "$parent" 2>> "$journal"); then
+                  echo "rapports : dossier parent de $d inaccessible" >> "$journal"
+                  return 1
+                fi
+                if printf '%s\n' "$noms" | grep -xF -- "$base" > /dev/null; then
+                  echo "rapports : $d listé mais inaccessible" >> "$journal"
+                  return 1
+                else
+                  rc=$?
+                  [ "$rc" -eq 1 ] || return 1
+                fi
+                echo "rapports : $d réellement absent" >> "$journal"
+              fi
+            done
+            LC_ALL=C sort -o "$1" "$1"
+          }
+          # A2 : aucun processus vivant du même nom avant le lancement.
+          if chercher; then
+            fin "NON CONCLUANT" "processus de l'application déjà présent avant le lancement"
+          else
+            rc=$?
+            [ "$rc" -eq 1 ] || fin "NON CONCLUANT" "inspection des processus impossible avant le lancement"
+          fi
+          rapports "$BRUT/plantages-avant.txt" \
+            || fin "NON CONCLUANT" "inspection des rapports de plantage impossible avant le lancement"
+          open "$CIBLE" >> "$journal" 2>&1 || fin ÉCHOUÉ "lancement refusé par open"
+          VIVANTS=''
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            if chercher; then break; else
+              rc=$?
+              [ "$rc" -eq 1 ] || fin "NON CONCLUANT" "inspection des processus impossible après le lancement"
+            fi
+            sleep 1
+          done
+          [ -n "$VIVANTS" ] || fin ÉCHOUÉ "aucun processus de l'application dans les 10 s suivant le lancement"
+          [[ $VIVANTS =~ ^[0-9]+$ ]] || fin "NON CONCLUANT" "plusieurs processus de l'application : attribution impossible"
+          candidat=$VIVANTS
+          if ref=$(identite "$candidat"); then :; else
+            rc=$?
+            if [ "$rc" -eq 1 ]; then fin ÉCHOUÉ "processus disparu avant validation de son identité"; fi
+            fin "NON CONCLUANT" "identité du processus incomplète ou illisible"
+          fi
+          debut0=${ref%%|*}
+          chemin0=${ref#*|}
+          echo "PID $candidat, créé « $debut0 », exécutable $chemin0" >> "$journal"
+          [ "$chemin0" = "$attendu" ] || fin "NON CONCLUANT" "exécutable observé différent de la copie installée"
+          pid=$candidat
+          printf 'relevé\theure\tpid\tcréation\tdurée\tétat\n' > "$f"
+          absent=0; autre=0; erreur=0; t1=''; t7=''
+          for i in 1 2 3 4 5 6 7; do
+            [ "$i" -eq 1 ] || sleep 5
+            t=$(date +%s)
+            ident=''; duree=''
+            if ident=$(identite "$pid") && duree=$(champ "$pid" etime); then
+              if [ "$ident" = "$debut0|$chemin0" ]; then e=présent; else e="identité différente"; autre=1; fi
+            else
+              rc=$?
+              if [ "$rc" -eq 1 ]; then e=absent; absent=1; else e="inspection impossible"; erreur=1; fi
+            fi
+            printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$i" "$t" "$pid" "${ident%%|*}" "$duree" "$e" >> "$f"
+            [ -n "$t1" ] || t1=$t
+            t7=$t
+          done
+          sleep 5
+          plantage=''; erreur_rapports=0
+          if rapports "$BRUT/plantages-apres.txt"; then
+            LC_ALL=C comm -13 "$BRUT/plantages-avant.txt" "$BRUT/plantages-apres.txt" > "$BRUT/plantages-nouveaux.txt" \
+              2>> "$journal"
+            if plantage=$(grep -Ei '/fontshift[^/]*$' "$BRUT/plantages-nouveaux.txt" 2>> "$journal"); then :; else
+              rc=$?
+              [ "$rc" -eq 1 ] || erreur_rapports=1
+              plantage=''
+            fi
+          else
+            erreur_rapports=1
+          fi
+          ecart=$((t7 - t1))
+          # D4 : motifs publics maîtrisés ; les valeurs relevées restent dans i2b-lancement.tsv et i2b-journal.txt.
+          if [ "$absent" -eq 1 ] || [ "$autre" -eq 1 ]; then
+            fin ÉCHOUÉ "processus disparu ou remplacé pendant les relevés"
+          elif [ -n "$plantage" ]; then
+            fin ÉCHOUÉ "nouveau rapport de plantage Fontshift"
+          elif [ "$erreur" -eq 1 ] || [ "$erreur_rapports" -eq 1 ]; then
+            fin "NON CONCLUANT" "inspection du processus ou des rapports de plantage impossible"
+          elif [ "$ecart" -lt 30 ]; then
+            fin "NON CONCLUANT" "relevés étalés sur moins de 30 s"
+          fi
+          fin RÉUSSI "même PID, même création et même exécutable pendant au moins 30 s (7 relevés), aucun rapport de plantage Fontshift"
+      - name: Verdict
+        id: verdict
+        if: ${{ !cancelled() && steps.prep.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          touch "$BRUT/verdict.tsv"
+          lire() { awk -F'\t' -v c="$1" '$1 == c { print $2 "\t" $3; exit }' "$BRUT/verdict.tsv"; }
+          ligne() {
+            local r
+            r=$(lire "$1")
+            if [ -n "$r" ]; then
+              printf '%s\t%s\n' "$1" "$r"
+            else
+              printf '%s\tNON EXÉCUTÉ\tétape sautée ou interrompue\n' "$1"
+            fi
+          }
+          {
+            printf 'contrôle\tverdict\tmotif\n'
+            ligne E0
+            ligne I-1
+            a=$(lire I-2a); b=$(lire I-2b)
+            if [ -z "$a" ]; then
+              printf 'I-2\tNON EXÉCUTÉ\tétape sautée ou interrompue\n'
+            elif [ "$(printf '%s\n' "$a" | cut -f1)" != RÉUSSI ]; then
+              printf 'I-2\t%s\n' "$a"
+            elif [ -z "$b" ]; then
+              printf 'I-2\tNON EXÉCUTÉ\tlancement interdit (A1) ou étape interrompue\n'
+            else
+              printf 'I-2\t%s\n' "$b"
+            fi
+            ligne I-4
+          } > "$BRUT/verdict-final.tsv"
+          cat "$BRUT/verdict-final.tsv"
+          if [ "$(awk -F'\t' 'NR > 1 && $2 == "RÉUSSI"' "$BRUT/verdict-final.tsv" | wc -l | tr -d ' ')" = 4 ]; then
+            g=RÉUSSI
+          else
+            g=ÉCHEC
+          fi
+          echo "global=$g" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Recette Intel : $g"
+            echo
+            echo '| Contrôle | Verdict | Motif |'
+            echo '|---|---|---|'
+            awk -F'\t' 'NR > 1 { printf "| %s | %s | %s |\n", $1, $2, $3 }' "$BRUT/verdict-final.tsv"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Preuves publiques (liste explicite, identité masquée, contrôle de confidentialité)
+        id: public
+        if: ${{ !cancelled() && steps.prep.outcome == 'success' }}
+        run: |
+          set -euo pipefail
+          etape="$RUNNER_TEMP/preuves-r2-etape"
+          rm -rf "$etape" "$PREUVES"
+          mkdir -m 700 "$etape"
+          # D4 : diagnostics des outils dans les seules données brutes ; messages publics maîtrisés.
+          diag="$BRUT/public.err"
+          refus() { echo "::error::Preuves non déposées : $1."; rm -rf "$etape"; echo "ok=non" >> "$GITHUB_OUTPUT"; exit 0; }
+          # Identité Developer ID et équipe masquées dans tout fichier publié.
+          masquer() {
+            LC_ALL=C sed -E -e 's/(Developer ID Application:).*/\1 [identité masquée]/' \
+              -e 's/^([[:space:]]*(origin|Authority|TeamIdentifier)=).*/\1[identité masquée]/' "$1" 2>> "$diag"
+          }
+          # Liste explicite : source brute (relative à $BRUT) -> nom publié. Rien d'autre n'est copié.
+          autorises=$'\n'
+          while IFS='|' read -r src dst; do
+            autorises+="$dst"$'\n'
+            [ -e "$BRUT/$src" ] || continue
+            if [ ! -f "$BRUT/$src" ] || [ -L "$BRUT/$src" ]; then refus "source non régulière ($src)"; fi
+            if [ "$src" = i4/codesign-details.txt ]; then
+              # Relevés de signature : lignes choisies seulement (ni Authority ni TeamIdentifier).
+              if grep -E '^(Identifier|Format|Timestamp|Runtime Version|Notarization Ticket|Sealed Resources|CodeDirectory)[ =]' \
+                  "$BRUT/$src" > "$etape/$dst.tmp" 2>> "$diag"; then :; else
+                rc=$?
+                [ "$rc" -eq 1 ] || refus "lecture impossible ($src)"
+              fi
+              masquer "$etape/$dst.tmp" > "$etape/$dst" || refus "masquage impossible ($src)"
+              rm -f "$etape/$dst.tmp"
+            else
+              masquer "$BRUT/$src" > "$etape/$dst" || refus "masquage impossible ($src)"
+            fi
+          done <<'LISTE'
+          parametres.tsv|parametres.tsv
+          environnement.txt|environnement.txt
+          artefact-api.tsv|artefact-api.tsv
+          controles-i1.tsv|controles-i1.tsv
+          liste-zip.txt|liste-zip.txt
+          i2a-installation.txt|i2a-installation.txt
+          i4/codesign.txt|i4-codesign.txt
+          i4/spctl.txt|i4-spctl.txt
+          i4/stapler.txt|i4-stapler.txt
+          i4/codesign-details.txt|i4-codesign-releves.txt
+          i2b-lancement.tsv|i2b-lancement.tsv
+          i2b-journal.txt|i2b-journal.txt
+          plantages-avant.txt|plantages-avant.txt
+          plantages-apres.txt|plantages-apres.txt
+          plantages-nouveaux.txt|plantages-nouveaux.txt
+          verdict-final.tsv|verdict-final.tsv
+          LISTE
+          # Contrôle de la copie : fichiers réguliers, à plat, de la liste seulement.
+          if ! noms=$(cd "$etape" && find . -mindepth 1 -print 2>> "$diag"); then refus "parcours impossible"; fi
+          while IFS= read -r n; do
+            [ -n "$n" ] || continue
+            n=${n#./}
+            if [ ! -f "$etape/$n" ] || [ -L "$etape/$n" ]; then refus "élément non régulier dans la copie"; fi
+            case "$autorises" in *$'\n'"$n"$'\n'*) ;; *) refus "fichier hors liste dans la copie" ;; esac
+          done <<< "$noms"
+          # Motifs interdits. -o extrait chaque occurrence ; seule la forme masquée exacte est admise (2e argument).
+          # Codes : 0 rien d'interdit, 1 motif interdit, 2 inspection impossible (grep autre que 0 ou 1) : 1 et 2 refusés.
+          interdit() {
+            local trouve rc
+            if trouve=$(LC_ALL=C grep -rhoE -- "$1" "$etape" 2>> "$diag"); then :; else
+              rc=$?
+              [ "$rc" -eq 1 ] && return 0
+              return 2
+            fi
+            [ -n "${2:-}" ] || return 1
+            if printf '%s\n' "$trouve" | LC_ALL=C grep -vxE -- "$2" > /dev/null 2>> "$diag"; then return 1; else
+              rc=$?
+              [ "$rc" -eq 1 ] && return 0
+              return 2
+            fi
+          }
+          verifier() {
+            if interdit "$@"; then :; else
+              rc=$?
+              if [ "$rc" -eq 1 ]; then refus "motif interdit détecté"; else refus "inspection impossible"; fi
+            fi
+          }
+          verifier 'Developer ID Application:.*' 'Developer ID Application: \[identité masquée\]'
+          verifier '^[[:space:]]*(origin|Authority|TeamIdentifier)=.*' \
+            '[[:space:]]*(origin|Authority|TeamIdentifier)=\[identité masquée\]'
+          verifier 'gh[opsur]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}'
+          verifier '[Aa]uthorization:|[Bb]earer [A-Za-z0-9._~+/=-]{10,}'
+          verifier 'https?://[^[:space:]]*[?&][A-Za-z0-9_.-]+='
+          # Dossier personnel autre que celui du runner (racine déduite de $HOME, sans chemin écrit en dur).
+          [ -n "${HOME:-}" ] && [ "$HOME" != / ] || refus "dossier personnel du runner inconnu"
+          verifier "$(dirname "$HOME")/[^/[:space:]]*" "$HOME"
+          (cd "$etape" && set -- * && shasum -a 256 "$@" > SHA256SUMS 2>> "$diag") || refus "empreintes impossibles"
+          mv "$etape" "$PREUVES"
+          echo "ok=oui" >> "$GITHUB_OUTPUT"
+          echo "Preuves filtrées prêtes : $(find "$PREUVES" -type f | wc -l | tr -d ' ') fichiers."
+
+      - name: Déposer les preuves filtrées
+        if: ${{ !cancelled() && steps.public.outputs.ok == 'oui' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preuves-r2-intel-${{ github.run_id }}
+          path: ${{ runner.temp }}/preuves-r2-intel
+          retention-days: 90
+          if-no-files-found: error
+
+      - name: Résultat
+        if: ${{ !cancelled() }}
+        env:
+          GLOBAL: ${{ steps.verdict.outputs.global }}
+          PUBLIC: ${{ steps.public.outputs.ok }}
+        run: |
+          set -euo pipefail
+          [ "$PUBLIC" = oui ] || { echo "::error::Aucune preuve déposée (contrôle de confidentialité non réussi ou non exécuté)."; exit 1; }
+          [ "$GLOBAL" = RÉUSSI ] || { echo "::error::Recette Intel : ${GLOBAL:-verdict absent}."; exit 1; }
+          echo "Recette Intel : RÉUSSI (E0, I-1, I-2, I-4)."
