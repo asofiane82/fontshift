@@ -1827,9 +1827,9 @@ session, avec une clé de test, jamais la clé de production. 6C.1 peut commence
 - L : KDE et kdialog (aucun environnement prévu) ; si l'émulation se révèle inutilisable, contrôles partiels en
   conteneur `linux/amd64` (installation des paquets) et limite documentée.
 
-6C.4, macOS Intel, runner `macos-15-intel` (dernier runner x86_64 de GitHub, prévu jusqu'en août 2027) ; workflow
-dédié, lancé à la main, en lecture seule sur les artefacts, sans secret, sans écriture dans le dépôt, à autoriser
-(R2) :
+6C.4, macOS Intel, runner `macos-15-intel` (disponibilité annoncée par GitHub jusqu'en août 2027) ; workflow dédié
+`recette-intel.yml`, lancé à la main, en lecture seule sur les artefacts, sans secret, sans écriture dans le dépôt
+(R2 : autorisé puis exécuté, voir « Lot 6C.4 ») :
 - sur les originaux 1.5.5 : I-1, intégrité (taille, SHA-256, CRC) ; I-2, `lipo` (x86_64 seul), montage de l'image,
   copie, lancement, processus vivant pendant 30 s, aucun rapport de plantage ; I-4, `codesign --verify --deep
   --strict`, `spctl -a -t exec`, `stapler validate`. Ces contrôles qualifient le pipeline Intel tel qu'il a produit la
@@ -1870,7 +1870,8 @@ Preuves attendues :
 - R1, kit `.rpm` : le banc sait préparer un `.rpm` (`preparer.py`), mais le workflow de recette ne compile que
   `deb,appimage`. Ajouter `rpm` à la compilation Linux de recette, le compiler dans la machine virtuelle Fedora, ou
   ramener O-L5 au rang de complément (chemin de code commun avec le `.deb`) en documentant la limite.
-- R2 : autoriser le workflow `macos-15-intel` de 6C.4.
+- R2 : workflow `macos-15-intel` de 6C.4 ; résolue (workflow `recette-intel.yml`, recette Intel nº 1 réussie, voir
+  « Lot 6C.4 »).
 - R3, distribution Windows non signée, à arbitrer avant 6F : aucune solution Authenticode gratuite admissible à
   périmètre constant (Azure Artifact Signing réservé, pour un développeur individuel, aux États-Unis et au Canada ;
   SignPath Foundation exige une licence OSI, le dépôt est `UNLICENSED`) ; 6C.2 fournit les faits : avertissement
@@ -2146,3 +2147,39 @@ publication.
 - Voie sudo DEB couverte par la recette nº18 sur runner (19/19) ; contrôles sudo et zenity natifs sous Ubuntu non
   exécutés et reportés conformément à C6-40.
 - Résultats établis sur Ubuntu 24.04.5 et Fedora 45 émulés, sans extrapolation aux autres distributions.
+
+## Lot 6C.4 : recette macOS Intel sur runner x86_64 (clôture)
+
+Workflow « Recette Intel » (`.github/workflows/recette-intel.yml`, commit `d129bdd`, CI nº 43 réussie) : lancement
+manuel, permission `actions: read` seule, aucun secret ni checkout, runner `macos-15-intel` ; I-1, I-2 et I-4 sur les
+originaux 1.5.5 de la Publication nº 17 ; lancement interdit si l'intégrité, l'installation, l'architecture,
+`codesign` ou `stapler` échouent, ou si Gatekeeper refuse ; preuves publiques filtrées, identité Developer ID masquée.
+R2 résolue. Lot clos le 12 décembre 2026.
+
+### Recette Intel nº 1 (12 décembre 2026)
+
+Exécution `48957953517`, job `150580283656`, sur `d129bdd`, première tentative : 12 étapes sur 12, réussie.
+
+| Contrôle | Verdict | Constats |
+|---|---|---|
+| E0 | réussi | macOS 15.8.3 (24H241), Intel Core i7-8700B, x86_64 natif, aucune traduction Rosetta, Gatekeeper actif |
+| I-1 | réussi | artefact `15018434994` de l'exécution `45609451738` : 23 016 834 octets, SHA-256 `3f0cbc97…d9c9`, métadonnées, CRC, liste exacte des trois fichiers et chemins conformes |
+| I-2 | réussi | image montée puis démontée, copie dans `/Applications` du runner, exécutable x86_64 seul ; `app.fontshift.converter` 1.5.5 ; même PID, même heure de création et même exécutable aux sept relevés, sur 31 s ; aucun nouveau rapport de plantage (inventaires avant et après identiques) |
+| I-4 | réussi | `codesign --verify --deep --strict` conforme ; `spctl` : accepté, source « Notarized Developer ID », Gatekeeper actif, sans dérogation ; `stapler validate` conforme |
+
+Preuves : artefact `preuves-r2-intel-48957953517` (ID `16610430638`, 6 051 octets, SHA-256
+`f027497b0c7fcf28aae6f767adfb2665af36301f70056bedf9bf7a2a8e47d978`), 16 fichiers, empreintes internes et contrôle de
+confidentialité conformes ; expiration sur GitHub le 12 mars 2027.
+
+### Non couverts, limites
+
+- R2 qualifie seulement le pipeline Intel qui a produit la 1.5.5, version interne jamais publiée ; aucun artefact
+  officiel 1.6.0 n'est validé.
+- Non couverts sur Intel : interface et conversions, préférences créées par l'interface et leur migration, mise à
+  jour complète, expérience Gatekeeper d'un téléchargement réel (fichiers obtenus par l'API, sans attribut de
+  quarantaine).
+- Distribution Intel maintenue (C6-05).
+- 6E, sur les artefacts officiels 1.6.0 Intel, selon le cadrage validé : I-1 à I-5 (I-1, I-2 et I-4 par le même
+  workflow, paramétré ; I-3 et I-5 à y ajouter) ; I-3 limité au remplacement de la 1.5.5 (identifiant conservé,
+  version relue). L'artefact historique 1.5.5 expire le 23 février 2027, échéance à prendre en compte pour I-3.
+- R3 (distribution Windows non signée) et consolidation des limites : 6C.5.
