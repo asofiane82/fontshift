@@ -1,12 +1,16 @@
 name: Recette Intel
 
-# Lot 6C.4 / R2 : contrôles I-1, I-2 et I-4 d'un artefact macOS Intel existant, sur le runner x86_64 macos-15-intel.
-# Par défaut : originaux 1.5.5 de la Publication nº 17. Ils qualifient le pipeline Intel tel qu'il a produit la 1.5.5
-# et ne valident pas la 1.6.0 (I-1 à I-5 sur les artefacts officiels 1.6.0 : lot 6E ; I-3 et I-5 non implémentés ici).
+# Lot 6C.4 / R2, complété au lot 6E : contrôles I-1 à I-5 d'un artefact macOS Intel existant, sur le runner x86_64
+# macos-15-intel. Valeurs par défaut : originaux 1.5.5 de la Publication nº 17 (historique R2). I-3 exige une version
+# remplacée (ancien_*) différente de la version contrôlée : une exécution avec les valeurs par défaut est refusée dès les
+# paramètres. Lot 6E : version contrôlée = artefact officiel 1.6.0 ; version remplacée = original 1.5.5 par défaut.
 # - Lancement manuel seulement. Aucune compilation, aucun secret, aucun checkout, aucune écriture dans le dépôt.
-#   Seul le GITHUB_TOKEN automatique, en lecture des artefacts (actions: read), est utilisé, à la seule étape I-1.
+#   Seul le GITHUB_TOKEN automatique, en lecture des artefacts (actions: read), est utilisé, aux seules étapes I-1 et I-3a.
 # - Paramètres transmis par variables d'environnement et validés avant tout usage ; jamais interpolés dans le code.
 # - I-1 (bloquant) : métadonnées, taille, SHA-256 et CRC du zip brut original, liste exacte ; rien n'est extrait avant.
+# - I-3 : original de la version remplacée contrôlé comme en I-1, installé sans lancement ni préférence et formellement
+#   identifié, puis remplacé par la version contrôlée (seule cette copie identifiée peut être supprimée) ; identifiant
+#   conservé et copie identique à l'image. I-5 : CFBundleShortVersionString et CFBundleVersion = version contrôlée.
 # - Lancement (I-2) interdit si I-1, l'installation ou l'architecture, codesign ou stapler échouent, ou si Gatekeeper
 #   refuse explicitement l'application ; un refus n'est jamais déclassé en non concluant. Gatekeeper inactif sur le
 #   runner : I-4 non concluant, lancement permis, sécurité inchangée.
@@ -50,6 +54,36 @@ on:
         type: string
         required: true
         default: '1.5.5'
+      ancien_run_id:
+        description: 'I-3 : exécution « Publication » de la version remplacée'
+        type: string
+        required: true
+        default: '45609451738'
+      ancien_artefact_id:
+        description: 'I-3 : artefact macOS Intel de la version remplacée'
+        type: string
+        required: true
+        default: '15018434994'
+      ancien_nom:
+        description: "I-3 : nom attendu de l'artefact de la version remplacée"
+        type: string
+        required: true
+        default: 'fontshift-macos-intel'
+      ancien_taille:
+        description: 'I-3 : taille attendue du zip de la version remplacée, en octets'
+        type: string
+        required: true
+        default: '23016834'
+      ancien_sha256:
+        description: 'I-3 : SHA-256 attendu du zip de la version remplacée'
+        type: string
+        required: true
+        default: '3f0cbc97b71ddbb44c1d6398414105f35f6449a2fdcfac81c4621ec24841d9c9'
+      ancien_version:
+        description: 'I-3 : version remplacée (doit différer de version)'
+        type: string
+        required: true
+        default: '1.5.5'
 
 permissions: {}
 
@@ -63,7 +97,7 @@ defaults:
 
 jobs:
   intel:
-    name: macOS Intel x86_64 (I-1, I-2, I-4)
+    name: macOS Intel x86_64 (I-1 à I-5)
     runs-on: macos-15-intel
     timeout-minutes: 20
     permissions:
@@ -75,6 +109,12 @@ jobs:
       P_TAILLE: ${{ inputs.taille }}
       P_SHA256: ${{ inputs.sha256 }}
       P_VERSION: ${{ inputs.version }}
+      A_RUN_ID: ${{ inputs.ancien_run_id }}
+      A_ARTEFACT_ID: ${{ inputs.ancien_artefact_id }}
+      A_NOM: ${{ inputs.ancien_nom }}
+      A_TAILLE: ${{ inputs.ancien_taille }}
+      A_SHA256: ${{ inputs.ancien_sha256 }}
+      A_VERSION: ${{ inputs.ancien_version }}
     steps:
       - name: Paramètres et dossiers
         id: prep
@@ -89,6 +129,18 @@ jobs:
           [[ $P_NOM =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$ ]] || { echo "::error::Paramètre nom invalide."; exit 1; }
           [[ $P_VERSION =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}(-[0-9A-Za-z][0-9A-Za-z.]{0,30})?$ ]] \
             || { echo "::error::Paramètre version invalide."; exit 1; }
+          [[ $A_RUN_ID =~ $entier ]] || { echo "::error::Paramètre ancien_run_id invalide."; exit 1; }
+          [[ $A_ARTEFACT_ID =~ $entier ]] || { echo "::error::Paramètre ancien_artefact_id invalide."; exit 1; }
+          [[ $A_TAILLE =~ $entier ]] || { echo "::error::Paramètre ancien_taille invalide."; exit 1; }
+          [[ $A_SHA256 =~ ^[0-9a-f]{64}$ ]] || { echo "::error::Paramètre ancien_sha256 invalide."; exit 1; }
+          [[ $A_NOM =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$ ]] || { echo "::error::Paramètre ancien_nom invalide."; exit 1; }
+          [[ $A_VERSION =~ ^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}(-[0-9A-Za-z][0-9A-Za-z.]{0,30})?$ ]] \
+            || { echo "::error::Paramètre ancien_version invalide."; exit 1; }
+          # I-3 : jamais une version remplacée par elle-même, ni un artefact par lui-même.
+          [ "$A_VERSION" != "$P_VERSION" ] \
+            || { echo "::error::I-3 : version remplacée identique à la version contrôlée, exécution refusée."; exit 1; }
+          [ "$A_ARTEFACT_ID" != "$P_ARTEFACT_ID" ] && [ "$A_SHA256" != "$P_SHA256" ] \
+            || { echo "::error::I-3 : artefact remplacé identique à l'artefact contrôlé, exécution refusée."; exit 1; }
           BRUT="$RUNNER_TEMP/r2-brut"
           rm -rf "$BRUT"
           mkdir -m 700 "$BRUT"
@@ -101,7 +153,10 @@ jobs:
           } >> "$GITHUB_ENV"
           printf 'run_id\t%s\nartefact_id\t%s\nnom\t%s\ntaille\t%s\nsha256\t%s\nversion\t%s\n' \
             "$P_RUN_ID" "$P_ARTEFACT_ID" "$P_NOM" "$P_TAILLE" "$P_SHA256" "$P_VERSION" > "$BRUT/parametres.tsv"
-          echo "Paramètres valides : exécution $P_RUN_ID, artefact $P_ARTEFACT_ID ($P_NOM), version $P_VERSION."
+          printf 'ancien_run_id\t%s\nancien_artefact_id\t%s\nancien_nom\t%s\nancien_taille\t%s\nancien_sha256\t%s\nancien_version\t%s\n' \
+            "$A_RUN_ID" "$A_ARTEFACT_ID" "$A_NOM" "$A_TAILLE" "$A_SHA256" "$A_VERSION" >> "$BRUT/parametres.tsv"
+          echo "Paramètres valides : exécution $P_RUN_ID, artefact $P_ARTEFACT_ID ($P_NOM), version $P_VERSION ;" \
+            "version remplacée $A_VERSION (exécution $A_RUN_ID, artefact $A_ARTEFACT_ID)."
 
       - name: E0 — environnement x86_64 natif
         id: e0
@@ -193,9 +248,103 @@ jobs:
           echo $'liste\tconforme (3 fichiers attendus, chemins sûrs)' >> "$c"
           fin RÉUSSI "métadonnées, taille, SHA-256, CRC et liste exacte conformes" oui
 
+      - name: I-3a — version remplacée (intégrité de l'original, installation sans lancement)
+        id: i3a
+        if: steps.i1.outputs.ok == 'oui'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          c="$BRUT/controles-i3a.tsv"
+          f="$BRUT/i3a-installation.txt"
+          : > "$c"
+          : > "$f"
+          m="$BRUT/ancien-montage"
+          monte=non
+          # shellcheck disable=SC2329 # appelée par trap
+          demonter() {
+            if [ "$monte" = oui ]; then
+              if hdiutil detach "$m" >> "$f" 2>&1; then echo "démontage : réussi" >> "$f"; else echo "démontage : échec" >> "$f"; fi
+            fi
+          }
+          trap demonter EXIT
+          fin() {
+            printf 'I-3a\t%s\t%s\n' "$1" "$2" >> "$BRUT/verdict.tsv"
+            echo "installe=$3" >> "$GITHUB_OUTPUT"
+            echo "I-3a : $1 ($2)"
+            exit 0
+          }
+          echec() { fin ÉCHOUÉ "$1" non; }
+          # Mêmes contrôles qu'en I-1, sur l'original de la version remplacée ; rien n'est extrait avant.
+          api="repos/$GITHUB_REPOSITORY/actions/artifacts/$A_ARTEFACT_ID"
+          if ! gh api "$api" --jq '[(.id|tostring), .name, (.size_in_bytes|tostring), .digest, (.expired|tostring),
+              (.workflow_run.id|tostring), .workflow_run.head_sha, .created_at, .expires_at] | @tsv' \
+              > "$BRUT/ancien-artefact-api.tsv" 2> "$BRUT/ancien-artefact-api.err"; then
+            echec "métadonnées de l'original illisibles (artefact introuvable ou accès refusé)"
+          fi
+          IFS=$'\t' read -r o_id o_nom o_taille o_digest o_expire o_run _ < "$BRUT/ancien-artefact-api.tsv" \
+            || echec "métadonnées de l'original incomplètes"
+          printf 'métadonnées\tid %s\tnom %s\ttaille %s\tdigest %s\texpiré %s\texécution %s\n' \
+            "$o_id" "$o_nom" "$o_taille" "$o_digest" "$o_expire" "$o_run" >> "$c"
+          [ "$o_id" = "$A_ARTEFACT_ID" ] || echec "identifiant d'artefact de l'original différent"
+          [ "$o_nom" = "$A_NOM" ] || echec "nom d'artefact de l'original différent"
+          [ "$o_expire" = false ] || echec "original expiré ou état inconnu"
+          [ "$o_taille" = "$A_TAILLE" ] || echec "taille annoncée de l'original différente"
+          [ "$o_digest" = "sha256:$A_SHA256" ] || echec "empreinte annoncée de l'original différente"
+          [ "$o_run" = "$A_RUN_ID" ] || echec "exécution source de l'original différente"
+          z="$BRUT/ancien.zip"
+          if ! gh api "$api/zip" > "$z" 2> "$BRUT/ancien-telechargement.err"; then
+            echec "téléchargement de l'original en échec (détail dans les données brutes, non publiées)"
+          fi
+          t=$(wc -c < "$z" 2>> "$BRUT/i3a.err" | tr -d ' ')
+          h=$(shasum -a 256 "$z" 2>> "$BRUT/i3a.err" | cut -c1-64)
+          printf 'zip\ttaille %s\tsha256 %s\n' "$t" "$h" >> "$c"
+          [ "$t" = "$A_TAILLE" ] || echec "taille de l'original différente de la valeur attendue"
+          [ "$h" = "$A_SHA256" ] || echec "SHA-256 de l'original différent"
+          if unzip -tq "$z" > "$BRUT/ancien-crc.txt" 2>&1; then echo $'CRC\tconforme' >> "$c"; else echec "CRC de l'original non conforme"; fi
+          unzip -Z1 "$z" > "$BRUT/ancien-liste-zip.txt" 2> "$BRUT/ancien-liste-zip.err" || echec "liste de l'original illisible"
+          printf '%s\n' Fontshift.app.tar.gz Fontshift.app.tar.gz.sig "Fontshift_${A_VERSION}_x64.dmg" \
+            | LC_ALL=C sort > "$BRUT/ancien-liste-attendue.txt"
+          LC_ALL=C sort "$BRUT/ancien-liste-zip.txt" > "$BRUT/ancien-liste-zip-triee.txt"
+          cmp -s "$BRUT/ancien-liste-zip-triee.txt" "$BRUT/ancien-liste-attendue.txt" \
+            || echec "contenu de l'original différent des trois fichiers attendus"
+          echo $'liste\tconforme (3 fichiers attendus, chemins sûrs)' >> "$c"
+          # Installation de la version remplacée : jamais lancée, aucune préférence créée.
+          dmg="Fontshift_${A_VERSION}_x64.dmg"
+          x="$BRUT/ancien-extrait"
+          mkdir -m 700 "$x" "$m"
+          unzip -q "$z" "$dmg" -d "$x" >> "$f" 2>&1 || echec "extraction de l'image de l'original impossible"
+          if hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$m" "$x/$dmg" < /dev/null >> "$f" 2>&1; then
+            monte=oui
+          else
+            echec "montage de l'image de l'original impossible"
+          fi
+          if ! apps=$(find "$m" -mindepth 1 -maxdepth 1 -name '*.app' -type d 2>> "$f"); then
+            echec "inspection du volume de l'original impossible"
+          fi
+          [ "$apps" = "$m/Fontshift.app" ] || echec "racine de l'image de l'original : Fontshift.app seule attendue"
+          if [ -e "$CIBLE" ] || [ -L "$CIBLE" ]; then echec "$CIBLE existe déjà sur le runner (cible préexistante inattendue)"; fi
+          ditto "$apps" "$CIBLE" >> "$f" 2>&1 || echec "copie de l'original dans /Applications impossible"
+          echo "copie : $CIBLE (version remplacée, jamais lancée)" >> "$f"
+          info="$CIBLE/Contents/Info.plist"
+          id0=$(plutil -extract CFBundleIdentifier raw -o - "$info" 2>> "$f") || id0=illisible
+          vs0=$(plutil -extract CFBundleShortVersionString raw -o - "$info" 2>> "$f") || vs0=illisible
+          vb0=$(plutil -extract CFBundleVersion raw -o - "$info" 2>> "$f") || vb0=illisible
+          printf 'CFBundleIdentifier : %s\nCFBundleShortVersionString : %s\nCFBundleVersion : %s\n' "$id0" "$vs0" "$vb0" >> "$f"
+          if diff -rq "$apps" "$CIBLE" >> "$f" 2>&1; then cmpa=identiques; else cmpa=différentes; fi
+          echo "comparaison image / copie : $cmpa" >> "$f"
+          [ "$id0" = app.fontshift.converter ] || echec "identifiant de l'original non conforme"
+          [ "$vs0" = "$A_VERSION" ] || echec "CFBundleShortVersionString de l'original différent de $A_VERSION"
+          [ "$vb0" = "$A_VERSION" ] || echec "CFBundleVersion de l'original différent de $A_VERSION"
+          [ "$cmpa" = identiques ] || echec "copie de l'original différente de son image"
+          printf 'identifiant\t%s\nversion\t%s\n' "$id0" "$vs0" > "$BRUT/i3-ancien.tsv"
+          fin RÉUSSI "original $A_VERSION intègre, installé sans lancement et identifié (app.fontshift.converter)" oui
+
       - name: I-2a — installation et architecture
         id: i2a
         if: steps.i1.outputs.ok == 'oui'
+        env:
+          ANCIEN_INSTALLE: ${{ steps.i3a.outputs.installe }}
         run: |
           set -euo pipefail
           f="$BRUT/i2a-installation.txt"
@@ -228,9 +377,35 @@ jobs:
             fin ÉCHOUÉ "inspection du volume impossible" non non
           fi
           [ "$apps" = "$m/Fontshift.app" ] || fin ÉCHOUÉ "racine de l'image : Fontshift.app seule attendue" non non
-          if [ -e "$CIBLE" ] || [ -L "$CIBLE" ]; then fin ÉCHOUÉ "$CIBLE existe déjà sur le runner" non non; fi
+          if [ -L "$CIBLE" ]; then fin ÉCHOUÉ "$CIBLE est un lien symbolique" non non; fi
+          # B1-01 : version remplacée déclarée installée par I-3a mais absente : jamais d'installation neuve à sa place.
+          if [ "$ANCIEN_INSTALLE" = oui ] && [ ! -e "$CIBLE" ]; then
+            fin ÉCHOUÉ "version remplacée installée par I-3a absente avant le remplacement" non non
+          fi
+          remplace=non
+          if [ -e "$CIBLE" ]; then
+            # I-3 : remplacement permis seulement pour la version remplacée installée et identifiée par I-3a, à nouveau
+            # identifiée juste avant sa suppression (B1-02 : identifiant et deux champs de version) ; toute autre cible
+            # préexistante est refusée.
+            [ "$ANCIEN_INSTALLE" = oui ] || fin ÉCHOUÉ "$CIBLE existe déjà sur le runner" non non
+            [ -d "$CIBLE" ] || fin ÉCHOUÉ "cible préexistante non conforme" non non
+            id0=$(plutil -extract CFBundleIdentifier raw -o - "$CIBLE/Contents/Info.plist" 2>> "$f") || id0=illisible
+            vs0=$(plutil -extract CFBundleShortVersionString raw -o - "$CIBLE/Contents/Info.plist" 2>> "$f") || vs0=illisible
+            vb0=$(plutil -extract CFBundleVersion raw -o - "$CIBLE/Contents/Info.plist" 2>> "$f") || vb0=illisible
+            [ "$id0" = app.fontshift.converter ] && [ "$vs0" = "$A_VERSION" ] && [ "$vb0" = "$A_VERSION" ] \
+              || fin ÉCHOUÉ "cible préexistante non identifiée comme la version remplacée" non non
+            rm -rf "$CIBLE" >> "$f" 2>&1 || fin ÉCHOUÉ "suppression de la version remplacée impossible" non non
+            remplace=oui
+            echo "remplacement : version $A_VERSION installée par I-3a supprimée avant la copie" >> "$f"
+          fi
           ditto "$apps" "$CIBLE" >> "$f" 2>&1 || fin ÉCHOUÉ "copie dans /Applications impossible" non non
           echo "copie : $CIBLE" >> "$f"
+          # B1-01 : preuve explicite du remplacement effectif (suppression de la version identifiée, puis copie).
+          echo "$remplace" > "$BRUT/i3-remplacement-effectif.txt"
+          # I-3 : copie identique à l'image (aucun résidu de la version remplacée).
+          if diff -rq "$apps" "$CIBLE" > "$BRUT/i3-difference.txt" 2>&1; then cmpb=identiques; else cmpb=différentes; fi
+          echo "$cmpb" > "$BRUT/i3-comparaison.txt"
+          echo "comparaison image / copie : $cmpb" >> "$f"
           info="$CIBLE/Contents/Info.plist"
           exe=$(plutil -extract CFBundleExecutable raw -o - "$info" 2>> "$f") || fin ÉCHOUÉ "Info.plist illisible" oui non
           [[ $exe =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$ ]] || fin ÉCHOUÉ "nom d'exécutable inattendu" oui non
@@ -250,6 +425,56 @@ jobs:
           echo "EXECUTABLE=$exe" >> "$GITHUB_ENV"
           [ "$archs" = x86_64 ] || fin ÉCHOUÉ "architecture autre que x86_64 seule (détail dans i2a-installation.txt)" oui non
           fin RÉUSSI "image montée, Fontshift.app copiée, exécutable x86_64 seul" oui oui
+
+      - name: I-3b et I-5 — remplacement et version (copie installée)
+        id: i3i5
+        if: steps.i2a.outputs.installe == 'oui'
+        env:
+          ANCIEN_INSTALLE: ${{ steps.i3a.outputs.installe }}
+        run: |
+          set -euo pipefail
+          e="$BRUT/i3i5.err"
+          info="$CIBLE/Contents/Info.plist"
+          id1=$(plutil -extract CFBundleIdentifier raw -o - "$info" 2>> "$e") || id1=illisible
+          vs1=$(plutil -extract CFBundleShortVersionString raw -o - "$info" 2>> "$e") || vs1=illisible
+          vb1=$(plutil -extract CFBundleVersion raw -o - "$info" 2>> "$e") || vb1=illisible
+          # I-5 : les deux champs de version égaux à la version contrôlée.
+          printf 'attendu\t%s\nCFBundleShortVersionString\t%s\nCFBundleVersion\t%s\n' "$P_VERSION" "$vs1" "$vb1" \
+            > "$BRUT/i5-version.tsv"
+          if [ "$vs1" = "$P_VERSION" ] && [ "$vb1" = "$P_VERSION" ]; then
+            v5=RÉUSSI; m5="CFBundleShortVersionString et CFBundleVersion = $P_VERSION"
+          else
+            v5=ÉCHOUÉ; m5="version relue différente de $P_VERSION (détail dans i5-version.tsv)"
+          fi
+          printf 'I-5\t%s\t%s\n' "$v5" "$m5" >> "$BRUT/verdict.tsv"
+          # I-3 (suite) : version remplacée par la version contrôlée, identifiant conservé, copie identique à l'image.
+          id0=''
+          if [ -f "$BRUT/i3-ancien.tsv" ]; then
+            id0=$(awk -F'\t' '$1 == "identifiant" { print $2; exit }' "$BRUT/i3-ancien.tsv" 2>> "$e") || id0=''
+          fi
+          cmpb=''
+          if [ -f "$BRUT/i3-comparaison.txt" ]; then cmpb=$(cat "$BRUT/i3-comparaison.txt" 2>> "$e") || cmpb=''; fi
+          # B1-01 : une installation neuve n'est jamais un remplacement ; preuve explicite exigée (I-2a).
+          eff=''
+          if [ -f "$BRUT/i3-remplacement-effectif.txt" ]; then eff=$(cat "$BRUT/i3-remplacement-effectif.txt" 2>> "$e") || eff=''; fi
+          printf 'version remplacée\t%s\nremplacement effectif\t%s\nidentifiant avant\t%s\nidentifiant après\t%s\nversion après\t%s\ncopie et image\t%s\n' \
+            "$A_VERSION" "${eff:-absent}" "${id0:-absent}" "$id1" "$vs1" "${cmpb:-absent}" > "$BRUT/i3-remplacement.tsv"
+          if [ "$ANCIEN_INSTALLE" != oui ]; then
+            v3=ÉCHOUÉ; m3="version remplacée non installée par I-3a"
+          elif [ "$eff" != oui ]; then
+            v3=ÉCHOUÉ; m3="remplacement non prouvé (installation sans suppression de la version remplacée)"
+          elif [ "$id0" != app.fontshift.converter ] || [ "$id1" != "$id0" ]; then
+            v3=ÉCHOUÉ; m3="identifiant non conservé (détail dans i3-remplacement.tsv)"
+          elif [ "$cmpb" != identiques ]; then
+            v3=ÉCHOUÉ; m3="copie installée différente de l'image (résidu ou copie incomplète)"
+          elif [ "$vs1" != "$P_VERSION" ] || [ "$vs1" = "$A_VERSION" ]; then
+            v3=ÉCHOUÉ; m3="version installée différente de $P_VERSION"
+          else
+            v3=RÉUSSI; m3="$A_VERSION remplacée par $P_VERSION, identifiant app.fontshift.converter conservé, copie identique à l'image"
+          fi
+          printf 'I-3b\t%s\t%s\n' "$v3" "$m3" >> "$BRUT/verdict.tsv"
+          echo "I-3 : $v3 ($m3)"
+          echo "I-5 : $v5 ($m5)"
 
       - name: I-4 — signature et notarisation (copie installée)
         id: i4
@@ -554,10 +779,21 @@ jobs:
             else
               printf 'I-2\t%s\n' "$b"
             fi
+            a=$(lire I-3a); b=$(lire I-3b)
+            if [ -z "$a" ]; then
+              printf 'I-3\tNON EXÉCUTÉ\tétape sautée ou interrompue\n'
+            elif [ "$(printf '%s\n' "$a" | cut -f1)" != RÉUSSI ]; then
+              printf 'I-3\t%s\n' "$a"
+            elif [ -z "$b" ]; then
+              printf 'I-3\tNON EXÉCUTÉ\tremplacement non vérifié (étape sautée ou interrompue)\n'
+            else
+              printf 'I-3\t%s\n' "$b"
+            fi
             ligne I-4
+            ligne I-5
           } > "$BRUT/verdict-final.tsv"
           cat "$BRUT/verdict-final.tsv"
-          if [ "$(awk -F'\t' 'NR > 1 && $2 == "RÉUSSI"' "$BRUT/verdict-final.tsv" | wc -l | tr -d ' ')" = 4 ]; then
+          if [ "$(awk -F'\t' 'NR > 1 && $2 == "RÉUSSI"' "$BRUT/verdict-final.tsv" | wc -l | tr -d ' ')" = 6 ]; then
             g=RÉUSSI
           else
             g=ÉCHEC
@@ -612,6 +848,13 @@ jobs:
           controles-i1.tsv|controles-i1.tsv
           liste-zip.txt|liste-zip.txt
           i2a-installation.txt|i2a-installation.txt
+          ancien-artefact-api.tsv|i3a-artefact-api.tsv
+          controles-i3a.tsv|controles-i3a.tsv
+          ancien-liste-zip.txt|i3a-liste-zip.txt
+          i3a-installation.txt|i3a-installation.txt
+          i3-difference.txt|i3-difference.txt
+          i3-remplacement.tsv|i3-remplacement.tsv
+          i5-version.tsv|i5-version.tsv
           i4/codesign.txt|i4-codesign.txt
           i4/spctl.txt|i4-spctl.txt
           i4/stapler.txt|i4-stapler.txt
@@ -685,4 +928,4 @@ jobs:
           set -euo pipefail
           [ "$PUBLIC" = oui ] || { echo "::error::Aucune preuve déposée (contrôle de confidentialité non réussi ou non exécuté)."; exit 1; }
           [ "$GLOBAL" = RÉUSSI ] || { echo "::error::Recette Intel : ${GLOBAL:-verdict absent}."; exit 1; }
-          echo "Recette Intel : RÉUSSI (E0, I-1, I-2, I-4)."
+          echo "Recette Intel : RÉUSSI (E0, I-1 à I-5)."
