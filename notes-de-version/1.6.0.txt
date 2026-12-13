@@ -1,0 +1,44 @@
+Français
+Fontshift 1.6.0 est la première version publique de Fontshift, une application de bureau légère pour convertir vos polices et les préparer pour le web.
+
+- Conversion entre TTF, OTF, WOFF, WOFF2 et EOT, polices variables comprises ; les collections TTC et OTC sont acceptées en entrée.
+- Polices variables : gardez le fichier variable, extrayez les styles dont vous avez besoin (Regular, Italic, Bold…) ou réunissez plusieurs graisses statiques d’une même famille en une police variable, après vérification de leur compatibilité.
+- Jeux de caractères complet, latin, latin étendu ou personnalisé, pour des fichiers plus légers.
+- Fichier CSS @font-face prêt à intégrer et thème Tailwind CSS v4 ; chaque conversion a son propre dossier, rien n’est écrasé.
+- Google Fonts : recherchez dans le catalogue officiel, téléchargez les fichiers d’origine et ajoutez-les directement à la conversion.
+- Aperçu avancé des polices variables : réglez chaque axe, choisissez une instance nommée, copiez la ligne CSS, exportez une position précise ou toutes les instances.
+- Vos polices restent sur votre ordinateur : toute la conversion est locale. Seules les fonctionnalités Google Fonts et les mises à jour utilisent le réseau.
+- Interface en français, anglais et espagnol ; six thèmes, en clair ou en sombre.
+- Mises à jour intégrées : Fontshift vérifie au démarrage si une nouvelle version existe, ou à votre demande dans Réglages › À propos. Chaque mise à jour est contrôlée par sa signature avant d’être installée, et rien n’est installé ni redémarré sans votre accord.
+
+Fontshift 1.6.0 est proposé pour macOS 13 ou version ultérieure (Apple Silicon et Intel), Windows x64 (installateurs .exe et .msi) et Linux x64 (paquet .deb et AppImage). Les installateurs Windows ne sont pas signés avec un certificat Authenticode : Windows peut afficher un avertissement de sécurité ou bloquer l’installation. Le fonctionnement peut varier selon la version et la configuration de votre système.
+
+English
+Fontshift 1.6.0 is the first public release of Fontshift, a lightweight desktop app for converting your fonts and getting them ready for the web.
+
+- Convert between TTF, OTF, WOFF, WOFF2 and EOT, variable fonts included; TTC and OTC collections are accepted as input.
+- Variable fonts: keep the variable file, extract the styles you need (Regular, Italic, Bold…) or merge several static weights of the same family into one variable font, once their compatibility has been checked.
+- Full, Latin, Latin Extended or custom character sets, for smaller files.
+- A ready-to-use @font-face CSS file and a Tailwind CSS v4 theme; each conversion gets its own folder, so nothing is overwritten.
+- Google Fonts: search the official catalog, download the original files and add them straight to your conversion.
+- Advanced preview for variable fonts: adjust each axis, pick a named instance, copy the CSS line, export a precise position or every instance.
+- Your fonts stay on your computer: all conversion happens locally. Only the Google Fonts features and updates use the network.
+- Interface in English, French and Spanish; six themes, in light or dark mode.
+- Built-in updates: Fontshift checks for a new version at startup, or when you ask in Settings › About. Every update is verified by its signature before it is installed, and nothing is installed or restarted without your consent.
+
+Fontshift 1.6.0 is offered for macOS 13 or later (Apple Silicon and Intel), Windows x64 (.exe and .msi installers) and Linux x64 (.deb package and AppImage). The Windows installers are not signed with an Authenticode certificate, so Windows may show a security warning or block the installation. Behavior may vary depending on your system version and configuration.
+
+Español
+Fontshift 1.6.0 es la primera versión pública de Fontshift, una aplicación de escritorio ligera para convertir tus fuentes y prepararlas para la web.
+
+- Conversión entre TTF, OTF, WOFF, WOFF2 y EOT, fuentes variables incluidas; las colecciones TTC y OTC se aceptan como entrada.
+- Fuentes variables: conserva el archivo variable, extrae los estilos que necesites (Regular, Italic, Bold…) o combina varios pesos estáticos de una misma familia en una fuente variable, tras comprobar su compatibilidad.
+- Juegos de caracteres completo, latino, latino extendido o personalizado, para archivos más ligeros.
+- Archivo CSS @font-face listo para integrar y tema de Tailwind CSS v4; cada conversión tiene su propia carpeta, nada se sobrescribe.
+- Google Fonts: busca en el catálogo oficial, descarga los archivos originales y añádelos directamente a la conversión.
+- Vista avanzada de las fuentes variables: ajusta cada eje, elige una instancia con nombre, copia la línea CSS, exporta una posición precisa o todas las instancias.
+- Tus fuentes nunca salen de tu equipo: toda la conversión es local. Solo las funciones de Google Fonts y las actualizaciones usan la red.
+- Interfaz en español, francés e inglés; seis temas, en claro u oscuro.
+- Actualizaciones integradas: Fontshift comprueba al iniciarse si hay una nueva versión, o cuando lo pidas en Ajustes › Acerca de. Cada actualización se verifica mediante su firma antes de instalarse, y no se instala ni se reinicia nada sin tu permiso.
+
+Fontshift 1.6.0 se ofrece para macOS 13 o posterior (Apple Silicon e Intel), Windows x64 (instaladores .exe y .msi) y Linux x64 (paquete .deb y AppImage). Los instaladores de Windows no están firmados con un certificado Authenticode, por lo que Windows puede mostrar un aviso de seguridad o bloquear la instalación. El funcionamiento puede variar según la versión y la configuración de tu sistema.

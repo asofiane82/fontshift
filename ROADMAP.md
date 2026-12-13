@@ -203,9 +203,10 @@ Interface seule, sans modification du moteur :
   - Décisions : R1 (kit `.rpm`) résolue en R1-a ; R2 (workflow `macos-15-intel`) résolue en 6C.4 ; R3 : option A,
     NSIS et MSI distribués sans Authenticode, information transparente au téléchargement, aucune réduction des
     protections de Windows (C6-04 maintenue).
-- 6D, prochaine étape : passage en 1.6.0, première version publique, et notes de version trilingues qui la présentent
-  comme telle.
-- 6E : compilation officielle, signatures et notarisation.
+- 6D : passage en 1.6.0, première version publique : versions de `package.json`, `src-tauri/Cargo.toml`,
+  `src-tauri/tauri.conf.json` et de leurs verrous ; notes de version trilingues `notes-de-version/1.6.0.txt`. Ni
+  compilation, ni étiquette, ni publication.
+- 6E, prochaine étape : compilation officielle, signatures et notarisation.
 - 6F : publication.
 
 ### Reporté au lot 6 (6A)
