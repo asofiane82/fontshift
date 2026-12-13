@@ -22,7 +22,9 @@ Chaque lot est validé avant son commit. Les points de la recette finale sont da
 | 6C.0 | Préparation du lot 6C, documentaire : 1.5.5 requalifiée en version interne jamais publiée, 1.6.0 première version publique ; arbitrages matériels, budgétaires et techniques ; originaux 1.5.5 de l'exécution nº 17 du workflow Publication récupérés et contrôlés ; inventaire des identités et des signatures ; contrôles attendus de 6C.1 à 6C.5 | clos le 3 décembre 2026 sur `f845b0c`, sans modification du code ni des workflows ; inventaire macOS : 44 réussis, 0 échec, 5 non couverts, 4 relevés ; signatures Ed25519 7 sur 7 valides (`A8FB709CA44EBE03`) ; réserves et décisions ouvertes R1 à R3 dans `RECETTE.md` |
 | 6C.1 | Recette native macOS Apple Silicon (Mac de l'utilisateur, comptes de recette neufs) : O-M1 installation propre, O-M2 migration 1.5.5, O-M3 interface ; corrections C6-16 (macOS : fermer la fenêtre principale la masque sans quitter, réouverture par le Dock, Cmd+Q inchangé ; fermeture confirmée pendant une conversion = annulation) et C6-17 (nouvel essai d'un téléchargement Google Fonts après une erreur) ; annulation arrêtée entre deux écritures de fichier sur les trois systèmes | clos le 6 décembre 2026 sur `85d03d2` et le correctif C6-16/C6-17 : candidat nº 1 (CDHash `8b5c662f…`) B-01 à B-07 8 sur 8, O-M1 et O-M2 réussis après reprises ciblées (R-M104, R-M206), O-M3 14 réussis, 6 échecs examinés (3 conformes, défauts du script ; 1 défaut du protocole ; 2 non concluants), 13 non exécutés, 1 non couvert, deux anomalies corrigées ; candidat nº 2 `1.6.0-recette.6c1.2` (CDHash `5fac4add…`) B-01 à B-07 8 sur 8, recette ciblée conforme (rapport de l'utilisateur) ; non établis : pastilles de l'écran Résultats, changement de langue pendant une conversion ; détail dans `RECETTE.md`, « Lot 6C.1 » |
 | 6C.2 | Recette native Windows 11 client (machine virtuelle ARM, binaires x64 émulés, sessions jetables) : W1 NSIS (O-W1, O-W3, O-W4, O-W5), W2 MSI (O-W2, O-W3, O-W4), inventaire 1.5.5 ; correction D-W1-7 (raccourcis clavier sous Windows pris en charge par le gestionnaire de l'interface quand la vue WebView2 a le focus) | clos le 9 décembre 2026 : recette nº 20 sur `9221530`, W1 réussie sauf W1-7 partiel (réserves W1-3, W1-4), W2 réussie (constat non bloquant : deux instances au premier lancement) ; UAC à identifiants pour le MSI depuis le compte standard, aucune invite pour le NSIS par utilisateur (installation et mise à jour), SmartScreen constaté, Smart App Control en évaluation ; B relancée sans débogage après la mise à jour NSIS (comportement cohérent avec une relance par l'installeur, parent non identifiable) et MSI (parent `msiexec.exe`) ; D-W1-7 corrigé par `b14f19b`, CI nº 39, recette nº 21 (NSIS 28 sur 28), validation native ciblée conforme (rapport de l'utilisateur, aucun effet de double déclenchement signalé) ; R3 ouverte ; détail dans `RECETTE.md`, « Lot 6C.2 » |
+| 6C.3 | Recette Linux x86_64 émulé (UTM, sessions jetables, kit nº 22) : U1 Ubuntu 24.04.5 GNOME (`.deb`, AppImage), F1 Fedora 45 (`.rpm`), F2 Fedora 45 (AppImage) ; R1-a (kit `.rpm` de recette, `9d65382`) ; arbitrage O5 et adaptation de la publication | clos le 11 décembre 2026 sur `7955ecb` (CI nº 42 réussie) : U1 et F2 réussies ; F1 : O-L4 réussi, O-L5 en échec (H-F1) ; recette nº 22 partielle ; O5 : `.deb` et AppImage officiels, `.rpm` en recette interne seulement |
 | 6C.4 | Recette macOS Intel sur le runner x86_64 `macos-15-intel` : workflow manuel `recette-intel.yml` (R2), I-1 intégrité, I-2 architecture, installation et lancement de 30 s, I-4 `codesign`, `spctl` et `stapler`, sur les originaux 1.5.5 de la Publication nº 17 | clos le 12 décembre 2026 sur `d129bdd` (CI nº 43 réussie) : recette Intel nº 1 réussie à la première tentative (E0, I-1, I-2, I-4) ; pipeline Intel de la 1.5.5 seulement : interface, conversions, préférences, mise à jour complète, Gatekeeper d'un téléchargement réel et artefacts 1.6.0 non couverts (6E : I-1 à I-5) |
+| 6C.5 | Bilan consolidé : arbitrage R3, limites par cible, entrée en 6D (sans recette ni build) | clos par les décisions de l'utilisateur du 13 décembre 2026 : R3 option A (NSIS et MSI sans Authenticode, information transparente au téléchargement, aucune réduction des protections de Windows) ; limites consolidées acceptées, hors obligations de 6E |
 
 ## Traité au lot 3B
 
@@ -126,8 +128,8 @@ code nécessaire).
 - Mise à jour réelle à vérifier sur macOS Intel, avec le protocole de `MISES-A-JOUR.md` (Linux AppImage et macOS
   Apple Silicon : faits ; Windows NSIS et MSI : validés sur les runners au lot 6B et sur Windows 11 client au lot
   6C.2 ; Linux `.deb` validé sur les runners au lot 6B puis sous Ubuntu émulé au lot 6C.3 (U1) ; AppImage sous
-  Fedora émulé au lot 6C.3 (F2) ; macOS Intel ouvert, mise à jour complète non réalisable sur le runner Intel : limite
-  à arbitrer en 6C.5).
+  Fedora émulé au lot 6C.3 (F2) ; macOS Intel : mise à jour complète non couverte, non réalisable sur le runner Intel,
+  limite acceptée en 6C.5 ; contrôles I-1 à I-5 des artefacts officiels Intel en 6E).
 - Linux `.rpm` : mise à jour intégrée refusée sous Fedora 45 faute de signature OpenPGP (6C.3, F1, O-L5 en échec) ;
   arbitrage O5 : non distribué en 1.6.0, distribution officielle reportée après la 1.6.0 si la demande le justifie ;
   compilation et recette RPM conservées (R1-a). Publication adaptée (`OFFICIAL_TARGETS`, `--bundles deb,appimage`,
@@ -192,15 +194,17 @@ Interface seule, sans modification du moteur :
   - 6C.2 : Windows 11 client en machine virtuelle ARM, binaires x64 émulés ; clos le 9 décembre 2026, correction
     D-W1-7.
   - 6C.3 : Linux x86_64 émulé : Ubuntu Desktop (`.deb`, AppImage) et Fedora Workstation (`.rpm`, puis AppImage) ;
-    en cours : recettes U1, F1 et F2 faites, arbitrage O5 (Linux 1.6.0 : `.deb` et AppImage), adaptation de la
-    publication à valider avant la clôture.
+    clos le 11 décembre 2026 : recettes U1, F1 (O-L5 en échec) et F2, arbitrage O5 intégré (Linux 1.6.0 : `.deb` et
+    AppImage).
   - 6C.4 : macOS Intel sur le runner `macos-15-intel` ; clos le 12 décembre 2026 : workflow `recette-intel.yml` (R2),
     recette Intel nº 1 réussie (I-1, I-2, I-4 sur les originaux 1.5.5 : pipeline Intel seulement).
-  - 6C.5, prochaine étape : bilan consolidé, R3 et consolidation des limites, décision d'entrée en 6D.
-  - Décisions : R1 (kit `.rpm`) résolue en R1-a ; R2 (workflow `macos-15-intel`) résolue en 6C.4 ; ouverte : R3
-    (distribution Windows non signée, avant 6F ; faits de 6C.2 : avertissement SmartScreen contournable, Smart App
-    Control observé seulement en évaluation).
-- 6D : passage en 1.6.0, première version publique, et notes de version trilingues qui la présentent comme telle.
+  - 6C.5 : bilan consolidé ; clos par les décisions du 13 décembre 2026 : R3 tranchée, limites acceptées (hors
+    obligations de 6E).
+  - Décisions : R1 (kit `.rpm`) résolue en R1-a ; R2 (workflow `macos-15-intel`) résolue en 6C.4 ; R3 : option A,
+    NSIS et MSI distribués sans Authenticode, information transparente au téléchargement, aucune réduction des
+    protections de Windows (C6-04 maintenue).
+- 6D, prochaine étape : passage en 1.6.0, première version publique, et notes de version trilingues qui la présentent
+  comme telle.
 - 6E : compilation officielle, signatures et notarisation.
 - 6F : publication.
 

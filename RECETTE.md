@@ -19,8 +19,8 @@ l'utilisateur a testé et validé :
 Vérifiés sur macOS Apple Silicon au lot 6C.1 (voir « Lot 6C.1 ») : migration depuis une installation 1.5.5, icônes,
 barre de titre intégrée et tailles minimales, échec d'un téléchargement Google Fonts et nouvel essai (après C6-17),
 « Rétablir les réglages par défaut », fermeture de la fenêtre principale (après C6-16), Cmd+Q pendant une conversion.
-Restent : Mac Intel (6C.4) ; pastilles de fichier de l'écran Résultats et changement de langue pendant une conversion,
-non établis. Windows 11 client : vérifié au lot 6C.2 (voir « Lot 6C.2 ») ; Linux de bureau : 6C.3.
+Restent : Mac Intel (non couvert : 6C.4 limité au pipeline 1.5.5) ; pastilles de fichier de l'écran Résultats et
+changement de langue pendant une conversion, non établis. Windows 11 client : vérifié au lot 6C.2 (voir « Lot 6C.2 ») ; Linux de bureau : 6C.3.
 (Vérification et installation d'une mise à jour : faites au lot 5 en recette native réelle sur macOS Apple Silicon et
 Linux AppImage.)
 
@@ -147,7 +147,8 @@ texte, gestion des fenêtres.
 
 Hors de portée de cet environnement ; vérifié depuis en recette native ou restant à vérifier :
 
-- macOS : Mac Intel (6C.4) ; le reste est vérifié au lot 6C.1 (voir « Lot 6C.1 ») ;
+- macOS : Mac Intel (non couvert : 6C.4 limité au pipeline 1.5.5) ; le reste est vérifié au lot 6C.1 (voir
+  « Lot 6C.1 ») ;
 - Windows : vérifié au lot 6C.2 (voir « Lot 6C.2 ») : barre Fichier, Affichage, Aide de la fenêtre principale,
   Quitter, Ctrl+A, C et V dans les champs ; les raccourcis Ctrl+O, Ctrl+Entrée, Ctrl+virgule et Ctrl+1 à 4 ne se
   déclenchaient pas quand le focus était dans la vue WebView2 (D-W1-7) ; depuis `b14f19b`, le gestionnaire clavier de
@@ -1869,14 +1870,16 @@ Preuves attendues :
 
 - R1, kit `.rpm` : le banc sait préparer un `.rpm` (`preparer.py`), mais le workflow de recette ne compile que
   `deb,appimage`. Ajouter `rpm` à la compilation Linux de recette, le compiler dans la machine virtuelle Fedora, ou
-  ramener O-L5 au rang de complément (chemin de code commun avec le `.deb`) en documentant la limite.
+  ramener O-L5 au rang de complément (chemin de code commun avec le `.deb`) en documentant la limite. Résolue en R1-a
+  (6C.3).
 - R2 : workflow `macos-15-intel` de 6C.4 ; résolue (workflow `recette-intel.yml`, recette Intel nº 1 réussie, voir
   « Lot 6C.4 »).
-- R3, distribution Windows non signée, à arbitrer avant 6F : aucune solution Authenticode gratuite admissible à
-  périmètre constant (Azure Artifact Signing réservé, pour un développeur individuel, aux États-Unis et au Canada ;
-  SignPath Foundation exige une licence OSI, le dépôt est `UNLICENSED`) ; 6C.2 fournit les faits : avertissement
-  SmartScreen et son contournement, blocage par Smart App Control lorsqu'il est actif, aide à prévoir sur la page de
-  téléchargement.
+- R3, distribution Windows non signée, à arbitrer avant 6F : selon l'étude de 6C.0, à sa date, aucune solution
+  Authenticode gratuite admissible à périmètre constant (Azure Artifact Signing réservé, pour un développeur
+  individuel, aux États-Unis et au Canada ; SignPath Foundation exige une licence OSI, le dépôt est `UNLICENSED`) ;
+  6C.2 fournit les faits : avertissement SmartScreen, franchi dans les conditions de la recette ; Smart App Control
+  observé seulement en évaluation, blocage possible lorsqu'il est pleinement actif (non démontré) ; aide à prévoir sur
+  la page de téléchargement. Arbitrée en 6C.5 : option A (voir « Lot 6C.5 »).
 
 Lot 6C.0 clos. Prochaine étape : mise en place des environnements, puis 6C.1.
 
@@ -2083,11 +2086,11 @@ réussi, partiel, échoué, non couvert ; SmartScreen et Smart App Control font 
 
 Lot 6C.2 clos. Prochaine étape : 6C.3, Linux x86_64 émulé (Ubuntu Desktop et Fedora Workstation).
 
-## Lot 6C.3 : recette Linux sur bureaux émulés et arbitrage O5 (en cours)
+## Lot 6C.3 : recette Linux sur bureaux émulés et arbitrage O5 (clôture)
 
 Linux x86_64 émulé sous UTM, sessions jetables, kit de la recette nº 22 sur `9d65382` ; autorité HTTPS de recette
-transmise par `SSL_CERT_FILE`, sans import dans le système. Lot ouvert jusqu'à la validation de l'adaptation de la
-publication.
+transmise par `SSL_CERT_FILE`, sans import dans le système. Lot clos le 11 décembre 2026 après l'intégration O5
+(`7955ecb`, CI nº 42).
 
 ### R1-a et recette nº 22
 
@@ -2147,6 +2150,8 @@ publication.
 - Voie sudo DEB couverte par la recette nº18 sur runner (19/19) ; contrôles sudo et zenity natifs sous Ubuntu non
   exécutés et reportés conformément à C6-40.
 - Résultats établis sur Ubuntu 24.04.5 et Fedora 45 émulés, sans extrapolation aux autres distributions.
+- Clôture : O5 intégrée (`7955ecb`, CI nº 42) ; verdicts historiques conservés : O-L5 en échec, recette nº 22
+  partielle.
 
 ## Lot 6C.4 : recette macOS Intel sur runner x86_64 (clôture)
 
@@ -2183,3 +2188,61 @@ confidentialité conformes ; expiration sur GitHub le 12 mars 2027.
   workflow, paramétré ; I-3 et I-5 à y ajouter) ; I-3 limité au remplacement de la 1.5.5 (identifiant conservé,
   version relue). L'artefact historique 1.5.5 expire le 23 février 2027, échéance à prendre en compte pour I-3.
 - R3 (distribution Windows non signée) et consolidation des limites : 6C.5.
+
+## Lot 6C.5 : bilan consolidé et arbitrage R3 (clôture)
+
+Lot sans recette ni build : arbitrage R3 et acceptation des limites, décisions de l'utilisateur du 13 décembre 2026.
+Aucune nouvelle campagne ; O5 et R2 maintenues ; verdicts historiques conservés (O-L5 en échec, recette nº 22
+partielle). Lot clos avec l'intégration de ce bilan.
+
+### Arbitrage R3 (définitif) : option A
+
+- Installeurs Windows NSIS et MSI distribués officiellement sans Authenticode pour la 1.6.0. C6-04 maintenue : aucun
+  certificat payant, aucun changement de licence ni de visibilité du dépôt ; Developer ID, notarisation macOS et
+  signatures Ed25519 de l'updater conservés.
+- Mécanismes distincts : Authenticode authentifie l'éditeur auprès de Windows (absent) ; SmartScreen contrôle la
+  réputation des fichiers téléchargés ; Smart App Control applique une politique système ; Ed25519 protège les mises
+  à jour intégrées, pas la première installation. HTTPS et SHA-256 publiés aident à vérifier l'intégrité de la
+  première installation, sans remplacer Authenticode.
+- Conséquences acceptées : avertissement SmartScreen probable, dont l'issue dépend de la configuration et de la
+  politique de sécurité du poste (franchi dans les conditions de la recette, sans garantie ailleurs) ; UAC « éditeur
+  inconnu » pour le MSI ; blocage possible par Smart App Control pleinement actif (non démontré, observé seulement en
+  évaluation). Aucune désactivation ni réduction des protections de Windows, recommandée ou documentée.
+- Chantier Website, sans intervention maintenant : information transparente sur la page de téléchargement Windows
+  (installeur non signé Authenticode, avertissement SmartScreen probable, Smart App Control actif pouvant bloquer,
+  SHA-256 et `Get-FileHash` pour l'intégrité, NSIS conseillé par défaut et MSI pour une installation par machine,
+  seules les mises à jour intégrées signées).
+- Après publication : constater une fois un téléchargement réel depuis le site officiel ; recueillir les retours sous
+  Smart App Control actif. Après la 1.6.0, si l'audience Windows le justifie : réexaminer les signatures gratuites (les
+  conclusions de 6C.0 valaient à leur date).
+
+### Limites acceptées
+
+Aucun non-couvert n'est compté comme réussite ; les contrôles des artefacts officiels 1.6.0 (6E) ne font pas partie
+des limites acceptées.
+
+| Cible | Acquis | Limites acceptées | Reportable après 1.6.0 |
+|---|---|---|---|
+| macOS Apple Silicon | updater 14/14 ; O-M1, O-M2, O-M3 ; C6-16 et C6-17 corrigés ; migration depuis la 1.5.5 exercée vers un candidat de recette 1.6.0, non vers les artefacts officiels de production | M3-12 et M3-14 non établis ; M3-05, M3-01c non établis ; M3-18 non couvert ; trois cas du candidat nº 2 non rapportés séparément ; Quitter du Dock, fin de session, arrêt et redémarrage non retenus pendant une conversion | M3-12 et M3-14 ; protocole M3-00 |
+| macOS Intel | R2 : E0, I-1, I-2, I-4 réussis sur les originaux 1.5.5 (pipeline seulement) | interface, conversions, préférences et migration, mise à jour complète, Gatekeeper d'un téléchargement réel avec quarantaine (C6-03) ; arrêt par TERM non certain ; course PID résiduelle | retours d'utilisateurs Intel |
+| Windows NSIS | 6B nº 17 28/28 ; W1 (9 réussis dont 2 avec réserve) ; D-W1-7 corrigé, nº 21 28/28, validation native ciblée favorable | W1-3, W1-4 ; Alt, Alt+F4, interface 4B à 4E, contraste élevé, migration 1.5.5 ; validation D-W1-7 sans preuve instrumentée ; aucune nouvelle campagne automatique ni rejeu des contrôles acquis (la relance de l'application après une mise à jour n'est pas en cause) | téléchargement réel ; retours sous Smart App Control actif |
+| Windows MSI | 6B 28/28 ; W2 5/5 ; UpgradeCode commun avec la 1.5.5 | W2-2 (deux processus au premier lancement, sans chantier) ; migration MSI 1.5.5 non exercée | instance unique, sur retours |
+| Windows client (commun) | UAC, SmartScreen et Smart App Control (évaluation) observés en machine virtuelle | x64 émulé, sans client x64 natif ; pas de Windows 10 ; `ZoneId=3` simulé ; Smart App Control pleinement actif et UAC à consentement simple non exercés ; pas d'Authenticode (R3) | — |
+| Linux DEB | nº 1 et nº 18 19/19 ; U1 (Ubuntu 24.04.5 émulé) | sudo et zenity natifs (C6-40) ; KDE et kdialog ; émulation ; autres distributions | KDE ; compte non administrateur |
+| Linux AppImage | lot 5 23/23, nº 18 18/18, U1, F2 (Fedora 45) | autres distributions | — |
+| Linux RPM (recette interne) | R1-a, O-L4 | O-L5 en échec, recette nº 22 partielle ; pas de distribution officielle (O5) | étude OpenPGP si la demande le justifie |
+
+Transversal : migration réelle 1.5.5 → 1.6.0 exercée seulement sur Mac Apple Silicon ; DNS, hébergement et TLS de
+`fontshift.app` à vérifier en 6E et 6F ; brouillon de release contrôlé en 6E et 6F (limite O5).
+
+### Obligations de 6E (non satisfaites, non anticipées)
+
+- Compilation des artefacts officiels 1.6.0 ; vérification des signatures Ed25519 de production ; Developer ID et
+  notarisation macOS.
+- Intel : I-1 à I-5 sur les artefacts officiels 1.6.0, ajout minimal de I-3 et I-5 au workflow sur GO distinct.
+  L'original 1.5.5 expire le 23 février 2027 : au-delà, source originale intègre et contrôlée à arbitrer avant I-3,
+  sans téléchargement public de repli ni report après la publication.
+- Sorties O5 : huit fichiers binaires, manifeste de neuf clés et six fichiers, aucun `.rpm` ni manifeste secondaire,
+  brouillon de release et `version.json` vérifiés.
+
+Suite : 6D (passage en 1.6.0 et notes de version FR, EN, ES), sur GO distinct.
