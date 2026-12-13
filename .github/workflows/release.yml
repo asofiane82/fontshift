@@ -98,7 +98,31 @@ jobs:
           if [ -n "$APPLE_SIGNING_IDENTITY" ] && [ -z "$APPLE_ID$APPLE_PASSWORD$APPLE_TEAM_ID" ]; then
             echo "::warning::Signature sans notarisation : ajoutez APPLE_ID, APPLE_PASSWORD et APPLE_TEAM_ID."
           fi
+      # Lot 6E (N1-02) : publication officielle (étiquette v*) : les six secrets Apple sont exigés avant toute compilation
+      # macOS ; valeurs jamais affichées. Le lancement manuel garde son comportement (signature et notarisation facultatives).
+      - name: Prérequis Apple (publication officielle)
+        if: matrix.platform == 'macos-latest' && github.ref_type == 'tag'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          manque=''
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            if [ -z "${!v:-}" ]; then manque="$manque $v"; fi
+          done
+          if [ -n "$manque" ]; then
+            echo "::error::Publication officielle : secrets Apple absents ($manque ) ; compilation macOS refusée."
+            exit 1
+          fi
+          echo "Prérequis Apple : six secrets présents (valeurs non affichées)."
       - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
+        id: tauri
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -111,6 +135,141 @@ jobs:
           # l'action déposerait dans le brouillon contiendrait une cible Linux générique (arbitrage O5, ajustement A1).
           includeUpdaterJson: false
           args: ${{ matrix.args }} ${{ env.UPDATER_ARGS }}
+      # Lot 6E : l'outil Tauri notarise l'application, pas l'image disque (signée seulement : Gatekeeper la refuse,
+      # « Unnotarized Developer ID »). Image soumise à Apple, ticket agrafé et contrôlé ici, avant la collecte : artefacts
+      # et téléchargements reçoivent l'image agrafée. Étiquette v* : l'image non agrafée déposée par l'action dans le
+      # brouillon est remplacée (brouillon, identifiant et étiquette vérifiés), puis relue et comparée. L'archive de mise à
+      # jour et sa signature Ed25519 sont inchangées. Publication officielle sans identifiants Apple, ou tout échec : refus.
+      - name: Notarisation de l'image disque macOS
+        if: matrix.platform == 'macos-latest'
+        timeout-minutes: 45
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ steps.tauri.outputs.releaseId }}
+          CIBLE_MAC: ${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          officiel=non
+          if [ "$GITHUB_REF_TYPE" = tag ]; then officiel=oui; fi
+          refus() { echo "::error::Image disque : $1."; exit 1; }
+          if [ -z "${APPLE_SIGNING_IDENTITY:-}" ] || [ -z "${APPLE_ID:-}" ] || [ -z "${APPLE_PASSWORD:-}" ] \
+              || [ -z "${APPLE_TEAM_ID:-}" ]; then
+            [ "$officiel" = non ] || refus "publication officielle sans identifiants Apple complets, image non notarisée refusée"
+            echo "::notice::Lancement manuel sans identifiants Apple complets : image non notarisée, non distribuable."
+            exit 0
+          fi
+          version=$(node -p "require('./package.json').version")
+          if [ "$CIBLE_MAC" = macos-apple-silicon ]; then
+            archi=aarch64
+          elif [ "$CIBLE_MAC" = macos-intel ]; then
+            archi=x64
+          else
+            refus "cible macOS inconnue"
+          fi
+          attendu="Fontshift_${version}_${archi}.dmg"
+          dmgs=$(find src-tauri/target -path '*/release/bundle/dmg/*' -name '*.dmg' -type f -print)
+          [ "$(printf '%s\n' "$dmgs" | grep -c .)" = 1 ] || refus "une seule image attendue dans release/bundle/dmg"
+          dmg=$dmgs
+          nom=$(basename "$dmg")
+          [ "$nom" = "$attendu" ] || refus "image inattendue pour cette architecture ($nom au lieu de $attendu)"
+          d="$RUNNER_TEMP/notarisation-dmg"
+          mkdir -p "$d"
+          # N1-01 : signature Developer ID de l'image lue et exigée avant soumission (jamais ad hoc).
+          codesign --verify --strict "$dmg" > "$d/codesign-avant.txt" 2>&1 || refus "signature de l'image invalide"
+          codesign -dv --verbose=2 "$dmg" > "$d/codesign-details.txt" 2>&1 || refus "lecture de la signature impossible"
+          grep -q '^Authority=Developer ID Application:' "$d/codesign-details.txt" \
+            || refus "image non signée avec un Developer ID Application"
+          # N1-04 : code de retour nul de notarytool ET statut Accepted, tous deux exigés.
+          if xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID" \
+              --wait --timeout 30m --output-format json > "$d/soumission.json" 2> "$d/soumission.err"; then rc=0; else rc=$?; fi
+          # Aucun texte libre d'Apple (sortie d'erreur, message, journal) n'est affiché : seules des valeurs contrôlées (code de
+          # retour, statut d'une liste fermée, identifiant au format UUID) et un diagnostic prédéfini sont publiés.
+          # Lecture stricte dans jq (mode slurp), avant tout passage au shell (qui supprimerait les retours à la ligne
+          # finaux) : exactement un document JSON de type objet ; statut comparé à des valeurs exactes ; identifiant vérifié
+          # comme UUID sur la valeur JSON d'origine (ancres \A et \z). Aucun document : « absent » ; plusieurs documents,
+          # autre type ou JSON invalide : « illisible » ; autre valeur de statut : « autre ».
+          if lecture=$(jq -r -s '
+              if length == 0 then "absent|"
+              elif length == 1 and (.[0] | type) == "object" then
+                .[0].status as $s | .[0].id as $i
+                | (if $s == null then "absent"
+                   elif $s == "Accepted" or $s == "Invalid" or $s == "Rejected" or $s == "In Progress" then $s
+                   else "autre" end)
+                  + "|"
+                  + (if ($i | type) == "string"
+                        and ($i | test("\\A[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\\z"))
+                     then $i else "" end)
+              else "illisible|" end' "$d/soumission.json" 2> /dev/null); then :; else lecture='illisible|'; fi
+          statut=${lecture%%|*}
+          sid=${lecture#*|}
+          case "$statut" in
+            Accepted | Invalid | Rejected | 'In Progress' | absent | illisible | autre) ;;
+            *) statut=illisible ;;
+          esac
+          [[ $sid =~ ^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$ ]] || sid=''
+          echo "Soumission ${sid:-sans identifiant valide} : code $rc, statut $statut"
+          if [ "$rc" -ne 0 ] || [ "$statut" != Accepted ]; then
+            # Analyse interne seulement : la catégorie choisie est le seul diagnostic affiché.
+            cat "$d/soumission.err" "$d/soumission.json" > "$d/analyse.txt" 2> /dev/null || true
+            if [ "$statut" = Invalid ] || [ "$statut" = Rejected ]; then
+              diag="notarisation rejetée par Apple"
+            elif grep -Eqi 'agreement|contract' "$d/analyse.txt"; then
+              diag="accord Apple manquant ou non accepté"
+            elif grep -Eqi 'HTTP status code: 401|unable to authenticate|invalid credentials|username or password|unauthori[sz]ed' \
+                "$d/analyse.txt"; then
+              diag="authentification Apple refusée"
+            elif [ "$statut" = 'In Progress' ] || grep -Eqi 'timed? ?out|network|connection|offline|NSURLError' "$d/analyse.txt"; then
+              diag="délai dépassé ou erreur réseau"
+            elif [ "$statut" = Accepted ]; then
+              diag="code de retour non nul malgré le statut Accepted"
+            else
+              diag="erreur Apple non catégorisée"
+            fi
+            refus "$diag (code $rc, statut $statut)"
+          fi
+          agrafe=non
+          for essai in 1 2 3; do
+            if xcrun stapler staple "$dmg" > "$d/agrafage-$essai.txt" 2>&1; then agrafe=oui; break; fi
+            sleep 30
+          done
+          [ "$agrafe" = oui ] || refus "agrafage du ticket impossible après trois essais"
+          xcrun stapler validate "$dmg" > "$d/validation.txt" 2>&1 || refus "ticket agrafé non valide"
+          codesign --verify --strict "$dmg" > "$d/codesign-apres.txt" 2>&1 || refus "signature invalide après agrafage"
+          spctl -a -t open --context context:primary-signature -vv "$dmg" > "$d/spctl.txt" 2>&1 \
+            || refus "Gatekeeper refuse l'image agrafée"
+          grep -q '^source=Notarized Developer ID$' "$d/spctl.txt" || refus "Gatekeeper : source non notarisée"
+          sha=$(shasum -a 256 "$dmg" | cut -c1-64)
+          taille=$(stat -f %z "$dmg")
+          echo "Image notarisée et agrafée : $nom, $taille octets, SHA-256 $sha"
+          if [ "$officiel" = oui ]; then
+            # N1-03 : étiquette officielle, identifiant et état de brouillon vérifiés avant tout retrait, puis après dépôt ;
+            # seule l'image de l'architecture de ce job est remplacée ; une release publiée n'est jamais modifiée.
+            [ "$GITHUB_REF_NAME" = "v$version" ] || refus "étiquette $GITHUB_REF_NAME différente de v$version"
+            [ -n "${RELEASE_ID:-}" ] || refus "identifiant du brouillon absent"
+            brouillon() {
+              local r
+              r=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID" \
+                --jq '[(.id|tostring), (.draft|tostring), .tag_name] | @tsv') || refus "release $RELEASE_ID illisible"
+              [ "$r" = "$RELEASE_ID"$'\t'true$'\t'"$GITHUB_REF_NAME" ] \
+                || refus "release $RELEASE_ID non conforme (identifiant, état de brouillon ou étiquette)"
+            }
+            brouillon
+            api="repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID/assets"
+            ancien=$(gh api --paginate "$api" --jq ".[] | select(.name == \"$nom\") | .id") || refus "actifs illisibles"
+            [ "$(printf '%s\n' "$ancien" | grep -c .)" = 1 ] || refus "image du brouillon introuvable ou multiple"
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$ancien" > /dev/null || refus "retrait impossible"
+            curl -sS --fail -X POST -H "Authorization: Bearer $GH_TOKEN" -H 'Content-Type: application/octet-stream' \
+              --data-binary @"$dmg" "https://uploads.github.com/$api?name=$nom" > /dev/null || refus "dépôt impossible"
+            nouveau=$(gh api --paginate "$api" --jq ".[] | select(.name == \"$nom\") | .id") || refus "actifs illisibles"
+            [ "$(printf '%s\n' "$nouveau" | grep -c .)" = 1 ] || refus "image déposée introuvable ou multiple"
+            gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$nouveau" \
+              > "$d/brouillon.dmg" || refus "relecture de l'image du brouillon impossible"
+            [ "$(shasum -a 256 "$d/brouillon.dmg" | cut -c1-64)" = "$sha" ] \
+              || refus "image du brouillon différente de l'image agrafée"
+            brouillon
+            echo "Brouillon : $nom remplacée par l'image agrafée (SHA-256 identique), release toujours en brouillon."
+          fi
       # Arbitrage O5 (lot 6C.3) : aucun RPM ni signature de RPM dans la publication officielle 1.6.0. Garde après la
       # compilation Linux, avant la collecte et l'envoi des artefacts ; une erreur d'inspection fait échouer la garde.
       # Limite acceptée : l'action ci-dessus envoie ses installeurs au brouillon avant cette garde.
